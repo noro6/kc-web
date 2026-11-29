@@ -1278,6 +1278,11 @@
   color: #66bb6a;
 }
 
+.no-stock .item-name-container.is-special,
+.theme--dark .no-stock .item-name-container.is-special {
+  color: #ff6464;
+}
+
 .lack-remodel .item-name-container {
   color: #ff6964;
 }
