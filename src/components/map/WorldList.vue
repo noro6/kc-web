@@ -295,6 +295,8 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
+  /* スマホでは 100vh がアドレスバー分を含むため、表示領域に合わせる dvh を優先する */
+  height: 100dvh;
 }
 .theme--dark.parent-container {
   --accent-text: #5eead4;
@@ -544,7 +546,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid rgba(128, 128, 128, 0.28);
 }
 .route {

@@ -248,8 +248,8 @@ export const SHIP_SLOT_EQUIP_RESTRICTIONS: ShipSlotEquipRestriction[] = [
   {
     shipIds: [748, 749],
     slots: [4, 5],
-    deny: { apiTypeIds: [1, 2, 3, 4, 10, 12, 13, 14, 15, 34, 40, 45] },
-    note: '扶桑型改二補シリーズ 4,5スロットは主砲/副砲/電探/対潜装備/司令部/水偵/水戦は不可',
+    allowOnly: { apiTypeIds: [11, 18, 19, 21, 43, 46] },
+    note: '扶桑型改二補シリーズ 4,5スロットは水爆/三式弾/徹甲弾/機銃/戦闘糧食/内火艇のみ',
   },
   {
     shipIds: [1071],
