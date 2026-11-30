@@ -489,8 +489,19 @@
                 <div class="header-divider" />
               </div>
               <div class="site-setting-body">
-                <div class="d-flex">
-                  <v-btn color="primary" @click="downloadBackupFile()">{{ $t("Common.作成") }}</v-btn>
+                <v-text-field
+                  v-model="backupFileName"
+                  class="mt-2"
+                  dense
+                  outlined
+                  hide-details
+                  maxlength="120"
+                  :label="$t('Setting.バックアップファイル名')"
+                  @focus="textFieldFocused"
+                  @keypress.enter="downloadBackupFile(backupFileName)"
+                />
+                <div class="d-flex mt-3">
+                  <v-btn color="primary" @click="downloadBackupFile(backupFileName)">{{ $t("Common.作成") }}</v-btn>
                   <div class="caption align-self-center ml-4">… {{ $t("Setting.保存した編成データのバックアップファイルを作成します") }}</div>
                 </div>
                 <div class="mt-4">
@@ -701,6 +712,18 @@
         <div class="body-2">{{ $t("Home.前回の編成データのバックアップからわりと時間が経っています。") }}</div>
         <div class="body-2 mt-1">{{ $t("Home.なんらかの影響で編成データが消えた時のために、バックアップファイルを作成することをオススメします。") }}</div>
         <div class="caption mt-1">※ {{ $t("Home.この通知は、最後のバックアップからだいたい1ヵ月くらいに1度表示されます。今回はスキップした場合も、再度1か月後くらいに通知されます。") }}</div>
+        <v-text-field
+          ref="promptBackupFileNameInput"
+          v-model="promptBackupFileName"
+          class="mt-4"
+          dense
+          outlined
+          hide-details
+          maxlength="120"
+          :label="$t('Home.バックアップファイル名')"
+          @focus="textFieldFocused"
+          @keypress.enter="backupNowFromPrompt()"
+        />
         <v-divider class="my-4" />
         <div class="d-flex justify-end">
           <v-btn class="mr-2" color="primary" @click="backupNowFromPrompt()">{{ $t("Home.今すぐバックアップ") }}</v-btn>
@@ -859,6 +882,8 @@ export default Vue.extend({
     backupSelectDialog: false,
     backupPromptDialog: false,
     backupPromptChecked: false,
+    backupFileName: '',
+    promptBackupFileName: '',
     releaseNoteDialog: false,
     unreadReleases: [] as ReleaseNote[],
     isImportSaveData: true,
@@ -1007,6 +1032,25 @@ export default Vue.extend({
         this.shipStockDiffDialog = true;
       }
     },
+    configDialog(value: boolean) {
+      if (value) {
+        this.backupFileName = this.createDefaultBackupFileName();
+      }
+    },
+    backupPromptDialog(value: boolean) {
+      if (value) {
+        this.promptBackupFileName = this.createDefaultBackupFileName();
+        if (this.isMobile) {
+          return;
+        }
+        setTimeout(() => {
+          const input = this.$refs.promptBackupFileNameInput as { focus?: () => void };
+          if (input && input.focus) {
+            input.focus();
+          }
+        }, 150);
+      }
+    },
   },
   created() {
     this.setting = this.$store.state.siteSetting as SiteSetting;
@@ -1129,8 +1173,31 @@ export default Vue.extend({
       this.backupPromptDialog = false;
     },
     backupNowFromPrompt() {
-      this.downloadBackupFile();
+      this.downloadBackupFile(this.promptBackupFileName);
       this.backupPromptDialog = false;
+    },
+    createDefaultBackupFileName() {
+      return `seiku-simulator-backup_${Convert.formatDate(new Date(), 'yyyyMMdd')}`;
+    },
+    resolveBackupFileName(name: string) {
+      const sanitized = Array.from(name.trim())
+        .map((char) => {
+          const code = char.charCodeAt(0);
+          if (code < 32 || '\\/:*?"<>|'.includes(char)) {
+            return '_';
+          }
+          return char;
+        })
+        .join('')
+        .replace(/^[. ]+|[. ]+$/g, '');
+      if (!sanitized) {
+        return this.createDefaultBackupFileName();
+      }
+      // Windows の予約デバイス名は拡張子付きでも保存できない
+      if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(sanitized)) {
+        return `_${sanitized}`;
+      }
+      return sanitized;
     },
     async checkReleaseNotes() {
       // 他の通知と重ならないよう、出ている場合は既読にせず次回へ回す
@@ -1851,7 +1918,7 @@ export default Vue.extend({
         this.enabledFixDrawer = true;
       }
     },
-    downloadBackupFile() {
+    downloadBackupFile(fileName?: string) {
       const now = Date.now();
       const backUpData = {
         savedata: this.saveData.getMinifyData(),
@@ -1863,7 +1930,8 @@ export default Vue.extend({
       };
       const minify = LZString.compressToUTF16(JSON.stringify(backUpData));
       const blob = new Blob([minify], { type: 'application/octet-stream' });
-      saveAs(blob, `backup_${Convert.formatDate(new Date(), 'yyyyMMdd')}`);
+      const resolvedName = typeof fileName === 'string' ? this.resolveBackupFileName(fileName) : this.createDefaultBackupFileName();
+      saveAs(blob, resolvedName);
       this.setting.lastBackupCreatedAt = now;
       this.setting.lastBackupPromptAt = now;
       this.$store.dispatch('updateSetting', this.setting);
