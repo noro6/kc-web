@@ -1,61 +1,81 @@
 <template>
   <div>
     <v-card class="parent-container">
-      <div class="cell-select-header px-2 pt-6">
-        <v-select
-          dense
-          v-model="selectedArea"
-          hide-details
-          :items="areaItems"
-          @change="worldChanged"
-          :label="$t('Enemies.海域')"
-          :menu-props="{ maxHeight: '600px' }"
-        />
+      <div class="cell-select-header">
+        <div class="field-pill">
+          <span class="field-label">{{ $t("Enemies.海域") }}</span>
+          <v-select
+            dense
+            v-model="selectedArea"
+            hide-details
+            :items="areaItems"
+            @change="worldChanged"
+            :menu-props="{ maxHeight: '600px' }"
+          />
+        </div>
         <div class="level-select">
-          <v-select dense v-model="cellIndex" hide-details :items="cellItems" @change="cellChanged" :label="$t('Enemies.セル')" />
-          <v-select dense v-model="level" :disabled="!isEvent" hide-details :items="levelItems" @change="worldChanged" :label="$t('Difficulty.難易度')" />
+          <div class="field-pill">
+            <span class="field-label">{{ $t("Enemies.セル") }}</span>
+            <v-select dense v-model="cellIndex" hide-details :items="cellItems" @change="cellChanged" />
+          </div>
+          <div class="field-pill" :class="{ disabled: !isEvent }">
+            <span class="field-label">{{ $t("Difficulty.難易度") }}</span>
+            <v-select dense v-model="level" :disabled="!isEvent" hide-details :items="levelItems" @change="worldChanged" />
+          </div>
         </div>
       </div>
       <div class="map-img-area">
-        <div class="background-map">
+        <div class="map-stage">
           <img
+            class="map-image"
             :src="`./img/maps/${area}.webp`"
             @error="handleImageError"
             :key="mapImageSrc"
             alt="map-img"
           />
-        </div>
-        <div class="dummy-map">
-          <svg xmlns="http://www.w3.org/2000/svg" width="467px" viewBox="0 0 467 268">
+          <svg class="map-hits" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 467 268">
             <defs>
               <radialGradient id="yellow-gradient" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
                 <stop offset="0%" style="stop-color: rgb(255, 160, 60); stop-opacity: 0.9" />
                 <stop offset="40%" style="stop-color: rgb(255, 160, 60); stop-opacity: 0.5" />
                 <stop offset="100%" style="stop-color: rgb(255, 160, 60); stop-opacity: 0" />
               </radialGradient>
+              <radialGradient id="gray-gradient" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+                <stop offset="0%" style="stop-color: rgb(200, 200, 200); stop-opacity: 0.9" />
+                <stop offset="40%" style="stop-color: rgb(200, 200, 200); stop-opacity: 0.5" />
+                <stop offset="100%" style="stop-color: rgb(200, 200, 200); stop-opacity: 0" />
+              </radialGradient>
             </defs>
-            <template v-for="(item, i) in imgMapItems">
-              <circle
-                v-if="item.coords.split(',') && item.coords.split(',')[0] && item.coords.split(',')[1]"
-                :cx="+item.coords.split(',')[0] + 10"
-                :cy="+item.coords.split(',')[1] + 10"
-                r="15"
-                fill="rgba(0,0,0,0)"
-                onmouseover="evt.target.setAttribute('fill', 'url(#yellow-gradient)');"
-                onmouseout="evt.target.setAttribute('fill', 'rgba(0,0,0,0)');"
-                style="cursor: pointer"
-                @click="cellClicked(i)"
-                @dblclick="commitFleet"
-                @keypress.enter="cellClicked(i)"
-                :key="i"
-              />
-            </template>
+            <circle v-for="node in committedNodes" :key="`done-${node.index}`" class="node-committed" :cx="node.x" :cy="node.y" r="8" />
+            <circle v-if="selectedNodePoint" class="node-selected" :cx="selectedNodePoint.x" :cy="selectedNodePoint.y" r="10" />
+            <circle
+              v-for="node in mapNodes"
+              :key="node.index"
+              class="map-node"
+              :class="{ committed: committedNodes.some((done) => done.index === node.index) }"
+              :cx="node.x"
+              :cy="node.y"
+              r="15"
+              @click="cellClicked(node.index)"
+              @dblclick="commitFleet"
+              @keypress.enter="cellClicked(node.index)"
+            />
+            <text
+              v-for="node in committedNodes"
+              :key="`order-${node.index}`"
+              class="node-order"
+              :class="{ compact: node.label.length > 1 }"
+              :x="node.x"
+              :y="node.y"
+              text-anchor="middle"
+              dominant-baseline="central"
+            >{{ node.label }}</text>
           </svg>
-        </div>
-        <div class="map-expand-button" v-if="hasBigMap">
-          <v-btn fab text color="grey lighten-2" @click.stop="expandMap()">
-            <v-icon large>mdi-magnify-plus-outline</v-icon>
-          </v-btn>
+          <div class="map-expand-button" v-if="hasBigMap">
+            <v-btn fab text color="grey lighten-2" @click.stop="expandMap()">
+              <v-icon large>mdi-magnify-plus-outline</v-icon>
+            </v-btn>
+          </div>
         </div>
       </div>
       <div class="patterns-container px-2">
@@ -65,57 +85,51 @@
           </v-tab>
           <v-tab-item v-for="(fleet, i) in fleetPatterns" :key="i" :value="`pattern${i}`">
             <v-divider />
-            <div class="d-flex flex-wrap body-2 align-center mt-1">
-              <div class="ml-2 text--secondary caption">{{ $t("Enemies.戦闘形式") }}</div>
-              <div class="ml-1">{{ getCellName(fleet.cellType) }}</div>
-              <div class="ml-2 text--secondary caption">{{ $t("Enemies.陣形") }}</div>
-              <div class="ml-1">{{ getFormationName(fleet.formation) }}</div>
-              <div class="ml-2 text--secondary d-none d-sm-block caption">{{ $t("Common.艦隊防空値") }}</div>
-              <div class="ml-1 d-none d-sm-block">{{ fleet.fleetAntiAir }}</div>
-              <div class="ml-2 text--secondary caption" v-if="fleet.radius[0]">{{ $t("Common.半径") }}</div>
-              <div class="ml-1" v-if="fleet.radius[0]">{{ fleet.radius.join(" → ") }}</div>
-              <div class="ml-auto d-flex">
-                <div class="text--secondary align-self-center">{{ $t("Enemies.詳細") }}</div>
-                <v-btn v-show="selectedFleet" color="primary" icon @click.stop="showEnemyFleetDetail">
-                  <v-icon>mdi-information-outline</v-icon>
-                </v-btn>
+            <div class="fleet-meta">
+              <div class="meta-item">
+                <span class="meta-label">{{ $t("Enemies.戦闘形式") }}</span>
+                <span class="meta-value">{{ getCellName(fleet.cellType) }}</span>
               </div>
+              <div class="meta-item">
+                <span class="meta-label">{{ $t("Enemies.陣形") }}</span>
+                <span class="meta-value">{{ getFormationName(fleet.formation) }}</span>
+              </div>
+              <div class="meta-item d-none d-sm-flex">
+                <span class="meta-label">{{ $t("Common.艦隊防空値") }}</span>
+                <span class="meta-value">{{ fleet.fleetAntiAir }}</span>
+              </div>
+              <div class="meta-item" v-if="fleet.radius[0]">
+                <span class="meta-label">{{ $t("Common.半径") }}</span>
+                <span class="meta-value">{{ fleet.radius.join(" → ") }}</span>
+              </div>
+              <button v-show="selectedFleet" type="button" class="detail-action" @click.stop="showEnemyFleetDetail">
+                <v-icon small>mdi-information-outline</v-icon>
+                <span>{{ $t("Enemies.詳細") }}</span>
+              </button>
             </div>
-            <div v-if="isAirRaid || fleet.fullAirPower || fleet.isUnion" class="d-none d-sm-flex align-center flex-wrap px-2 body-2">
-              <div class="text--secondary mr-1 caption">{{ $t("Common.制空") }}</div>
-              <div class="mr-1">{{ isAirRaid ? fleet.fullAirbaseAirPower : fleet.fullAirPower }}</div>
-              <div v-if="fleet.existUnknownEnemy">
-                <v-tooltip bottom color="black">
-                  <template v-slot:activator="{ on, attrs }">
-                    <v-icon color="warning" v-bind="attrs" v-on="on">mdi-alert</v-icon>
-                  </template>
-                  <div>{{ $t("Enemies.搭載数が未確定の敵艦が含まれています。") }}</div>
-                  <div>{{ $t("Enemies.表示制空値は目安のもので、正確な制空値ではありません。") }}</div>
-                </v-tooltip>
+            <div v-if="isAirRaid || fleet.fullAirPower || fleet.isUnion" class="air-row d-none d-sm-flex">
+              <div class="meta-item">
+                <span class="meta-label">{{ $t("Common.制空") }}</span>
+                <span class="meta-value">{{ isAirRaid ? fleet.fullAirbaseAirPower : fleet.fullAirPower }}</span>
               </div>
-              <div class="ml-1">
-                <v-chip class="mr-1 px-2" color="green" label outlined>
-                  <span>{{ $t("Common.確保") }}</span>
-                  <span class="chip-value">{{ isAirRaid ? fleet.fullAirbaseBorders[0] : fleet.fullBorders[0] }}</span>
-                </v-chip>
-                <v-chip class="mr-1 px-2" color="light-green" label outlined>
-                  <span>{{ $t("Common.優勢") }}</span>
-                  <span class="chip-value">{{ isAirRaid ? fleet.fullAirbaseBorders[1] : fleet.fullBorders[1] }}</span>
-                </v-chip>
-                <v-chip class="mr-1 px-2" color="orange" label outlined>
-                  <span>{{ $t("Common.拮抗") }}</span>
-                  <span class="chip-value">{{ isAirRaid ? fleet.fullAirbaseBorders[2] : fleet.fullBorders[2] }}</span>
-                </v-chip>
-                <v-chip class="mr-1 px-2" color="deep-orange" label outlined>
-                  <span>{{ $t("Common.劣勢") }}</span>
-                  <span class="chip-value">{{ isAirRaid ? fleet.fullAirbaseBorders[3] : fleet.fullBorders[3] }}</span>
-                </v-chip>
+              <v-tooltip v-if="fleet.existUnknownEnemy" bottom color="black">
+                <template v-slot:activator="{ on, attrs }">
+                  <v-icon small color="warning" v-bind="attrs" v-on="on">mdi-alert</v-icon>
+                </template>
+                <div>{{ $t("Enemies.搭載数が未確定の敵艦が含まれています。") }}</div>
+                <div>{{ $t("Enemies.表示制空値は目安のもので、正確な制空値ではありません。") }}</div>
+              </v-tooltip>
+              <div class="air-pills">
+                <span v-for="(border, k) in airBorderLabels" :key="k" class="air-pill" :class="`air-${k}`">
+                  <span>{{ $t(`Common.${border}`) }}</span>
+                  <span class="air-pill-value">{{ isAirRaid ? fleet.fullAirbaseBorders[k] : fleet.fullBorders[k] }}</span>
+                </span>
               </div>
               <div class="ml-auto" v-if="fleet.isUnion">
                 <v-checkbox class="pt-0 mt-0" :label="$t('Enemies.耐久装甲表示')" v-model="showHP" @click="clickedShowHP" dense hide-details />
               </div>
             </div>
-            <div class="mt-1 px-1" :class="{ 'enemies-container': fleet.isUnion }">
+            <div class="enemy-list" :class="{ 'enemies-container': fleet.isUnion }">
               <div class="mx-1" v-if="fleet.isUnion">
                 <!-- 連合の時 随伴 -->
                 <div
@@ -240,17 +254,21 @@
             </div>
           </v-tab-item>
         </v-tabs>
-        <div v-show="!enabledCommitBtn" class="pt-10 text-center caption text-sm-body-2">
+        <div v-show="!enabledCommitBtn" class="empty-state">
           {{ $t("Enemies.展開したい海域、セル、敵編成を選択してください。") }}
         </div>
       </div>
-      <v-divider class="mt-auto" />
-      <v-card-actions>
-        <div v-if="selectedNodeNames.length" class="body-2">{{ $t("Enemies.選択したセル") }} {{ selectedNodeNames.join(" → ") }}</div>
-        <v-spacer />
-        <v-btn color="primary" @click="commitFleet" :disabled="!enabledCommitBtn">{{ $t("Common.展開") }}</v-btn>
-        <v-btn color="secondary" @click="close">{{ $t("Common.閉じる") }}</v-btn>
-      </v-card-actions>
+      <div class="world-footer">
+        <div v-if="selectedNodeNames.length" class="route">
+          <span class="route-label">{{ $t("Enemies.選択したセル") }}</span>
+          <template v-for="(name, i) in selectedNodeNames">
+            <v-icon v-if="i > 0" :key="`sep-${i}`" class="route-sep" small>mdi-chevron-right</v-icon>
+            <span :key="`node-${i}`" class="route-chip">{{ name }}</span>
+          </template>
+        </div>
+        <v-btn class="ml-auto" color="primary" depressed @click="commitFleet" :disabled="!enabledCommitBtn">{{ $t("Common.展開") }}</v-btn>
+        <v-btn color="secondary" depressed @click="close">{{ $t("Common.閉じる") }}</v-btn>
+      </div>
     </v-card>
     <v-dialog width="1100" v-model="detailDialog" transition="scroll-y-transition" @input="toggleDetailDialog">
       <enemy-detail v-if="!destroyDialog" :fleet="selectedFleet" :handle-close="closeDetail" />
@@ -272,90 +290,288 @@
 }
 
 .parent-container {
+  --accent: #14b8a6;
+  --accent-text: #0f766e;
   display: flex;
   flex-direction: column;
-  padding-left: 4px;
-  padding-right: 4px;
   height: 100vh;
 }
+.theme--dark.parent-container {
+  --accent-text: #5eead4;
+}
+.cell-select-header,
+.map-img-area,
+.world-footer {
+  flex-shrink: 0;
+}
+@media (min-width: 600px) {
+  /* 編成欄に元の 340px を確保した高さで固定し、マスや海域を切り替えてもダイアログの大きさを変えない */
+  .parent-container {
+    height: min(90vh, 790px);
+    overflow: hidden;
+  }
+}
+
 .cell-select-header {
   display: grid;
   grid-template-columns: 1fr;
-  row-gap: 18px;
+  gap: 8px;
+  padding: 12px 12px 10px;
 }
 .level-select {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
 @media (min-width: 600px) {
-  .parent-container {
-    height: unset;
-    max-height: unset;
-  }
   .cell-select-header {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
+}
+
+.field-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 4px 0 12px;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 16px;
+  transition: border-color 0.16s ease;
+}
+.field-pill:hover:not(.disabled),
+.field-pill:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.field-pill.disabled {
+  opacity: 0.5;
+}
+.field-label {
+  flex-shrink: 0;
+  font-size: 11px;
+  opacity: 0.6;
+}
+.field-pill >>> .v-input {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+.field-pill >>> .v-input__slot {
+  margin-bottom: 0;
+  min-height: 28px !important;
+}
+.field-pill >>> .v-input__slot::before,
+.field-pill >>> .v-input__slot::after {
+  border-style: none !important;
+}
+.field-pill >>> .v-select__selections,
+.field-pill >>> input {
+  font-size: 13px;
+}
+.field-pill >>> .v-input__append-inner {
+  margin-top: 2px !important;
 }
 
 .map-img-area {
   user-select: none;
+  padding: 0 4px;
+}
+/* 原寸 467×268。ダイアログ幅 600px を上限に、狭い画面と低い画面では収まるまで縮む */
+.map-stage {
   position: relative;
+  width: min(100%, max(240px, calc((90vh - 290px) * 467 / 268)));
+  aspect-ratio: 467 / 268;
+  margin: 0 auto;
 }
-.background-map {
-  display: flex;
-  justify-content: center;
-}
-.background-map img {
-  display: block;
-  max-width: 100%;
-  max-height: 268px;
-  aspect-ratio: 467/268;
-}
-
-@media (min-width: 600px) {
-  .enemy-list-item {
-    justify-content: unset;
-  }
-}
-
-.dummy-map {
+.map-image,
+.map-hits {
   position: absolute;
-  top: 0;
-  max-height: 268px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
 }
-.dummy-map svg {
-  max-width: 100%;
-  max-height: 268px;
-  aspect-ratio: 467/268;
+.map-node {
+  fill: transparent;
+  cursor: pointer;
+}
+.map-node:hover {
+  fill: url(#yellow-gradient);
+}
+.map-node.committed:hover {
+  fill: url(#gray-gradient);
+}
+.node-committed {
+  fill: rgba(30, 30, 30, 0.7);
+  stroke: rgba(160, 160, 160, 0.8);
+  stroke-width: 1;
+  pointer-events: none;
+}
+.node-order {
+  fill: #fff;
+  font-size: 12px;
+  pointer-events: none;
+}
+.node-order.compact {
+  font-size: 8px;
+}
+.node-selected {
+  fill: rgba(255, 160, 60, 0.25);
+  stroke: rgb(255, 160, 60);
+  stroke-width: 1.5;
+  pointer-events: none;
+  filter: drop-shadow(0 0 2px rgba(255, 160, 60, 0.8));
 }
 .map-expand-button {
   display: none;
+  position: absolute;
+  z-index: 1;
+  left: 8px;
+  bottom: 8px;
 }
 @media (min-width: 476px) {
   .map-expand-button {
     display: block;
-    position: absolute;
-    bottom: 10px;
-    left: calc(50% - 233px);
-  }
-  .dummy-map {
-    left: calc(50% - 233px);
   }
 }
 
 .patterns-container {
   overflow-y: auto;
-}
-@media (min-width: 600px) {
-  .patterns-container {
-    min-height: 340px;
-  }
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 8px;
 }
 
-.v-tabs-bar .v-tab {
+.patterns-container >>> .v-tab {
   padding-left: 0.5rem !important;
   padding-right: 0.5rem !important;
   min-width: 1px;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.fleet-meta,
+.air-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 8px 8px 0;
+}
+.air-row {
+  gap: 4px 10px;
+  padding-top: 6px;
+}
+.meta-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.meta-label {
+  font-size: 11px;
+  opacity: 0.6;
+}
+.meta-value {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.detail-action {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 13px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.detail-action:hover {
+  background: rgba(128, 128, 128, 0.14);
+}
+.detail-action .v-icon {
+  color: inherit;
+}
+
+.air-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.air-pill {
+  --pill: #4caf50;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  height: 22px;
+  padding: 2px 8px 0;
+  border-radius: 11px;
+  background-color: color-mix(in srgb, var(--pill) 16%, transparent);
+  color: var(--pill);
+  font-size: 11px;
+}
+.air-pill.air-1 {
+  --pill: #8bc34a;
+}
+.air-pill.air-2 {
+  --pill: #ff9800;
+}
+.air-pill.air-3 {
+  --pill: #ff5722;
+}
+.air-pill-value {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.enemy-list {
+  padding: 6px 0 8px;
+}
+
+.empty-state {
+  padding: 40px 16px;
+  font-size: 13px;
+  text-align: center;
+  opacity: 0.55;
+}
+
+.world-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid rgba(128, 128, 128, 0.28);
+}
+.route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.route-label {
+  margin-right: 2px;
+  font-size: 11px;
+  opacity: 0.6;
+}
+.route-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  background-color: rgba(239, 83, 80, 0.12);
+  color: #fd403d;
+  font-size: 12px;
+}
+.route-sep {
+  opacity: 0.45;
 }
 
 .enemy-img {
@@ -415,13 +631,9 @@
 .map-container {
   max-width: 1200px;
 }
-.chip-value {
-  margin-left: 2px;
-  margin-left: 4px;
-}
 
 .patterns-container >>> .v-tabs-bar {
-  height: 38px !important;
+  height: 30px !important;
 }
 </style>
 
@@ -563,6 +775,39 @@ export default Vue.extend({
       const setting = this.$store.state.siteSetting as SiteSetting;
       return this.$i18n.locale !== 'ja' && !setting.nameIsNotTranslate;
     },
+    mapNodes(): { index: number; x: number; y: number }[] {
+      const nodes: { index: number; x: number; y: number }[] = [];
+      this.imgMapItems.forEach((item, index) => {
+        const [x, y] = item.coords.split(',');
+        if (x && y) {
+          nodes.push({ index, x: +x + 10, y: +y + 10 });
+        }
+      });
+      return nodes;
+    },
+    committedNodes(): { index: number; x: number; y: number; label: string }[] {
+      const nodes: { index: number; x: number; y: number; label: string }[] = [];
+      this.mapNodes.forEach((node) => {
+        const name = this.imgMapItems[node.index].node;
+        const orders = this.selectedNodeNames.reduce((list: number[], selected, i) => {
+          if (selected === name) list.push(i + 1);
+          return list;
+        }, []);
+        if (orders.length) {
+          nodes.push({ ...node, label: orders.join(',') });
+        }
+      });
+      return nodes;
+    },
+    selectedNodePoint(): { x: number; y: number } | undefined {
+      if (!this.enabledCommitBtn) {
+        return undefined;
+      }
+      return this.mapNodes.find((node) => node.index === this.cellIndex);
+    },
+    airBorderLabels(): string[] {
+      return ['確保', '優勢', '拮抗', '劣勢'];
+    },
   },
   beforeDestroy() {
     if (this.unsubscribe) {
@@ -583,6 +828,10 @@ export default Vue.extend({
         this.allCells.push(cells[i]);
       }
       this.worldChanged();
+      this.clearCell();
+    },
+    clearCell() {
+      this.cellClicked(-1);
     },
     worldChanged() {
       // 海域-マップ統合セレクトより選択
@@ -612,7 +861,6 @@ export default Vue.extend({
           cellItems.push({ text: data.node, value: cellItems.length });
         }
       }
-      this.cellIndex = 0;
       if (this.tab !== 'fleet0') {
         this.tab = 'fleet0';
       }
@@ -625,7 +873,7 @@ export default Vue.extend({
         return 0;
       });
       this.cellItems = cellItems;
-      this.cellChanged();
+      this.clearCell();
     },
     cellChanged() {
       this.cellClicked(this.cellIndex);
@@ -642,6 +890,7 @@ export default Vue.extend({
       if (!clickedCell) {
         this.fleetPatterns = [];
         this.tabNames = [];
+        this.selectedFleet = undefined;
         this.enabledCommitBtn = false;
         return;
       }

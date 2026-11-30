@@ -110,7 +110,14 @@
     <v-dialog v-model="itemListDialog" :width="itemDialogWidth" :fullscreen="isMobile">
       <item-list ref="itemList" :handle-equip-item="equipItem" :handle-close="closeItemList" :handle-change-width="changeWidth" />
     </v-dialog>
-    <v-dialog v-model="worldListDialog" transition="scroll-x-transition" width="600" @input="toggleWorldList" :fullscreen="isMobile">
+    <v-dialog
+      v-model="worldListDialog"
+      transition="scroll-x-transition"
+      content-class="world-list-dialog"
+      width="min(600px, calc(100vw - 48px))"
+      @input="toggleWorldList"
+      :fullscreen="isMobile"
+    >
       <world-list ref="worldList" :handle-set-enemy="setEnemyFleet" :handleClose="closeWorldList" />
     </v-dialog>
     <v-dialog v-model="targetDialog" width="600" transition="scroll-x-transition" @input="toggleTargetDialog">
@@ -169,6 +176,15 @@
     column-gap: 6px;
     row-gap: 6px;
   }
+}
+</style>
+
+<style>
+/* ダイアログは画面上部に固定する。中央寄せのままだと、敵4隻と5隻で高さが変わり地図がずれて次のクリックが外れる */
+.world-list-dialog:not(.v-dialog--fullscreen) {
+  align-self: flex-start;
+  margin-top: 24px;
+  overflow: hidden;
 }
 </style>
 
@@ -336,6 +352,9 @@ export default Vue.extend({
       ref.continuousMode = true;
       ref.selectedNodeName = '';
       ref.selectedNodeNames = [];
+      if (ref.allCells.length) {
+        ref.clearCell();
+      }
     },
     async showWorldList(index: number) {
       this.fleetStock = [];
@@ -347,7 +366,7 @@ export default Vue.extend({
       ref.selectedNodeName = '';
       ref.selectedNodeNames = [];
       if (ref.allCells.length) {
-        ref.cellChanged();
+        ref.clearCell();
       }
     },
     putEnemy(enemy: EnemyMaster) {
