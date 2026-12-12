@@ -207,7 +207,7 @@ function rationTransport(ship: Ship): number {
 }
 
 /** 表示TP。艦種の素TPと、戦闘糧食以外の装備TP */
-export function createTransportGoal(_ship: Ship): AutoEquipGoal {
+export function createTransportGoal(): AutoEquipGoal {
   return {
     id: 'tp',
     score: (value) => value.tp - rationTransport(value),
