@@ -3235,24 +3235,32 @@ export default Vue.extend({
         // ステータスの数値によるフィルタ => 装備ボーナス分を考慮するため、最後にやる必要がある
         const filterValue = this.filterStatusValue ? +this.filterStatusValue : 0;
         if (this.filterStatus && filterValue && isItemStatusFilterKey(this.filterStatus)) {
-          let filterKey = this.filterStatus;
-          if (withoutRemodel && filterKey.startsWith('actual')) {
-            filterKey = filterKey.replace('actual', '');
-            filterKey = filterKey[0].toLowerCase() + filterKey.slice(1);
+          if (this.filterStatus === 'dayBattleFirePower') {
+            // 砲戦火力は装備マスタに無い。表示・ソートと同じ算出値（改修と装備ボーナス込み、空母は空母式）で比べる
+            const aircraftMode = this.isAircraftMode;
+            this.viewItems = this.viewItems.filter((v) => (
+              aircraftMode ? v.aircraftDayBattleFirePower : v.dayBattleFirePower
+            ) >= filterValue);
+          } else {
+            let filterKey = this.filterStatus;
+            if (withoutRemodel && filterKey.startsWith('actual')) {
+              filterKey = filterKey.replace('actual', '');
+              filterKey = filterKey[0].toLowerCase() + filterKey.slice(1);
+            }
+            const isActualFilterKey = filterKey.indexOf('actual') >= 0 || actualKey.includes(filterKey);
+            this.viewItems = (this.viewItems as []).filter((v: { item: sortItem }) => {
+              if (this.filterStatus === 'antiAirBonus') {
+                return (v.item.antiAirBonus as number) / 100 >= filterValue;
+              }
+              if (isActualFilterKey) {
+                return (v.item[filterKey] as number) >= filterValue;
+              }
+              if (this.isCostFilter) {
+                return (v.item.data as { [key: string]: number }).cost <= filterValue;
+              }
+              return (v.item.data as { [key: string]: number })[filterKey] >= filterValue;
+            });
           }
-          const isActualFilterKey = filterKey.indexOf('actual') >= 0 || actualKey.includes(filterKey);
-          this.viewItems = (this.viewItems as []).filter((v: { item: sortItem }) => {
-            if (this.filterStatus === 'antiAirBonus') {
-              return (v.item.antiAirBonus as number) / 100 >= filterValue;
-            }
-            if (isActualFilterKey) {
-              return (v.item[filterKey] as number) >= filterValue;
-            }
-            if (this.isCostFilter) {
-              return (v.item.data as { [key: string]: number }).cost <= filterValue;
-            }
-            return (v.item.data as { [key: string]: number })[filterKey] >= filterValue;
-          });
         }
       }
 

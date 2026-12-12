@@ -109,8 +109,8 @@ export default class Optimizer {
         { id: 20, items: [specialMachineGun] },
       ];
     }
-    if (shipId === 488) {
-      // 由良改二 => 21種
+    if (shipId === 488 || shipId === 750) {
+      // 由良改二 / 由良改二偵  => 21種
       cutInPreset.push({ id: 21, items: [gun, antiAirRadar] });
     }
     if (shipId === 548) {
