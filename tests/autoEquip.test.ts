@@ -369,7 +369,7 @@ describe('自動搭載', () => {
     const result = optimizeLoadout(
       ship,
       [supply(daihatsu, 1), supply(drum, 1), supply(ration, 1)],
-      createTransportGoal(ship),
+      createTransportGoal(),
       () => true,
     );
     const withRation = new Ship({
@@ -378,7 +378,7 @@ describe('自動搭載', () => {
       releaseExpand: false,
     });
     equal(result.items[0].data.id, 68);
-    equal(createTransportGoal(ship).score(withRation), createTransportGoal(ship).score(ship));
+    equal(createTransportGoal().score(withRation), createTransportGoal().score(ship));
   });
 
   it('戦闘糧食しか載せられない艦にはTPを出さない', () => {

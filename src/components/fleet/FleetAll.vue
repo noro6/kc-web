@@ -1452,7 +1452,7 @@ export default Vue.extend({
     autoEquipRequired: [] as string[],
     autoEquipLockWarningId: '',
     autoEquipExpandReleased: true,
-    autoEquipUseExpand: true,
+    autoEquipUseExpand: false,
     autoEquipDayAttack: '',
     autoEquipDayOptions: [] as DayAttackChoice[],
     autoEquipNightAttack: '',
@@ -2762,11 +2762,14 @@ export default Vue.extend({
 
       this.autoEquipTarget = [fleetIndex, shipIndex];
       this.autoEquipExpandReleased = ship.releaseExpand;
-      this.autoEquipUseExpand = true;
       this.autoEquipLockWarningId = '';
       this.autoEquipUnmetText = '';
       this.autoEquipUnmet = emptyAutoEquipUnmet();
       this.syncAutoEquipChoices(ship);
+      // 空母を開いたとき、目標が砲戦火力・夜戦火力なら雷装を初期選択にする
+      if (ship.data.isCV && (this.autoEquipGoalId === 'dayBattleFirePower' || this.autoEquipGoalId === 'nightBattleFirePower')) {
+        this.autoEquipGoalId = 'torpedo';
+      }
       this.autoEquipOpeningTorpedo = defaultOpeningTorpedo(ship, this.autoEquipOpeningTorpedoAvailable);
       this.isMobile = window.innerWidth < 600;
       this.autoEquipDialog = true;
@@ -2818,8 +2821,8 @@ export default Vue.extend({
       this.autoEquipLockWarningId = '';
       this.autoEquipUnmetText = '';
       this.autoEquipUnmet = emptyAutoEquipUnmet();
-      const expandChanged = !this.autoEquipUseExpand;
-      this.autoEquipUseExpand = true;
+      const expandChanged = this.autoEquipUseExpand;
+      this.autoEquipUseExpand = false;
       if (expandChanged) {
         this.refreshAutoEquipScope();
       }
@@ -3174,13 +3177,10 @@ export default Vue.extend({
       for (let slot = 0; slot < next.items.length; slot += 1) {
         next = next.putItem(after[slot], slot, initialLevels, kept[slot]);
       }
-      if (ship.releaseExpand || (useExpand && result.exItem.data.id > 0)) {
+      if (ship.releaseExpand || useExpand) {
         const keptLevel = kept[ship.items.length];
         const exLevel = keptLevel !== undefined ? keptLevel : initialLevel(result.exItem);
         next = next.putItem(result.exItem, Const.EXPAND_SLOT_INDEX, initialLevels, exLevel);
-        if (!ship.releaseExpand) {
-          next = new Ship({ ship: next, releaseExpand: true });
-        }
       }
       fleet.ships[shipIndex] = next;
       this.fleetInfo.fleets[fleetIndex] = new Fleet({ fleet, ships: fleet.ships.concat() });
