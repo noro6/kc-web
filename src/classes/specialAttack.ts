@@ -3,6 +3,26 @@ import { SHIP_TYPE } from './const';
 import Enemy from './enemy/enemy';
 import Ship from './fleet/ship';
 
+/** 熟練見張員 */
+export const LOOKOUT_ID = 129;
+
+/** 水雷戦隊 熟練見張員 */
+export const SKILLED_LOOKOUT_ID = 412;
+
+/**
+ * 夜戦カットインの見張員補正
+ * 熟練見張員は +5。水雷戦隊熟練見張員は駆逐・軽巡級（駆逐、軽巡、雷巡、練巡）に +7。両方載ると加算する
+ */
+export function getLookoutCorrection(shipType: number, itemIds: readonly number[]): number {
+  const hasLookout = itemIds.includes(LOOKOUT_ID);
+  const hasSkilledLookout = itemIds.includes(SKILLED_LOOKOUT_ID);
+  let correction = hasLookout ? 5 : 0;
+  if (hasSkilledLookout && (shipType === SHIP_TYPE.DD || shipType === SHIP_TYPE.CL || shipType === SHIP_TYPE.CLT || shipType === SHIP_TYPE.CT)) {
+    correction += 7;
+  }
+  return correction;
+}
+
 export default class SpecialAttack {
   /**
      * 夜間特殊攻撃発動率を返却
@@ -19,8 +39,9 @@ export default class SpecialAttack {
     const mainGunCount = items.filter((v) => [1, 2, 3].includes(v.data.apiTypeId)).length;
     const subGunCount = items.filter((v) => v.data.apiTypeId === 4).length;
     const torpCount = items.filter((v) => v.data.apiTypeId === 5 || v.data.apiTypeId === 32).length;
-    const hasSkilledPersonnel = items.some((v) => v.data.id === 412);
-    const hasPersonnel = items.some((v) => v.data.id === 129);
+    const itemIds = items.map((v) => v.data.id);
+    const hasSkilledPersonnel = itemIds.includes(SKILLED_LOOKOUT_ID);
+    const hasPersonnel = itemIds.includes(LOOKOUT_ID);
 
     if (parent.data.type === SHIP_TYPE.DD) {
       // 駆逐カットイン判定
@@ -104,12 +125,7 @@ export default class SpecialAttack {
     const lightCorr = 7;
     // 味方照明弾補正 +4
     const starShellCorr = 4;
-    // 見張員補正
-    let personnelCorr = hasPersonnel ? 5 : 0;
-    if (hasSkilledPersonnel && (parent.data.type === SHIP_TYPE.DD || parent.data.type === SHIP_TYPE.CL || parent.data.type === SHIP_TYPE.CLT || parent.data.type === SHIP_TYPE.CT)) {
-      // 水雷見張員補正 => 駆逐 & 軽巡級 +7
-      personnelCorr += 7;
-    }
+    const personnelCorr = getLookoutCorrection(parent.data.type, itemIds);
 
     const results = [];
     const sumRates = [1, 1, 1, 1];

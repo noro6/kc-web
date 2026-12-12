@@ -84,6 +84,7 @@
         :handle-show-ship-list="showShipList"
         :handle-show-item-list="showItemList"
         :handle-show-batch-item-list="showBatchItemList"
+        :handle-auto-equip="autoEquipShip"
         :handle-show-temp-ship-list="showTempShipList"
         :handle-show-item-preset="showItemPreset"
         :handle-create-tray="createTray"
@@ -243,6 +244,9 @@ export default Vue.extend({
     handleShowBatchItemList: {
       type: Function,
     },
+    handleAutoEquip: {
+      type: Function,
+    },
     handleShowTempShipList: {
       type: Function,
       required: true,
@@ -337,6 +341,11 @@ export default Vue.extend({
     showBatchItemList(shipIndex: number) {
       // 艦娘indexを解決してFleetAll.vueへパス
       this.handleShowBatchItemList(this.index, shipIndex);
+    },
+    autoEquipShip(shipIndex: number) {
+      if (this.handleAutoEquip) {
+        this.handleAutoEquip(this.index, shipIndex);
+      }
     },
     showShipList(index: number, event: MouseEvent) {
       this.handleShowShipList(this.index, index, event);

@@ -176,6 +176,7 @@
           :handle-show-batch-ship-list="showBatchShipList"
           :handle-show-item-list="showItemList"
           :handle-show-batch-item-list="showBatchItemList"
+          :handle-auto-equip="autoEquipShip"
           :handle-show-temp-ship-list="showTempShipList"
           :handle-show-temp-fleet-list="showTempFleetList"
           :handle-show-item-preset="showItemPreset"
@@ -210,6 +211,7 @@
             :handle-show-batch-ship-list="showBatchShipList"
             :handle-show-item-list="showItemList"
             :handle-show-batch-item-list="showBatchItemList"
+            :handle-auto-equip="autoEquipShip"
             :handle-show-temp-ship-list="showTempShipList"
             :handle-show-temp-fleet-list="showTempFleetList"
             :handle-show-item-preset="showItemPreset"
@@ -655,6 +657,199 @@
         </div>
       </v-card>
     </v-dialog>
+    <v-dialog v-model="autoEquipDialog" width="680">
+      <v-card class="auto-equip-card">
+        <div class="auto-equip-head">
+          <v-icon class="auto-equip-head-icon" color="blue lighten-1">mdi-robot</v-icon>
+          <div class="auto-equip-title">{{ $t("Fleet.自動搭載") }}</div>
+        </div>
+        <div class="auto-equip-lead">{{ $t("Fleet.自動搭載説明") }}</div>
+        <div class="auto-equip-section">
+          <div class="auto-equip-section-label">{{ $t("Fleet.自動搭載の目標") }}</div>
+          <v-radio-group
+            v-model="autoEquipGoalId"
+            class="auto-equip-goal-radios"
+            row
+            dense
+            hide-details
+            @change="autoEquipGoalPicked = true"
+          >
+            <v-radio
+              v-for="goal in autoEquipGoalItems"
+              :key="goal.id"
+              :label="goal.text"
+              :value="goal.id"
+            />
+          </v-radio-group>
+        </div>
+        <div class="auto-equip-section">
+          <div class="auto-equip-section-label">{{ $t("Fleet.特殊攻撃") }}</div>
+          <div class="auto-equip-attack-fields">
+            <div class="auto-equip-attack-field" :class="{ 'is-disabled': !autoEquipDayOptions.length }">
+              <div class="auto-equip-attack-caption">
+                <v-icon small color="orange lighten-1">mdi-white-balance-sunny</v-icon>
+                <span>{{ $t("Fleet.昼戦特殊攻撃") }}</span>
+              </div>
+              <v-select
+                :value="activeDayAttack"
+                class="auto-equip-select"
+                :items="autoEquipDayItems"
+                item-value="id"
+                item-text="text"
+                dense
+                outlined
+                hide-details
+                :error="autoEquipUnmet.day"
+                :disabled="!autoEquipDayOptions.length"
+                :menu-props="{ offsetY: true, maxHeight: 320 }"
+                @change="setAutoEquipDayAttack"
+              />
+            </div>
+            <div class="auto-equip-attack-field" :class="{ 'is-disabled': !autoEquipNightOptions.length }">
+              <div class="auto-equip-attack-caption">
+                <v-icon small color="blue lighten-1">mdi-weather-night</v-icon>
+                <span>{{ $t("Fleet.夜間特殊攻撃") }}</span>
+              </div>
+              <v-select
+                :value="activeNightAttack"
+                class="auto-equip-select"
+                :items="autoEquipNightItems"
+                item-value="id"
+                item-text="text"
+                dense
+                outlined
+                hide-details
+                :error="autoEquipUnmet.night"
+                :disabled="!autoEquipNightOptions.length"
+                :menu-props="{ offsetY: true, maxHeight: 320 }"
+                @change="setAutoEquipNightAttack"
+              />
+            </div>
+          </div>
+        </div>
+        <div class="auto-equip-section">
+          <div class="auto-equip-speed" :class="{ 'is-disabled': !autoEquipSpeedOptions.length }">
+            <div class="auto-equip-attack-caption">
+              <v-img class="auto-equip-inline-icon" :src="autoEquipIcon(19)" height="20" width="20" />
+              <span>{{ $t("Common.速力") }}</span>
+            </div>
+            <v-radio-group
+              :value="activeSpeed"
+              class="auto-equip-speed-radios"
+              row
+              dense
+              hide-details
+              :error="autoEquipUnmet.speed"
+              @change="setAutoEquipSpeed"
+            >
+              <v-radio :label="$t('Fleet.指定なし')" value="" />
+              <v-radio
+                v-for="choice in autoEquipSpeedChoices"
+                :key="choice.id"
+                :label="$t(choice.labelKey)"
+                :value="choice.id"
+                :disabled="!speedChoiceEnabled(choice.id)"
+              />
+            </v-radio-group>
+          </div>
+          <div class="auto-equip-section-label auto-equip-other-label">{{ $t("Fleet.その他") }}</div>
+          <div class="auto-equip-checks">
+            <v-checkbox
+              v-model="autoEquipOpeningAsw"
+              class="auto-equip-opening"
+              :disabled="!autoEquipOpeningAswAvailable"
+              :error="autoEquipUnmet.openingAsw"
+              dense
+              hide-details
+              @change="clearAutoEquipUnmetField('openingAsw')"
+            >
+              <template v-slot:label>
+                <v-img class="auto-equip-inline-icon" :src="autoEquipIcon(18)" height="20" width="20" />
+                <span>{{ $t("Fleet.先制対潜") }}</span>
+              </template>
+            </v-checkbox>
+            <v-checkbox
+              v-model="autoEquipOpeningTorpedo"
+              class="auto-equip-opening"
+              :disabled="!autoEquipOpeningTorpedoAvailable"
+              :error="autoEquipUnmet.openingTorpedo"
+              dense
+              hide-details
+              @change="clearAutoEquipUnmetField('openingTorpedo')"
+            >
+              <template v-slot:label>
+                <v-img class="auto-equip-inline-icon" :src="autoEquipIcon(5)" height="20" width="20" />
+                <span>{{ $t("Fleet.先制雷撃") }}</span>
+              </template>
+            </v-checkbox>
+            <v-checkbox
+              v-model="autoEquipRocketBarrage"
+              class="auto-equip-opening"
+              :disabled="!autoEquipRocketBarrageAvailable"
+              :error="autoEquipUnmet.rocketBarrage"
+              dense
+              hide-details
+              @change="clearAutoEquipUnmetField('rocketBarrage')"
+            >
+              <template v-slot:label>
+                <v-img class="auto-equip-inline-icon" :src="autoEquipIcon(15)" height="20" width="20" />
+                <span>{{ $t("Fleet.噴進") }}</span>
+              </template>
+            </v-checkbox>
+            <v-checkbox
+              v-if="!autoEquipExpandReleased"
+              v-model="autoEquipUseExpand"
+              class="auto-equip-opening"
+              :label="$t('Fleet.補強増設も使う')"
+              dense
+              hide-details
+              @change="refreshAutoEquipScope"
+            />
+          </div>
+        </div>
+        <div v-if="autoEquipOptions.length" class="auto-equip-section">
+          <div class="auto-equip-section-label">{{ $t("Fleet.必ず1つ載せる") }}</div>
+          <div class="auto-equip-section-note">{{ $t("Fleet.必ず1つ載せる説明") }}</div>
+          <div class="auto-equip-options">
+            <v-tooltip v-for="option in autoEquipOptions" :key="option.id" bottom open-delay="250">
+              <template v-slot:activator="{ on, attrs }">
+                <div class="auto-equip-option-wrap" v-bind="attrs" v-on="on">
+                  <v-checkbox
+                    v-model="autoEquipRequiredSelection"
+                    :value="option.id"
+                    class="auto-equip-option"
+                    dense
+                    hide-details
+                    :error="autoEquipRequiredHasError(option.id)"
+                  >
+                    <template v-slot:label>
+                      <v-img class="auto-equip-type-icon" :src="`./img/type/${option.iconFile || 'type' + option.iconId}.png`" height="28" width="28" />
+                    </template>
+                  </v-checkbox>
+                </div>
+              </template>
+              <span>{{ $t(option.labelKey) }}</span>
+            </v-tooltip>
+          </div>
+          <div v-if="autoEquipLockWarningId" class="auto-equip-lock-message error--text">{{ autoEquipLockWarningText }}</div>
+        </div>
+        <v-alert v-if="autoEquipUnmetText" class="auto-equip-report body-2" dense outlined type="error">
+          {{ autoEquipUnmetText }}
+        </v-alert>
+        <div class="d-flex align-center auto-equip-actions">
+          <v-checkbox
+            v-model="autoEquipOnPlace"
+            class="auto-equip-on-place"
+            :label="$t('Fleet.配置時に自動で開く')"
+            dense
+            hide-details
+          />
+          <v-btn class="ml-auto" text @click="resetAutoEquipConditions">{{ $t("Fleet.条件リセット") }}</v-btn>
+          <v-btn class="ml-3" color="primary" @click="confirmAutoEquip">{{ $t("Common.実行") }}</v-btn>
+          <v-btn class="ml-3" color="secondary" @click="autoEquipDialog = false">{{ $t("Common.戻る") }}</v-btn>
+        </div>
+      </v-card>
+    </v-dialog>
   </v-card>
 </template>
 
@@ -835,6 +1030,204 @@
   width: 72px;
 }
 
+.auto-equip-card {
+  padding: 20px 22px 16px;
+}
+
+.auto-equip-head {
+  display: flex;
+  align-items: center;
+}
+
+.auto-equip-head-icon {
+  margin-right: 8px;
+}
+
+.auto-equip-title {
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.auto-equip-lead {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  opacity: 0.78;
+}
+
+.auto-equip-section {
+  margin-top: 14px;
+  padding: 10px 12px 8px;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  border-radius: 8px;
+}
+
+.auto-equip-attack-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 16px;
+  margin-top: 8px;
+}
+
+.auto-equip-attack-caption {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.auto-equip-attack-caption .v-icon {
+  margin-right: 4px;
+}
+
+.auto-equip-attack-field.is-disabled .auto-equip-attack-caption {
+  opacity: 0.38;
+}
+
+.auto-equip-section-label {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  opacity: 0.72;
+}
+
+.auto-equip-section-note {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0.55;
+}
+
+.auto-equip-goal-radios {
+  margin-top: 2px;
+}
+
+.auto-equip-goal-radios >>> .v-label {
+  font-size: 13px;
+}
+
+.auto-equip-goal-radios >>> .v-radio {
+  margin-right: 10px;
+}
+
+.auto-equip-select {
+  margin-top: 8px;
+}
+
+.auto-equip-select >>> .v-select__selection {
+  font-size: 13px;
+}
+
+.auto-equip-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 6px;
+  margin-top: 10px;
+}
+
+.auto-equip-option-wrap {
+  flex: 0 0 auto;
+}
+
+.auto-equip-option {
+  margin-top: 0;
+  margin-right: 0;
+  padding-top: 0;
+}
+
+.auto-equip-option >>> .v-input__slot {
+  margin-bottom: 0;
+}
+
+.auto-equip-option >>> .v-label {
+  display: inline-flex;
+  align-items: center;
+}
+
+.auto-equip-option >>> .v-input--selection-controls__input {
+  margin-right: 6px;
+}
+
+.auto-equip-type-icon {
+  flex: 0 0 auto;
+}
+
+.auto-equip-lock-message {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.auto-equip-inline-icon {
+  flex: 0 0 auto;
+  margin-right: 4px;
+}
+
+.auto-equip-opening {
+  width: auto;
+  margin-top: 2px;
+}
+
+.auto-equip-opening >>> .v-label {
+  display: inline-flex;
+  align-items: center;
+}
+
+.auto-equip-checks {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+}
+
+.auto-equip-speed {
+  margin-top: 0;
+}
+
+.auto-equip-speed.is-disabled .auto-equip-attack-caption {
+  opacity: 0.38;
+}
+
+.auto-equip-speed-radios {
+  margin-top: 2px;
+}
+
+.auto-equip-speed-radios >>> .v-label {
+  font-size: 13px;
+}
+
+.auto-equip-speed-radios >>> .v-radio {
+  margin-right: 10px;
+}
+
+.auto-equip-opening >>> .v-input__slot {
+  margin-bottom: 0;
+}
+
+.auto-equip-on-place {
+  flex: 0 1 auto;
+  width: auto;
+  margin-top: 0;
+  padding-top: 0;
+}
+
+.auto-equip-on-place >>> .v-input__slot {
+  margin-bottom: 0;
+}
+
+.auto-equip-other-label {
+  margin-top: 12px;
+}
+
+.auto-equip-report {
+  margin-top: 12px;
+}
+
+.auto-equip-actions {
+  margin-top: 16px;
+}
+
 .fleet-tabs-container >>> div.v-slide-group__next,
 .fleet-tabs-container >>> div.v-slide-group__prev {
   min-width: unset !important;
@@ -891,6 +1284,46 @@ import CalcManager from '@/classes/calcManager';
 import AirbaseInfo from '@/classes/airbase/airbaseInfo';
 import BattleInfo from '@/classes/enemy/battleInfo';
 import Optimizer from '@/classes/fleet/optimizer';
+import {
+  AUTO_EQUIP_GOALS,
+  AUTO_EQUIP_REQUIREMENTS,
+  goalsForShip,
+  AutoEquipRequirement,
+  buildAutoEquipSupplies,
+  constrainGoal,
+  createAutoEquipGoal,
+  optimizeLoadout,
+} from '@/classes/fleet/autoEquip';
+import { constrainDayAttack, DayAttackChoice, dayAttackRequiredIds, listDayAttacks } from '@/classes/fleet/dayAttackEquip';
+import { constrainNightAttack, listNightAttacks, NightAttackChoice, nightAttackRequiredIds } from '@/classes/fleet/nightAttackEquip';
+import { canOpeningAsw, constrainOpeningAsw } from '@/classes/fleet/openingAswEquip';
+import { canEquipRocketBarrage, constrainRocketBarrage } from '@/classes/fleet/aaGunEquip';
+import { canOpeningTorpedo, constrainOpeningTorpedo } from '@/classes/fleet/openingTorpedoEquip';
+import { listAutoEquipChecks } from '@/classes/fleet/autoEquipReport';
+import { constrainSpeed, listSpeedChoices, SPEED_CHOICES, SpeedChoice } from '@/classes/fleet/speedEquip';
+import ItemStock from '@/classes/item/itemStock';
+
+type AutoEquipUnmet = {
+  day: boolean;
+  night: boolean;
+  openingAsw: boolean;
+  openingTorpedo: boolean;
+  rocketBarrage: boolean;
+  speed: boolean;
+  required: string[];
+};
+
+function emptyAutoEquipUnmet(): AutoEquipUnmet {
+  return {
+    day: false,
+    night: false,
+    openingAsw: false,
+    openingTorpedo: false,
+    rocketBarrage: false,
+    speed: false,
+    required: [],
+  };
+}
 
 export default Vue.extend({
   name: 'FleetAll',
@@ -948,6 +1381,30 @@ export default Vue.extend({
     bulkUpdateDialog: false,
     bulkUpdateTarget: [1, 1, 1, 1],
     itemPresetDialog: false,
+    autoEquipDialog: false,
+    autoEquipTarget: [-1, -1],
+    autoEquipGoalId: 'dayBattleFirePower',
+    autoEquipGoalPicked: false,
+    autoEquipRequired: [] as string[],
+    autoEquipLockWarningId: '',
+    autoEquipExpandReleased: true,
+    autoEquipUseExpand: true,
+    autoEquipDayAttack: '',
+    autoEquipDayOptions: [] as DayAttackChoice[],
+    autoEquipNightAttack: '',
+    autoEquipNightOptions: [] as NightAttackChoice[],
+    autoEquipOpeningAsw: false,
+    autoEquipOpeningAswAvailable: false,
+    autoEquipOpeningTorpedo: false,
+    autoEquipOpeningTorpedoAvailable: false,
+    autoEquipRocketBarrage: false,
+    autoEquipRocketBarrageAvailable: false,
+    autoEquipSpeed: '',
+    autoEquipSpeedOptions: [] as SpeedChoice[],
+    autoEquipUnmetText: '',
+    autoEquipUnmet: emptyAutoEquipUnmet(),
+    autoEquipOptions: [] as { id: string; labelKey: string; iconId: number; iconFile?: string }[],
+    autoEquipGoals: AUTO_EQUIP_GOALS,
     show12: false,
     gkcoiThemes: [
       { value: 'dark', text: 'Dark' },
@@ -1031,6 +1488,113 @@ export default Vue.extend({
   computed: {
     fleetInfo(): FleetInfo {
       return this.value;
+    },
+    autoEquipOnPlace: {
+      get(): boolean {
+        return !!(this.$store.state.siteSetting as SiteSetting).autoEquipOnPlace;
+      },
+      set(value: boolean) {
+        const setting = this.$store.state.siteSetting as SiteSetting;
+        setting.autoEquipOnPlace = !!value;
+        this.$store.dispatch('updateSetting', setting);
+      },
+    },
+    activeDayAttack(): string {
+      const selected = this.autoEquipDayAttack;
+      if (this.autoEquipDayOptions.some((option) => option.id === selected)) {
+        return selected;
+      }
+      return '';
+    },
+    autoEquipDayItems(): { id: string; text: string }[] {
+      return this.autoEquipAttackItems(this.autoEquipDayOptions, ['連撃']);
+    },
+    activeNightAttack(): string {
+      const selected = this.autoEquipNightAttack;
+      if (this.autoEquipNightOptions.some((option) => option.id === selected)) {
+        return selected;
+      }
+      return '';
+    },
+    autoEquipGoalItems(): { id: string; text: string }[] {
+      return this.autoEquipGoals.map((goal) => ({
+        id: goal.id,
+        text: `${this.$t(goal.labelKey)}`,
+      }));
+    },
+    activeSpeed(): string {
+      const selected = this.autoEquipSpeed;
+      if (this.autoEquipSpeedOptions.some((option) => option.id === selected)) {
+        return selected;
+      }
+      return '';
+    },
+    autoEquipSpeedChoices(): SpeedChoice[] {
+      return SPEED_CHOICES;
+    },
+    autoEquipNightItems(): { id: string; text: string }[] {
+      return this.autoEquipAttackItems(this.autoEquipNightOptions, ['連撃', '魚雷CI', '魚水魚CI', '主魚電CI']);
+    },
+    autoEquipLockedRequired(): string[] {
+      const wanted = dayAttackRequiredIds(this.activeDayAttack).concat(nightAttackRequiredIds(this.activeNightAttack));
+      const visible = new Set(this.autoEquipOptions.map((option) => option.id));
+      const locked: string[] = [];
+      for (let i = 0; i < wanted.length; i += 1) {
+        const id = wanted[i];
+        if (visible.has(id) && !locked.includes(id)) {
+          locked.push(id);
+        }
+      }
+      return locked;
+    },
+    autoEquipLockWarningText(): string {
+      if (!this.autoEquipLockWarningId) {
+        return '';
+      }
+      return `${this.$t('Fleet.搭載必須固定')}`;
+    },
+    autoEquipRequiredSelection: {
+      get(): string[] {
+        const seen: string[] = [];
+        const merged = this.autoEquipRequired.concat(this.autoEquipLockedRequired);
+        for (let i = 0; i < merged.length; i += 1) {
+          if (!seen.includes(merged[i])) {
+            seen.push(merged[i]);
+          }
+        }
+        return seen;
+      },
+      set(next: string[]) {
+        const locked = this.autoEquipLockedRequired;
+        let blockedId = '';
+        for (let i = 0; i < locked.length; i += 1) {
+          if (!next.includes(locked[i])) {
+            blockedId = locked[i];
+            break;
+          }
+        }
+        if (blockedId) {
+          this.autoEquipLockWarningId = blockedId;
+          this.autoEquipRequired = this.autoEquipRequired.concat();
+          return;
+        }
+        this.autoEquipLockWarningId = '';
+        const before = this.autoEquipRequiredSelection.concat();
+        const manual: string[] = [];
+        for (let i = 0; i < next.length; i += 1) {
+          if (!locked.includes(next[i])) {
+            manual.push(next[i]);
+          }
+        }
+        for (let i = 0; i < this.autoEquipRequired.length; i += 1) {
+          const id = this.autoEquipRequired[i];
+          if (locked.includes(id) && !manual.includes(id)) {
+            manual.push(id);
+          }
+        }
+        this.autoEquipRequired = manual;
+        this.clearAutoEquipUnmetRequired(this.changedAutoEquipRequired(before));
+      },
     },
     is2Line(): boolean {
       const setting = this.$store.state.siteSetting as SiteSetting;
@@ -1476,6 +2040,11 @@ export default Vue.extend({
       // 編成が更新されたため、艦隊を再インスタンス化し更新
       this.fleetInfo.fleets[fleetIndex] = new Fleet({ fleet });
       this.setInfo(new FleetInfo({ info: this.fleetInfo }));
+      if ((this.$store.state.siteSetting as SiteSetting).autoEquipOnPlace) {
+        this.$nextTick(() => {
+          this.autoEquipShip(fleetIndex, index);
+        });
+      }
     },
     replaceShip(viewShip: ViewShip, fleetIndex: number, index: number) {
       const { ship } = viewShip;
@@ -2119,6 +2688,460 @@ export default Vue.extend({
       const newShips = Optimizer.getOptimizedFighterFleet(ships);
       this.value.fleets[this.value.mainFleetIndex] = new Fleet({ ships: newShips });
       this.setInfo(new FleetInfo({ info: this.fleetInfo }));
+    },
+    autoEquipShip(fleetIndex: number, shipIndex: number) {
+      const fleet = this.fleetInfo.fleets[fleetIndex];
+      const ship = fleet && fleet.ships[shipIndex];
+      if (!ship || ship.isEmpty || ship.isTray || !ship.data.id) {
+        return;
+      }
+
+      this.autoEquipTarget = [fleetIndex, shipIndex];
+      this.autoEquipExpandReleased = ship.releaseExpand;
+      this.autoEquipUseExpand = true;
+      this.autoEquipLockWarningId = '';
+      this.autoEquipUnmetText = '';
+      this.autoEquipUnmet = emptyAutoEquipUnmet();
+      this.syncAutoEquipChoices(ship);
+      this.autoEquipOpeningTorpedo = this.autoEquipOpeningTorpedoAvailable;
+      this.autoEquipDialog = true;
+    },
+    autoEquipIcon(iconTypeId: number): string {
+      return `./img/type/icon${iconTypeId}.png`;
+    },
+    autoEquipUsesExpand(ship: Ship): boolean {
+      return ship.releaseExpand || this.autoEquipUseExpand;
+    },
+    autoEquipAttackItems(options: { id: string; labelKey: string }[], priority: string[]): { id: string; text: string }[] {
+      const ranked: { id: string; text: string }[][] = [];
+      for (let i = 0; i < priority.length; i += 1) {
+        ranked.push([]);
+      }
+      const rest: { id: string; text: string }[] = [];
+      for (let i = 0; i < options.length; i += 1) {
+        const attack = options[i];
+        const item = { id: attack.id, text: `${this.$t(attack.labelKey)}` };
+        const index = priority.indexOf(attack.id);
+        if (index >= 0) {
+          ranked[index].push(item);
+        } else {
+          rest.push(item);
+        }
+      }
+      const items = [{ id: '', text: `${this.$t('Fleet.指定なし')}` }];
+      for (let i = 0; i < ranked.length; i += 1) {
+        for (let j = 0; j < ranked[i].length; j += 1) {
+          items.push(ranked[i][j]);
+        }
+      }
+      return items.concat(rest);
+    },
+    setAutoEquipDayAttack(attackId: string) {
+      this.replaceAutoEquipAttack('day', attackId);
+    },
+    setAutoEquipNightAttack(attackId: string) {
+      this.replaceAutoEquipAttack('night', attackId);
+    },
+    resetAutoEquipConditions() {
+      this.autoEquipDayAttack = '';
+      this.autoEquipNightAttack = '';
+      this.autoEquipOpeningAsw = false;
+      this.autoEquipOpeningTorpedo = false;
+      this.autoEquipRocketBarrage = false;
+      this.autoEquipSpeed = '';
+      this.autoEquipRequired = [];
+      this.autoEquipLockWarningId = '';
+      this.autoEquipUnmetText = '';
+      this.autoEquipUnmet = emptyAutoEquipUnmet();
+      const expandChanged = !this.autoEquipUseExpand;
+      this.autoEquipUseExpand = true;
+      if (expandChanged) {
+        this.refreshAutoEquipScope();
+      }
+    },
+    setAutoEquipSpeed(speedId: string) {
+      const next = speedId || '';
+      const changed = next !== this.autoEquipSpeed;
+      this.autoEquipSpeed = next;
+      if (changed) {
+        this.clearAutoEquipUnmetField('speed');
+      }
+    },
+    replaceAutoEquipAttack(field: 'day' | 'night', attackId: string) {
+      const next = attackId || '';
+      const current = field === 'day' ? this.autoEquipDayAttack : this.autoEquipNightAttack;
+      const before = this.autoEquipRequiredSelection.concat();
+      if (field === 'day') {
+        this.autoEquipDayAttack = next;
+      } else {
+        this.autoEquipNightAttack = next;
+      }
+      this.autoEquipLockWarningId = '';
+      if (next === current) {
+        return;
+      }
+      this.clearAutoEquipUnmetField(field);
+      this.clearAutoEquipUnmetRequired(this.changedAutoEquipRequired(before));
+    },
+    changedAutoEquipRequired(before: string[]): string[] {
+      const after = this.autoEquipRequiredSelection;
+      const changed: string[] = [];
+      for (let i = 0; i < before.length; i += 1) {
+        if (!after.includes(before[i])) {
+          changed.push(before[i]);
+        }
+      }
+      for (let i = 0; i < after.length; i += 1) {
+        if (!before.includes(after[i])) {
+          changed.push(after[i]);
+        }
+      }
+      return changed;
+    },
+    clearAutoEquipUnmetField(field: 'day' | 'night' | 'openingAsw' | 'openingTorpedo' | 'rocketBarrage' | 'speed') {
+      if (!this.autoEquipUnmet[field]) {
+        return;
+      }
+      this.autoEquipUnmet[field] = false;
+      this.hideAutoEquipUnmetTextIfClear();
+    },
+    clearAutoEquipUnmetRequired(ids: string[]) {
+      const { required } = this.autoEquipUnmet;
+      const next: string[] = [];
+      for (let i = 0; i < required.length; i += 1) {
+        if (!ids.includes(required[i])) {
+          next.push(required[i]);
+        }
+      }
+      if (next.length === required.length) {
+        return;
+      }
+      this.autoEquipUnmet.required = next;
+      this.hideAutoEquipUnmetTextIfClear();
+    },
+    hideAutoEquipUnmetTextIfClear() {
+      const unmet = this.autoEquipUnmet;
+      const remains = unmet.day || unmet.night || unmet.openingAsw || unmet.openingTorpedo || unmet.rocketBarrage || unmet.speed || unmet.required.length > 0;
+      if (!remains) {
+        this.autoEquipUnmetText = '';
+      }
+    },
+    speedChoiceEnabled(id: string): boolean {
+      return this.autoEquipSpeedOptions.some((option) => option.id === id);
+    },
+    openingTorpedoAvailableFor(ship: Ship): boolean {
+      const masters = (this.$store.state.items as ItemMaster[]) || [];
+      return canOpeningTorpedo(
+        ship,
+        masters,
+        (master, slot, remodel) => ShipValidation.isValidItem(ship.data, master, slot, remodel),
+        this.autoEquipUsesExpand(ship),
+      );
+    },
+    rocketBarrageAvailableFor(ship: Ship): boolean {
+      const masters = (this.$store.state.items as ItemMaster[]) || [];
+      return canEquipRocketBarrage(
+        ship,
+        masters,
+        (master, slot, remodel) => ShipValidation.isValidItem(ship.data, master, slot, remodel),
+        this.autoEquipUsesExpand(ship),
+      );
+    },
+    refreshAutoEquipScope() {
+      const fleetIndex = this.autoEquipTarget[0];
+      const shipIndex = this.autoEquipTarget[1];
+      const fleet = this.fleetInfo.fleets[fleetIndex];
+      const ship = fleet && fleet.ships[shipIndex];
+      if (!ship) {
+        return;
+      }
+      this.syncAutoEquipChoices(ship);
+    },
+    syncAutoEquipChoices(ship: Ship) {
+      this.autoEquipOptions = this.requirementOptionsFor(ship);
+      this.autoEquipDayOptions = this.dayAttackOptionsFor(ship);
+      this.autoEquipNightOptions = this.nightAttackOptionsFor(ship);
+      this.autoEquipOpeningAswAvailable = canOpeningAsw(ship);
+      this.autoEquipOpeningTorpedoAvailable = this.openingTorpedoAvailableFor(ship);
+      this.autoEquipRocketBarrageAvailable = this.rocketBarrageAvailableFor(ship);
+      if (!this.autoEquipRocketBarrageAvailable) {
+        this.autoEquipRocketBarrage = false;
+      }
+      const speedShip = this.autoEquipUsesExpand(ship) && !ship.releaseExpand
+        ? new Ship({ ship, releaseExpand: true })
+        : ship;
+      this.autoEquipSpeedOptions = listSpeedChoices(speedShip);
+      const goals = goalsForShip(
+        ship,
+        (this.$store.state.items as ItemMaster[]) || [],
+        (master, slot, remodel) => ShipValidation.isValidItem(ship.data, master, slot, remodel),
+        this.autoEquipUsesExpand(ship),
+      );
+      this.autoEquipGoals = goals;
+      if (ship.data.isCV && !this.autoEquipGoalPicked) {
+        this.autoEquipGoalId = 'torpedo';
+      } else if (!goals.some((goal) => goal.id === this.autoEquipGoalId)) {
+        this.autoEquipGoalId = goals[0].id;
+      }
+    },
+    dayAttackOptionsFor(ship: Ship): DayAttackChoice[] {
+      const masters = (this.$store.state.items as ItemMaster[]) || [];
+      return listDayAttacks(
+        ship,
+        masters,
+        (master, slot, remodel) => ShipValidation.isValidItem(ship.data, master, slot, remodel),
+        this.autoEquipUsesExpand(ship),
+      );
+    },
+    nightAttackOptionsFor(ship: Ship): NightAttackChoice[] {
+      const masters = (this.$store.state.items as ItemMaster[]) || [];
+      return listNightAttacks(
+        ship,
+        masters,
+        (master, slot, remodel) => ShipValidation.isValidItem(ship.data, master, slot, remodel),
+        this.autoEquipUsesExpand(ship),
+      );
+    },
+    requirementOptionsFor(ship: Ship): { id: string; labelKey: string; iconId: number; iconFile?: string }[] {
+      const masters = (this.$store.state.items as ItemMaster[]) || [];
+      const slots: number[] = [];
+      for (let i = 0; i < ship.items.length; i += 1) {
+        slots.push(i);
+      }
+      if (this.autoEquipUsesExpand(ship)) {
+        slots.push(Const.EXPAND_SLOT_INDEX);
+      }
+      const equippable = new Set<number>();
+      const equippableIcons = new Set<number>();
+      for (let i = 0; i < masters.length; i += 1) {
+        const master = masters[i];
+        if (!master.id || master.isEnemyItem) {
+          continue;
+        }
+        if (equippable.has(master.apiTypeId) && equippableIcons.has(master.iconTypeId)) {
+          continue;
+        }
+        for (let s = 0; s < slots.length; s += 1) {
+          if (ShipValidation.isValidItem(ship.data, master, slots[s], 0)) {
+            equippable.add(master.apiTypeId);
+            equippableIcons.add(master.iconTypeId);
+            break;
+          }
+        }
+      }
+      const options: { id: string; labelKey: string; iconId: number; iconFile?: string }[] = [];
+      for (let i = 0; i < AUTO_EQUIP_REQUIREMENTS.length; i += 1) {
+        const option = AUTO_EQUIP_REQUIREMENTS[i];
+        let allowed = false;
+        for (let t = 0; t < option.types.length; t += 1) {
+          if (equippable.has(option.types[t])) {
+            allowed = true;
+            break;
+          }
+        }
+        const iconTypes = option.iconTypes || [];
+        for (let t = 0; t < iconTypes.length && !allowed; t += 1) {
+          if (equippableIcons.has(iconTypes[t])) {
+            allowed = true;
+          }
+        }
+        if (allowed) {
+          options.push({
+            id: option.id, labelKey: option.labelKey, iconId: option.iconId, iconFile: option.iconFile,
+          });
+        }
+      }
+      return options;
+    },
+    autoEquipRequiredHasError(id: string): boolean {
+      return id === this.autoEquipLockWarningId || this.autoEquipUnmet.required.includes(id);
+    },
+    confirmAutoEquip() {
+      const fleetIndex = this.autoEquipTarget[0];
+      const shipIndex = this.autoEquipTarget[1];
+      const evaluated = this.applyAutoEquip(fleetIndex, shipIndex);
+      if (!evaluated) {
+        return;
+      }
+      this.showAutoEquipReport(evaluated);
+    },
+    showAutoEquipReport(ship: Ship) {
+      const day = this.autoEquipDayOptions.find((option) => option.id === this.activeDayAttack);
+      const night = this.autoEquipNightOptions.find((option) => option.id === this.activeNightAttack);
+      const speed = this.autoEquipSpeedOptions.find((option) => option.id === this.activeSpeed);
+      const selected = new Set(this.autoEquipRequired.concat(this.autoEquipLockedRequired));
+      const visible = new Set(this.autoEquipOptions.map((option) => option.id));
+      const requirements: AutoEquipRequirement[] = [];
+      for (let i = 0; i < AUTO_EQUIP_REQUIREMENTS.length; i += 1) {
+        const option = AUTO_EQUIP_REQUIREMENTS[i];
+        if (selected.has(option.id) && visible.has(option.id)) {
+          requirements.push(option);
+        }
+      }
+      const checks = listAutoEquipChecks(ship, {
+        dayAttackId: day ? day.id : '',
+        dayAttackLabelKey: day ? day.labelKey : '',
+        nightAttackId: night ? night.id : '',
+        nightAttackLabelKey: night ? night.labelKey : '',
+        openingAsw: this.autoEquipOpeningAsw && this.autoEquipOpeningAswAvailable,
+        openingTorpedo: this.autoEquipOpeningTorpedo && this.autoEquipOpeningTorpedoAvailable,
+        rocketBarrage: this.autoEquipRocketBarrage && this.autoEquipRocketBarrageAvailable,
+        speed: speed ? speed.speed : 0,
+        speedLabelKey: speed ? speed.labelKey : '',
+        requirements,
+      });
+      const unmet = emptyAutoEquipUnmet();
+      for (let i = 0; i < checks.length; i += 1) {
+        if (checks[i].met) {
+          continue;
+        }
+        const { key } = checks[i];
+        if (key === 'day') {
+          unmet.day = true;
+        } else if (key === 'night') {
+          unmet.night = true;
+        } else if (key === 'openingAsw') {
+          unmet.openingAsw = true;
+        } else if (key === 'openingTorpedo') {
+          unmet.openingTorpedo = true;
+        } else if (key === 'rocketBarrage') {
+          unmet.rocketBarrage = true;
+        } else if (key === 'speed') {
+          unmet.speed = true;
+        } else {
+          unmet.required.push(key);
+        }
+      }
+      const failed = unmet.day || unmet.night || unmet.openingAsw || unmet.openingTorpedo || unmet.rocketBarrage || unmet.speed || unmet.required.length > 0;
+      if (!failed) {
+        this.autoEquipUnmetText = '';
+        this.autoEquipUnmet = unmet;
+        this.autoEquipDialog = false;
+        return;
+      }
+      this.autoEquipUnmet = unmet;
+      this.autoEquipUnmetText = `${this.$t('Fleet.自動搭載未達')}`;
+      if (ship.releaseExpand) {
+        this.autoEquipExpandReleased = true;
+      }
+    },
+    applyAutoEquip(fleetIndex: number, shipIndex: number): Ship | undefined {
+      const fleet = this.fleetInfo.fleets[fleetIndex];
+      const ship = fleet && fleet.ships[shipIndex];
+      if (!fleet || !ship || ship.isEmpty || ship.isTray || !ship.data.id) {
+        return undefined;
+      }
+
+      const setting = this.$store.state.siteSetting as SiteSetting;
+      let stockMode = setting.isStockOnlyForItemList;
+      let stocks = this.$store.state.itemStock as ItemStock[];
+      if (this.$store.getters.getExistsTempStock) {
+        stocks = this.$store.state.tempItemStock as ItemStock[];
+        stockMode = true;
+      }
+      if (stockMode && (!stocks || !stocks.length)) {
+        stockMode = false;
+      }
+
+      const masters = (this.$store.state.items as ItemMaster[]) || [];
+      const used = this.usedItemsForAutoEquip(fleetIndex, shipIndex);
+      const supplies = buildAutoEquipSupplies(masters, stockMode, stocks || [], used);
+      const selected = new Set(this.autoEquipRequired.concat(this.autoEquipLockedRequired));
+      const visible = new Set(this.autoEquipOptions.map((option) => option.id));
+      const groups: { types: number[]; iconTypes: number[] }[] = [];
+      for (let i = 0; i < AUTO_EQUIP_REQUIREMENTS.length; i += 1) {
+        const option = AUTO_EQUIP_REQUIREMENTS[i];
+        if (selected.has(option.id) && visible.has(option.id)) {
+          groups.push({ types: option.types, iconTypes: option.iconTypes || [] });
+        }
+      }
+      const useExpand = this.autoEquipUsesExpand(ship);
+      const searchShip = useExpand && !ship.releaseExpand ? new Ship({ ship, releaseExpand: true }) : ship;
+      let goal = constrainGoal(createAutoEquipGoal(this.autoEquipGoalId, searchShip), groups);
+      const dayId = this.autoEquipDayOptions.some((option) => option.id === this.autoEquipDayAttack)
+        ? this.autoEquipDayAttack
+        : '';
+      if (dayId) {
+        goal = constrainDayAttack(goal, dayId);
+      }
+      const nightId = this.autoEquipNightOptions.some((option) => option.id === this.autoEquipNightAttack)
+        ? this.autoEquipNightAttack
+        : '';
+      if (nightId) {
+        goal = constrainNightAttack(goal, nightId);
+      }
+      if (this.autoEquipOpeningAsw && this.autoEquipOpeningAswAvailable) {
+        goal = constrainOpeningAsw(goal);
+      }
+      if (this.autoEquipOpeningTorpedo && this.autoEquipOpeningTorpedoAvailable) {
+        goal = constrainOpeningTorpedo(goal);
+      }
+      if (this.autoEquipRocketBarrage && this.autoEquipRocketBarrageAvailable) {
+        goal = constrainRocketBarrage(goal);
+      }
+      const speed = this.autoEquipSpeedOptions.find((option) => option.id === this.autoEquipSpeed);
+      if (speed) {
+        goal = constrainSpeed(goal, speed.speed);
+      }
+      const result = optimizeLoadout(
+        searchShip,
+        supplies,
+        goal,
+        (master, slot, remodel) => ShipValidation.isValidItem(ship.data, master, slot, remodel),
+      );
+      if (!result.improved) {
+        return ship;
+      }
+
+      const initialLevels = setting.planeInitialLevels || [];
+      let next = ship;
+      for (let slot = 0; slot < next.items.length; slot += 1) {
+        next = next.putItem(result.items[slot] || new Item(), slot, initialLevels);
+      }
+      if (ship.releaseExpand || (useExpand && result.exItem.data.id > 0)) {
+        next = next.putItem(result.exItem, Const.EXPAND_SLOT_INDEX, initialLevels);
+        if (!ship.releaseExpand) {
+          next = new Ship({ ship: next, releaseExpand: true });
+        }
+      }
+      fleet.ships[shipIndex] = next;
+      this.fleetInfo.fleets[fleetIndex] = new Fleet({ fleet, ships: fleet.ships.concat() });
+      this.setInfo(new FleetInfo({ info: this.fleetInfo }));
+      return next;
+    },
+    usedItemsForAutoEquip(fleetIndex: number, shipIndex: number): { id: number; remodel: number }[] {
+      const used: { id: number; remodel: number }[] = [];
+      const pushItem = (item: Item) => {
+        if (item.data.id > 0) {
+          used.push({ id: item.data.id, remodel: item.remodel });
+        }
+      };
+      const { fleetInfo } = this;
+      for (let i = 0; i < fleetInfo.fleets.length; i += 1) {
+        const { ships } = fleetInfo.fleets[i];
+        for (let j = 0; j < ships.length; j += 1) {
+          const target = ships[j];
+          if (!target.isActive || (i === fleetIndex && j === shipIndex)) {
+            continue;
+          }
+          for (let slot = 0; slot < target.items.length; slot += 1) {
+            pushItem(target.items[slot]);
+          }
+          pushItem(target.exItem);
+        }
+      }
+      const mainData = this.$store.state.mainSaveData as SaveData;
+      const manager = mainData && mainData.tempData ? mainData.tempData[mainData.tempIndex] : undefined;
+      if (manager) {
+        const { airbases } = manager.airbaseInfo;
+        for (let i = 0; i < airbases.length; i += 1) {
+          const { items } = airbases[i];
+          for (let j = 0; j < items.length; j += 1) {
+            pushItem(items[j]);
+          }
+        }
+      }
+      return used;
     },
     showBulkUpdateDialog() {
       this.isMobile = window.innerWidth < 600;
