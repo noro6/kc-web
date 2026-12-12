@@ -25,7 +25,7 @@ import Item from '../src/classes/item/item';
 import ItemMaster from '../src/classes/item/itemMaster';
 import { MasterItem, MasterShip } from '../src/classes/interfaces/master';
 
-function master(slotCount: number, type = SHIP_TYPE.DD): ShipMaster {
+function master(slotCount: number, type: SHIP_TYPE = SHIP_TYPE.DD): ShipMaster {
   return new ShipMaster({
     id: 10,
     album: 1,
@@ -57,7 +57,7 @@ function supply(value: Item, count: number): AutoEquipSupply {
   return { master: value.data, remodel: value.remodel, count };
 }
 
-function shipWith(slotCount: number, items: Item[] = [], type = SHIP_TYPE.DD): Ship {
+function shipWith(slotCount: number, items: Item[] = [], type: SHIP_TYPE = SHIP_TYPE.DD): Ship {
   return new Ship({
     master: master(slotCount, type),
     items,
