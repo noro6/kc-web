@@ -208,6 +208,9 @@ export default class SiteSetting {
   /** 装備選択時に比較画面を出すかどうか */
   public showItemCompareDialog: boolean;
 
+  /** 艦娘を1隻配置したときに自動搭載ダイアログを開く */
+  public autoEquipOnPlace: boolean;
+
   /** 艦娘取り込下限レベル */
   public importShipMinLevel: number;
 
@@ -275,6 +278,7 @@ export default class SiteSetting {
       this.imageType = setting.imageType ?? 'png';
       this.isAvoidSpoiler = setting.isAvoidSpoiler ?? true;
       this.showItemCompareDialog = setting.showItemCompareDialog ?? true;
+      this.autoEquipOnPlace = !!setting.autoEquipOnPlace;
       this.importShipMinLevel = setting.importShipMinLevel ?? 1;
       this.lastBackupCreatedAt = setting.lastBackupCreatedAt ?? 0;
       this.lastBackupPromptAt = setting.lastBackupPromptAt ?? 0;
@@ -383,6 +387,7 @@ export default class SiteSetting {
       this.imageType = 'png';
       this.isAvoidSpoiler = true;
       this.showItemCompareDialog = true;
+      this.autoEquipOnPlace = false;
       this.importShipMinLevel = 1;
       this.userId = uuidv4();
       this.allowDataUse = true;

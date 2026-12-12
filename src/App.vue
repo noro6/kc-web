@@ -416,6 +416,13 @@
               <div class="site-setting-body">
                 <v-checkbox v-model="setting.showItemCompareDialog" dense :label="$t('ItemList.装備選択時は常に表示する')" />
               </div>
+              <div class="site-setting-header">
+                <div class="body-2">{{ $t("Setting.艦娘配置時の自動搭載") }}</div>
+                <div class="header-divider" />
+              </div>
+              <div class="site-setting-body">
+                <v-checkbox v-model="setting.autoEquipOnPlace" hide-details dense :label="$t('Fleet.配置時に自動で開く')" />
+              </div>
             </div>
             <div>
               <div class="site-setting-header">

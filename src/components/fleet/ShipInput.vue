@@ -255,6 +255,14 @@
             </template>
             <span>{{ $t("Fleet.コンバート改造") }}</span>
           </v-tooltip>
+          <v-tooltip bottom color="black" v-if="handleAutoEquip && !isNoShip">
+            <template v-slot:activator="{ on, attrs }">
+              <v-btn icon small color="blue lighten-1" v-bind="attrs" v-on="on" @click.stop="autoEquip()">
+                <v-icon>mdi-robot</v-icon>
+              </v-btn>
+            </template>
+            <span>{{ $t("Fleet.自動搭載") }}</span>
+          </v-tooltip>
           <v-tooltip bottom color="black" v-if="handleShowTempShipList">
             <template v-slot:activator="{ on, attrs }">
               <v-btn icon small color="orange lighten-2" v-bind="attrs" v-on="on" @click.stop="showTempShip()">
@@ -584,6 +592,9 @@ export default Vue.extend({
     handleShowBatchItemList: {
       type: Function,
     },
+    handleAutoEquip: {
+      type: Function,
+    },
     handleShowShipList: {
       type: Function,
       required: true,
@@ -775,6 +786,11 @@ export default Vue.extend({
     showBatchItemList() {
       if (this.handleShowBatchItemList) {
         this.handleShowBatchItemList(this.index);
+      }
+    },
+    autoEquip() {
+      if (this.handleAutoEquip) {
+        this.handleAutoEquip(this.index);
       }
     },
     showShipList(event: MouseEvent): void {
