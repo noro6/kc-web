@@ -193,8 +193,8 @@ const SHIP_RULES: readonly ShipRule[] = [
   { shipIds: [418], cutInIds: [18] },
   // 鬼怒改二
   { shipIds: [487], cutInIds: [19, 20] },
-  // 由良改二
-  { shipIds: [488], cutInIds: [21] },
+  // 由良改二 / 由良改二偵
+  { shipIds: [488, 750], cutInIds: [21] },
   // 文月改二
   { shipIds: [548], cutInIds: [22] },
   // UIT-25 / 伊504

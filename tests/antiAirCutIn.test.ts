@@ -206,9 +206,11 @@ describe('ShootDownInfo.getAntiAirCutIn', () => {
       deepEqual(cutInIds(kinu, [SP_KOKAKU, SP_KIJU]), [20]);
     });
 
-    it('由良改二 21種', () => {
-      deepEqual(cutInIds(ship(488, '由良改二', 20, 2, 88), [KOKAKU, RADAR13]), [21]);
-      deepEqual(cutInIds(ship(488, '由良改二', 20, 2, 88), [RADAR13]), []);
+    it('由良改二 / 由良改二偵 21種', () => {
+      [ship(488, '由良改二', 20, 2, 88), ship(750, '由良改二偵', 20, 2, 88)].forEach((v) => {
+        deepEqual(cutInIds(v, [KOKAKU, RADAR13]), [21], v.name);
+        deepEqual(cutInIds(v, [RADAR13]), [], v.name);
+      });
     });
 
     it('文月改二 22種', () => {

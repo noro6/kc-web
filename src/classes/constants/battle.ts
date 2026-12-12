@@ -164,7 +164,7 @@ export const ANTI_AIR_CUTIN = [
     id: 20, text: '20種', rateBonus: 1.25, c1: 3, c2: 1, rate: 65, remarks: '鬼怒改二',
   },
   {
-    id: 21, text: '21種', rateBonus: 1.45, c1: 5, c2: 1, rate: 60, remarks: '由良改二 / 北上改三 / 吹雪改三 / 時雨改三',
+    id: 21, text: '21種', rateBonus: 1.45, c1: 5, c2: 1, rate: 60, remarks: '由良改二 / 由良改二偵 / 北上改三 / 吹雪改三 / 時雨改三',
   },
   {
     id: 22, text: '22種', rateBonus: 1.2, c1: 2, c2: 1, rate: 65, remarks: '文月改二',
