@@ -1,7 +1,8 @@
 import { equal } from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { SHIP_TYPE } from '../src/classes/const';
+import Const, { SHIP_TYPE } from '../src/classes/const';
 import {
+  assignKeptProficiency,
   AUTO_EQUIP_REQUIREMENTS,
   AutoEquipGoal,
   AutoEquipSupply,
@@ -42,12 +43,13 @@ function master(slotCount: number, type = SHIP_TYPE.DD): ShipMaster {
   } as MasterShip);
 }
 
-function item(id: number, fire: number, type = 1, remodel = 0): Item {
+function item(id: number, fire: number, type = 1, remodel = 0, level = 0): Item {
   return new Item({
     master: new ItemMaster({
       id, type, name: String(id), fire,
     } as MasterItem),
     remodel,
+    level,
   });
 }
 
@@ -171,6 +173,106 @@ describe('自動搭載', () => {
     equal(result.improved, true);
     equal(result.items[0].data.id, 91010);
     equal(result.items[0].remodel, 10);
+  });
+
+  it('反映OFFでも搭載中の改修を残して、不足装備を足す', () => {
+    const plain = item(1, 10, 1, 0);
+    const seaplane = item(25, 0, 10, 0);
+    const ship = shipWith(2, [item(1, 10, 1, 10), item(1, 10, 1, 10)]);
+    const goal = constrainGoal(createDayBattleFirePowerGoal(ship), [{ types: [10], iconTypes: [] }]);
+    const result = optimizeLoadout(
+      ship,
+      [supply(plain, Number.POSITIVE_INFINITY), supply(seaplane, 1)],
+      goal,
+      () => true,
+    );
+    const gun = result.items.find((value) => value.data.id === 1);
+    equal(result.improved, true);
+    equal(result.items.some((value) => value.data.id === 25), true);
+    equal(gun?.remodel, 10);
+  });
+
+  it('搭載中の改修は、載っている数までしか使わない', () => {
+    const ship = shipWith(2, [item(1, 10, 1, 10), new Item()]);
+    const result = optimizeLoadout(
+      ship,
+      [supply(item(1, 10, 1, 0), Number.POSITIVE_INFINITY)],
+      createDayBattleFirePowerGoal(ship),
+      () => true,
+    );
+    equal(result.items.filter((value) => value.remodel === 10).length, 1);
+    equal(result.items.filter((value) => value.data.id === 1 && value.remodel === 0).length, 1);
+  });
+
+  it('在庫にある改修の残数は、搭載中の数で増やさない', () => {
+    const ship = shipWith(2, [item(1, 12, 1, 10), new Item()]);
+    const result = optimizeLoadout(
+      ship,
+      [supply(item(1, 12, 1, 10), 1), supply(item(2, 11, 1, 0), 1)],
+      createDayBattleFirePowerGoal(ship),
+      () => true,
+    );
+    equal(result.items.filter((value) => value.remodel === 10).length, 1);
+    equal(result.items.some((value) => value.data.id === 2), true);
+  });
+
+  it('未開放の増設に載っている改修は、通常枠へ複製しない', () => {
+    const ship = new Ship({
+      master: master(1),
+      items: [new Item()],
+      exItem: item(1, 10, 1, 10),
+      releaseExpand: false,
+    });
+    const result = optimizeLoadout(
+      ship,
+      [supply(item(1, 10, 1, 0), 1)],
+      createDayBattleFirePowerGoal(ship),
+      () => true,
+    );
+    equal(result.items[0].remodel, 0);
+    equal(result.exItem.data.id, 1);
+    equal(result.exItem.remodel, 10);
+  });
+
+  it('同じ枠に残った艦載機は熟練度を保ち、移った機体はそれを引きつぐ', () => {
+    const before = [item(20, 0, 7, 0, 120), item(21, 0, 6, 0, 7), new Item()];
+    const after = [item(21, 0, 6), item(99, 0, 7), item(20, 0, 7)];
+    const kept = assignKeptProficiency(before, after);
+    equal(kept[0], 7);
+    equal(kept[1], undefined);
+    equal(kept[2], 120);
+  });
+
+  it('同じ装備が枠に残るとき、それぞれの熟練度を混ぜない', () => {
+    const before = [item(20, 0, 7, 0, 120), item(20, 0, 7, 0, 7)];
+    const after = [item(20, 0, 7), item(20, 0, 7)];
+    const kept = assignKeptProficiency(before, after);
+    equal(kept.join(','), '120,7');
+  });
+
+  it('改修が違う装備には、元の熟練度を付けない', () => {
+    const before = [item(20, 0, 7, 10, 120)];
+    const after = [item(20, 0, 7, 0, 0)];
+    equal(assignKeptProficiency(before, after)[0], undefined);
+  });
+
+  it('熟練度を指定した載せ替えは初期熟練度で上書きしない', () => {
+    const plane = item(20, 0, 7, 0, 120);
+    const ship = shipWith(1, [plane]);
+    const fresh = item(20, 0, 7);
+    const kept = ship.putItem(fresh, 0, [{ id: 7, level: 0 }], 120);
+    const reset = ship.putItem(fresh, 0, [{ id: 7, level: 0 }]);
+    equal(kept.items[0].level, 120);
+    equal(reset.items[0].level, 0);
+
+    const expanded = new Ship({
+      master: master(1),
+      exItem: item(21, 0, 6, 0, 15),
+      releaseExpand: true,
+    });
+    const moved = expanded.putItem(fresh, Const.EXPAND_SLOT_INDEX, [{ id: 7, level: 100 }], 120);
+    equal(moved.exItem.level, 120);
+    equal(moved.exItem.data.id, 20);
   });
 
   it('夜戦火力では雷装の高い魚雷を、砲戦火力より優先する', () => {
@@ -677,6 +779,58 @@ describe('自動搭載', () => {
     equal(AUTO_EQUIP_REQUIREMENTS.some((row) => row.id === 'nightRecon' && row.iconFile === 'icon50'), true);
     equal(AUTO_EQUIP_REQUIREMENTS.some((row) => row.id === 'searchlight' && row.types.join(',') === '29,42'), true);
     equal(AUTO_EQUIP_REQUIREMENTS.some((row) => row.id === 'starShell' && row.types[0] === 33), true);
+    equal(AUTO_EQUIP_REQUIREMENTS.some((row) => row.id === 'damageControl' && row.types[0] === 23 && row.iconId === 23), true);
+  });
+
+  it('爆雷と爆雷投射機は別々に1つずつ載り、ソナーの後ろに並ぶ', () => {
+    equal(AUTO_EQUIP_REQUIREMENTS.map((row) => row.id).join(','), [
+      'fighter', 'recon', 'nightRecon', 'seaplaneBomber', 'seaplaneFighter',
+      'radar', 'sonar', 'depthCharge', 'depthChargeLauncher',
+      'type3Shell', 'apShell', 'damageControl', 'landing',
+      'searchlight', 'starShell', 'lookout',
+    ].join(','));
+    const charge = new Item({
+      master: new ItemMaster({ id: 226, type: 15, name: 'charge' } as MasterItem),
+    });
+    const launcher = new Item({
+      master: new ItemMaster({
+        id: 44, type: 15, itype: 17, name: 'launcher',
+      } as MasterItem),
+    });
+    equal(charge.data.iconTypeId, 1700);
+    equal(launcher.data.iconTypeId, 17);
+    const gun = item(1, 10, 1);
+    const onlyCharge = optimizeLoadout(
+      shipWith(3),
+      [supply(gun, 3), supply(charge, 1), supply(launcher, 1)],
+      constrainGoal(fireSumGoal(), [{ types: [], iconTypes: [1700] }]),
+      () => true,
+    );
+    equal(onlyCharge.items.filter((value) => value.data.id === 226).length, 1);
+    equal(onlyCharge.items.some((value) => value.data.id === 44), false);
+    const both = optimizeLoadout(
+      shipWith(3),
+      [supply(gun, 3), supply(charge, 1), supply(launcher, 1)],
+      constrainGoal(fireSumGoal(), [{ types: [], iconTypes: [1700] }, { types: [], iconTypes: [17] }]),
+      () => true,
+    );
+    const bothIds = both.items.map((value) => value.data.id);
+    equal(bothIds.includes(226), true);
+    equal(bothIds.includes(44), true);
+    equal(bothIds.filter((id) => id === 1).length, 1);
+  });
+
+  it('ダメコンは火力が低くても1つ、いちばん後ろの枠に載せる', () => {
+    const gun = item(1, 10, 1);
+    const damecon = item(42, 0, 23);
+    const result = optimizeLoadout(
+      shipWith(3),
+      [supply(gun, 3), supply(damecon, 1)],
+      constrainGoal(fireSumGoal(), [[23]]),
+      () => true,
+    );
+    equal(result.items[2].data.id, 42);
+    equal(result.items.filter((value) => value.data.apiTypeId === 1).length, 2);
   });
 
   it('水上爆撃機は射撃回避、爆装、対空、砲戦火力の順で選ぶ', () => {
@@ -854,4 +1008,101 @@ describe('自動搭載', () => {
     );
     equal(byBomber.items[0].data.id, 61);
   });
+
+  it('点数が同じなら主砲を上の枠に置く', () => {
+    const heavy = item(2, 4, 1);
+    const light = item(3, 2, 2);
+    const radar = new Item({
+      master: new ItemMaster({
+        id: 12, type: 12, name: 'radar', accuracy: 30,
+      } as MasterItem),
+    });
+    const placed = optimizeLoadout(
+      shipWith(3),
+      [supply(heavy, 1), supply(light, 1), supply(radar, 1)],
+      flatGoal(),
+      () => true,
+    );
+    equal(placed.items.map((value) => value.data.id).join(','), '2,3,12');
+
+    const wide = new Ship({
+      master: master(2),
+      slots: [2, 8],
+      releaseExpand: false,
+    });
+    const acrossSizes = optimizeLoadout(
+      wide,
+      [supply(heavy, 1), supply(radar, 1)],
+      flatGoal(),
+      () => true,
+    );
+    equal(acrossSizes.items[0].data.id, 2);
+    equal(acrossSizes.items[1].data.id, 12);
+  });
+
+  it('主砲を上に寄せると艦載機の搭載数が変わるなら動かさない', () => {
+    const gun = item(1, 1, 1);
+    const fighter = new Item({
+      master: new ItemMaster({
+        id: 6, type: 6, name: 'fighter', antiAir: 40,
+      } as MasterItem),
+    });
+    const radar = new Item({
+      master: new ItemMaster({
+        id: 12, type: 12, name: 'radar', accuracy: 20,
+      } as MasterItem),
+    });
+    const sameSize = new Ship({
+      master: master(2),
+      slots: [5, 5],
+      releaseExpand: false,
+    });
+    const keptCount = optimizeLoadout(
+      sameSize,
+      [supply(gun, 1), supply(fighter, 1)],
+      flatGoal(),
+      () => true,
+    );
+    equal(keptCount.items[0].data.id, 1);
+    equal(keptCount.items[1].data.id, 6);
+
+    const differentSize = new Ship({
+      master: master(3),
+      slots: [12, 0, 0],
+      releaseExpand: false,
+    });
+    const held = optimizeLoadout(
+      differentSize,
+      [supply(gun, 1), supply(fighter, 1), supply(radar, 1)],
+      flatGoal(),
+      () => true,
+    );
+    equal(held.items.map((value) => value.data.id).join(','), '6,1,12');
+    equal(held.items[0].fullSlot, 12);
+  });
+
+  it('副砲は主砲の並び替え対象にしない', () => {
+    const secondary = item(4, 1, 4);
+    const radar = new Item({
+      master: new ItemMaster({
+        id: 12, type: 12, name: 'radar', accuracy: 30,
+      } as MasterItem),
+    });
+    const placed = optimizeLoadout(
+      shipWith(2),
+      [supply(secondary, 1), supply(radar, 1)],
+      flatGoal(),
+      () => true,
+    );
+    equal(placed.items[0].data.id, 12);
+    equal(placed.items[1].data.id, 4);
+  });
 });
+
+function flatGoal(): AutoEquipGoal {
+  return {
+    id: 'flat',
+    score: () => 0,
+    isRelevant: () => true,
+  };
+}

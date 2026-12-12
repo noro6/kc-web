@@ -12,12 +12,6 @@ const SUBMARINE_OPENING_LEVEL = 10;
 /** 砲戦火力の差より大きい。先制雷撃できない編成は採用しない */
 const OPENING_TORPEDO_PENALTY = 1000000;
 
-/**
- * 火力差より大きく、未達ペナルティより小さい
- * 特殊潜航艇は1つで足りる。2つ目以降は空き枠を目標値に使う
- */
-const OPENING_TORPEDO_SLOT_WEIGHT = 10000;
-
 function isSubmarine(ship: Ship): boolean {
   return ship.data.type === SHIP_TYPE.SS || ship.data.type === SHIP_TYPE.SSV;
 }
@@ -38,6 +32,18 @@ function midgetCount(ship: Ship): number {
 /** 特殊潜航艇があるか、潜水艦 Lv10 以上で先制雷撃できるか */
 export function hasOpeningTorpedo(ship: Ship): boolean {
   return hasInnateOpeningTorpedo(ship) || midgetCount(ship) > 0;
+}
+
+/**
+ * ダイアログを開いたときの先制雷撃
+ * 装備しないと先制雷撃できない艦はオンにする
+ * Lv10以上の潜水艦種は元から先制雷撃できるので、オンにしない
+ */
+export function defaultOpeningTorpedo(ship: Ship, available: boolean): boolean {
+  if (!available || hasInnateOpeningTorpedo(ship)) {
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -79,15 +85,14 @@ export function canOpeningTorpedo(
 
 /**
  * 先制雷撃できる編成だけを残す
- * 特殊潜航艇は1つで足りる。Lv10以上の潜水艦は装備しない
- * 空いた枠は元の目標が高い方を載せる
+ * 1つ載せれば条件は満たす。2つ目以降は元の目標が高ければ載せる
  */
 export function constrainOpeningTorpedo(goal: AutoEquipGoal): AutoEquipGoal {
   return {
     id: goal.id,
     score: (ship) => {
       if (hasInnateOpeningTorpedo(ship) || midgetCount(ship) > 0) {
-        return goal.score(ship) - midgetCount(ship) * OPENING_TORPEDO_SLOT_WEIGHT;
+        return goal.score(ship);
       }
       return goal.score(ship) - OPENING_TORPEDO_PENALTY;
     },

@@ -129,4 +129,88 @@ describe('先制対潜の自動搭載', () => {
     const ids = result.items.map((item) => item.data.id).filter((id) => id > 0);
     equal(ids.join(','), '1,1');
   });
+
+  it('軽空母は対潜7未満の攻撃機しか無いとき、表示対潜100まで積む', () => {
+    const gun = gear(1, 1, 20);
+    const sonar = gear(46, 14, 0, 12);
+    const attacker = gear(52, 8, 0, 6);
+    const result = optimizeLoadout(
+      shipOf(SHIP_TYPE.CVL, 70, 4),
+      [
+        { master: gun.data, remodel: 0, count: 4 },
+        { master: sonar.data, remodel: 0, count: 1 },
+        { master: attacker.data, remodel: 0, count: 3 },
+      ],
+      constrainOpeningAsw(fireGoal),
+      () => true,
+    );
+    const ids = result.items.map((item) => item.data.id);
+    equal(ids.filter((id) => id === 52).length, 3);
+    equal(ids.includes(46), true);
+    const equipped = new Ship({ ship: shipOf(SHIP_TYPE.CVL, 70, 4), items: result.items });
+    equal(equipped.enabledTSBK, true);
+  });
+
+  it('軽空母は対潜7以上の艦攻があると、表示対潜65で打ち切る', () => {
+    const gun = gear(1, 1, 20);
+    const attacker = gear(52, 8, 0, 15);
+    const result = optimizeLoadout(
+      shipOf(SHIP_TYPE.CVL, 40, 4),
+      [
+        { master: gun.data, remodel: 0, count: 4 },
+        { master: attacker.data, remodel: 0, count: 4 },
+      ],
+      constrainOpeningAsw(fireGoal),
+      () => true,
+    );
+    const ids = result.items.map((item) => item.data.id);
+    equal(ids.filter((id) => id === 52).length, 2);
+    equal(ids.filter((id) => id === 1).length, 2);
+    const equipped = new Ship({ ship: shipOf(SHIP_TYPE.CVL, 40, 4), items: result.items });
+    equal(equipped.enabledTSBK, true);
+  });
+
+  it('日向改二は水上爆撃機よりカ号を2機載せる', () => {
+    const gun = gear(1, 1, 20);
+    const seaplane = gear(500, 11, 5);
+    const ka = gear(69, 25, 0, 1);
+    const ship = shipOf(SHIP_TYPE.BBV, 0, 3, { id: 554 });
+    const result = optimizeLoadout(
+      ship,
+      [
+        { master: gun.data, remodel: 0, count: 3 },
+        { master: seaplane.data, remodel: 0, count: 1 },
+        { master: ka.data, remodel: 0, count: 2 },
+      ],
+      constrainOpeningAsw(fireGoal),
+      () => true,
+    );
+    const ids = result.items.map((item) => item.data.id);
+    equal(ids.filter((id) => id === 69).length, 2);
+    equal(ids.includes(500), false);
+    const equipped = new Ship({ ship, items: result.items });
+    equal(equipped.enabledTSBK, true);
+  });
+
+  it('日向改二はS-51Jが1機あればカ号を足さない', () => {
+    const gun = gear(1, 1, 20);
+    const ka = gear(69, 25, 5, 1);
+    const s51 = gear(326, 25, 0, 1);
+    const ship = shipOf(SHIP_TYPE.BBV, 0, 3, { id: 554 });
+    const result = optimizeLoadout(
+      ship,
+      [
+        { master: gun.data, remodel: 0, count: 3 },
+        { master: ka.data, remodel: 0, count: 2 },
+        { master: s51.data, remodel: 0, count: 1 },
+      ],
+      constrainOpeningAsw(fireGoal),
+      () => true,
+    );
+    const ids = result.items.map((item) => item.data.id);
+    equal(ids.filter((id) => id === 326).length, 1);
+    equal(ids.includes(69), false);
+    const equipped = new Ship({ ship, items: result.items });
+    equal(equipped.enabledTSBK, true);
+  });
 });

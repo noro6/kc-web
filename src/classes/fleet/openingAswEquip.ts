@@ -43,6 +43,13 @@ function isTaiyouKai(ship: Ship): boolean {
   return (ship.data.type2 === 76 && ship.data.name.indexOf('改') >= 0) || ship.data.id === 646;
 }
 
+/** 日向改二。S-51J 系が1機、またはカ号・オ号系が2機 */
+const HYUUGA_KAI2_ID = 554;
+
+const HYUUGA_S51_IDS = [326, 327];
+
+const HYUUGA_KA_IDS = [69, 324, 325];
+
 /**
  * この艦が先制対潜の対象か
  * 判定の分岐は Ship.getEnabledTSBK に合わせてある
@@ -73,25 +80,60 @@ export function canOpeningAsw(ship: Ship): boolean {
   if (type === SHIP_TYPE.CVL) {
     return true;
   }
-  if (data.id === 554 || data.id === 411 || data.id === 412) {
+  if (data.id === HYUUGA_KAI2_ID || data.id === 411 || data.id === 412) {
     return true;
   }
   return type === SHIP_TYPE.BBV || type === SHIP_TYPE.LHA;
 }
 
+/** 軽空母の表示対潜65ルート。搭載数のある対潜機、対潜7以上の艦攻、または搭載数0の対潜機と攻撃機 */
+function cvlHasLowAswRoute(ship: Ship): boolean {
+  const items = equipped(ship);
+  const hasSlotAswPlane = items.some((item) => item.fullSlot > 0 && item.data.isAswPlane);
+  const hasHighTorpedoBomber = items.some((item) => item.data.apiTypeId === 8 && item.data.asw >= 7);
+  const hasEmptyAswPlane = items.some((item) => item.fullSlot === 0 && item.data.isAswPlane);
+  const hasAttackerWithSlot = items.some((item) => item.fullSlot > 0 && item.data.isAttacker && item.data.asw > 0);
+  return hasSlotAswPlane || hasHighTorpedoBomber || (hasEmptyAswPlane && hasAttackerWithSlot);
+}
+
+/**
+ * 軽空母の目標対潜
+ * 対潜機か高対潜の艦攻があるときは 65、それにソナーもあるときは 50
+ * どちらも無いときは、ソナーと対潜1以上の攻撃機で届く 100 まで伸ばす
+ */
+function cvlAswTarget(ship: Ship): number {
+  if (!cvlHasLowAswRoute(ship)) {
+    return 100;
+  }
+  if (hasSonar(ship)) {
+    return 50;
+  }
+  return 65;
+}
+
 /** 表示対潜を寄せる目安。達成そのものは enabledTSBK で見る */
 function displayTarget(ship: Ship): number {
   const { data } = ship;
-  if (data.id === 554 || isTaiyouKai(ship)) {
+  if (data.id === HYUUGA_KAI2_ID || isTaiyouKai(ship)) {
     return 0;
   }
   if (data.type === SHIP_TYPE.DE) {
     return hasSonar(ship) ? 60 : 75;
   }
   if (data.type === SHIP_TYPE.CVL) {
-    return 65;
+    return cvlAswTarget(ship);
   }
   return 100;
+}
+
+/** 日向改二の対潜機。1機で足りる S-51J 系を優先し、無ければカ号・オ号系を2機まで数える */
+function hyuugaPlaneProgress(ship: Ship): number {
+  const items = equipped(ship);
+  if (items.some((item) => HYUUGA_S51_IDS.includes(item.data.id))) {
+    return 1;
+  }
+  const kaCount = items.filter((item) => HYUUGA_KA_IDS.includes(item.data.id)).length;
+  return Math.min(kaCount, 2) / 2;
 }
 
 function openingAswPieceCount(ship: Ship): number {
@@ -104,7 +146,9 @@ function openingAswProgress(ship: Ship): number {
   if (items.some((item) => isSonar(item.data))) {
     steps += 1;
   }
-  if (items.some((item) => item.data.isAswPlane || item.data.apiTypeId === 11 || (item.data.isAttacker && item.data.asw > 0))) {
+  if (ship.data.id === HYUUGA_KAI2_ID) {
+    steps += hyuugaPlaneProgress(ship);
+  } else if (items.some((item) => item.data.isAswPlane || item.data.apiTypeId === 11 || (item.data.isAttacker && item.data.asw > 0))) {
     steps += 1;
   }
   const target = displayTarget(ship);
