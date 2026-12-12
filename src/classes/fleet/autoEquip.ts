@@ -286,23 +286,30 @@ export const CARRIER_AUTO_EQUIP_GOALS: AutoEquipGoalChoice[] = [
   { id: 'nightBattleFirePower', labelKey: 'Common.夜戦火力' },
 ];
 
-/** 目標より優先して、各グループから1つは載せる */
+/** 目標より優先して、各グループから1つは載せる。並びは装備一覧の種別順 */
 export const AUTO_EQUIP_REQUIREMENTS: AutoEquipRequirement[] = [
-  { id: 'recon', types: [10], labelKey: 'EType.水上偵察機', iconId: 10 },
-  { id: 'seaplaneBomber', types: [11], labelKey: 'EType.水上爆撃機', iconId: 1100 },
-  { id: 'seaplaneFighter', types: [45], labelKey: 'EType.水上戦闘機', iconId: 4500 },
   { id: 'fighter', types: [6, 56], labelKey: 'EType.艦戦', iconId: 6 },
-  { id: 'radar', types: [12, 13], labelKey: 'EType.電探', iconId: 12 },
-  { id: 'lookout', types: [39], labelKey: 'EType.見張員', iconId: 39 },
-  { id: 'sonar', types: [14], labelKey: 'EType.ソナー', iconId: 14 },
-  { id: 'landing', types: [24, 30, 46, 52], labelKey: 'EType.上陸用舟艇', iconId: 24 },
-  { id: 'apShell', types: [19], labelKey: 'EType.徹甲弾', iconId: 19 },
-  { id: 'type3Shell', types: [18], labelKey: 'EType.三式弾', iconId: 18 },
+  { id: 'recon', types: [10], labelKey: 'EType.水上偵察機', iconId: 10 },
   {
     id: 'nightRecon', types: [], iconTypes: [50], labelKey: 'EType.夜間偵察機', iconId: 50, iconFile: 'icon50',
   },
+  { id: 'seaplaneBomber', types: [11], labelKey: 'EType.水上爆撃機', iconId: 1100 },
+  { id: 'seaplaneFighter', types: [45], labelKey: 'EType.水上戦闘機', iconId: 4500 },
+  { id: 'radar', types: [12, 13], labelKey: 'EType.電探', iconId: 12 },
+  { id: 'sonar', types: [14], labelKey: 'EType.ソナー', iconId: 14 },
+  {
+    id: 'depthCharge', types: [], iconTypes: [1700], labelKey: 'EType.爆雷', iconId: 1700, iconFile: 'icon1700',
+  },
+  {
+    id: 'depthChargeLauncher', types: [], iconTypes: [17], labelKey: 'EType.爆雷投射機', iconId: 17, iconFile: 'icon17',
+  },
+  { id: 'type3Shell', types: [18], labelKey: 'EType.三式弾', iconId: 18 },
+  { id: 'apShell', types: [19], labelKey: 'EType.徹甲弾', iconId: 19 },
+  { id: 'damageControl', types: [23], labelKey: 'EType.応急修理要員', iconId: 23 },
+  { id: 'landing', types: [24, 30, 46, 52], labelKey: 'EType.上陸用舟艇', iconId: 24 },
   { id: 'searchlight', types: [29, 42], labelKey: 'EType.探照灯', iconId: 29 },
   { id: 'starShell', types: [33], labelKey: 'EType.照明弾', iconId: 33 },
+  { id: 'lookout', types: [39], labelKey: 'EType.見張員', iconId: 39 },
 ];
 
 const GOAL_FACTORIES: { [key: string]: (ship: Ship) => AutoEquipGoal } = {
@@ -996,6 +1003,9 @@ const CARRIER_SLOT_SIZE_WEIGHT = 1e-10;
 /** 攻撃機を第1スロットへ寄せる。枠サイズの差より大きく、装備の素点より小さい */
 const CARRIER_FIRST_SLOT_WEIGHT = 1e-7;
 
+/** 枠位置の補正より小さい。これ未満の差は点数が同じとみなす */
+const PLACEMENT_TIE_EPSILON = 1e-12;
+
 function packStats(values: number[]): number {
   let packed = 0;
   let scale = 1;
@@ -1179,10 +1189,126 @@ function withEquipmentTiebreak(goal: AutoEquipGoal): AutoEquipGoal {
 }
 
 /**
+ * 探索する枠に載っている改修済み装備を候補へ戻す
+ * 所持反映 OFF の候補は改修 0 だけなので、これがないと条件を足したときに改修が外れる
+ * 数は載っている分まで。在庫の残数の方が多ければ、そちらを使う
+ */
+function includeEquippedSupplies(ship: Ship, supplies: AutoEquipSupply[]): AutoEquipSupply[] {
+  const slots = targetSlots(ship);
+  const equipped = new Map<string, AutoEquipSupply>();
+  for (let i = 0; i < slots.length; i += 1) {
+    const item = itemAt(ship, slots[i]);
+    if (!item.data.id || item.data.isEnemyItem || item.remodel <= 0) {
+      continue;
+    }
+    const key = `${item.data.id}:${item.remodel}`;
+    const row = equipped.get(key);
+    if (row) {
+      row.count += 1;
+    } else {
+      equipped.set(key, { master: item.data, remodel: item.remodel, count: 1 });
+    }
+  }
+  if (!equipped.size) {
+    return supplies;
+  }
+
+  const next = supplies.concat();
+  equipped.forEach((row, key) => {
+    const index = next.findIndex((supply) => `${supply.master.id}:${supply.remodel}` === key);
+    if (index < 0) {
+      next.push(row);
+      return;
+    }
+    if (next[index].count < row.count) {
+      next[index] = {
+        master: next[index].master,
+        remodel: next[index].remodel,
+        count: row.count,
+      };
+    }
+  });
+  return next;
+}
+
+function isMainGun(master: ItemMaster): boolean {
+  const type = master.apiTypeId;
+  return type === 1 || type === 2 || type === 3;
+}
+
+function slotCapacity(ship: Ship, slot: number): number {
+  if (slot === Const.EXPAND_SLOT_INDEX) {
+    return 0;
+  }
+  return ship.slots[slot] ?? 0;
+}
+
+/**
+ * 点数が同じなら主砲を上の枠へ寄せる
+ * 艦載機が別の搭載数の枠へ移る交換はしない
+ */
+function preferMainGunsForward(
+  best: SearchState,
+  candidates: PreparedSupply[],
+  slots: number[],
+  ship: Ship,
+  evaluate: (choices: number[]) => number,
+): SearchState {
+  let current = best;
+  const count = current.choices.length;
+  let moved = true;
+  while (moved) {
+    moved = false;
+    for (let upper = 0; upper < count; upper += 1) {
+      for (let lower = upper + 1; lower < count; lower += 1) {
+        const lowerChoice = current.choices[lower];
+        if (lowerChoice < 0 || !isMainGun(candidates[lowerChoice].master)) {
+          continue;
+        }
+        const upperChoice = current.choices[upper];
+        if (upperChoice === lowerChoice) {
+          continue;
+        }
+        if (upperChoice >= 0 && isMainGun(candidates[upperChoice].master)) {
+          continue;
+        }
+        if (!candidates[lowerChoice].legal[upper]) {
+          continue;
+        }
+        if (upperChoice >= 0 && !candidates[upperChoice].legal[lower]) {
+          continue;
+        }
+        const upperSize = slotCapacity(ship, slots[upper]);
+        const lowerSize = slotCapacity(ship, slots[lower]);
+        if (upperSize !== lowerSize) {
+          const upperIsPlane = upperChoice >= 0 && candidates[upperChoice].master.isPlane;
+          const lowerIsPlane = candidates[lowerChoice].master.isPlane;
+          if (upperIsPlane || lowerIsPlane) {
+            continue;
+          }
+        }
+        const choices = current.choices.slice();
+        choices[upper] = lowerChoice;
+        choices[lower] = upperChoice;
+        const score = evaluate(choices);
+        if (Math.abs(score - current.score) > PLACEMENT_TIE_EPSILON) {
+          continue;
+        }
+        current = { choices, score, order: current.order };
+        moved = true;
+      }
+    }
+  }
+  return current;
+}
+
+/**
  * 砲戦火力などの目的関数に沿って、スロットごとの装備を探す
  * ビームは種別ごとの素点上位と、ボーナスで id 指定された装備で進める
  * 最後に合法な装備すべてで枠を1つずつ入れ替え、上位から漏れた装備も載せる
  * 目標値が同じなら種別ごとの素点が高い装備を採る
+ * そのうえで点数が同じなら、艦載機の搭載数を変えない範囲で主砲を上の枠へ寄せる
+ * 探索する枠の改修済み装備は、載っている数まで候補に残す
  * 現在の装備よりスコアが低い結果は返さない
  */
 export function optimizeLoadout(
@@ -1198,6 +1324,7 @@ export function optimizeLoadout(
     return originals;
   }
 
+  const pool = includeEquippedSupplies(ship, supplies);
   const ranked = withEquipmentTiebreak(goal);
   let pins = { ids: new Set<number>(), types: new Set<number>() };
   if (ranked.id === 'dayBattleFirePower') {
@@ -1209,7 +1336,7 @@ export function optimizeLoadout(
   } else if (ranked.id === 'bomber') {
     pins = collectPins(ship, (bonus) => !!bonus.bonus.bomber);
   }
-  const prepared = prepareSupplies(ship, supplies, ranked, canEquip, slots, pins);
+  const prepared = prepareSupplies(ship, pool, ranked, canEquip, slots, pins);
   const candidates = capCandidates(prepared);
   const evaluate = createEvaluator(ship, slots, candidates, ranked);
   let order = 0;
@@ -1282,6 +1409,7 @@ export function optimizeLoadout(
   if (relocated.score > best.score) {
     best = hillClimb(relocated, prepared, wideEvaluate);
   }
+  best = preferMainGunsForward(best, prepared, slots, ship, wideEvaluate);
 
   const originalScore = ranked.score(ship);
   if (!(best.score > originalScore)) {
@@ -1303,4 +1431,50 @@ export function optimizeLoadout(
     exItem = placedItem(cand?.master, cand?.remodel ?? 0, 0);
   }
   return { improved: true, items, exItem };
+}
+
+/**
+ * 同じ枠を優先して、元の熟練度を結果の枠へ割り当てる
+ * 同じ装備が別の枠へ移ったときは、載っていた熟練度を1つずつ使う
+ * 新しく載る装備は undefined。呼び側が初期熟練度を入れる
+ */
+export function assignKeptProficiency(before: Item[], after: Item[]): (number | undefined)[] {
+  const used = before.map(() => false);
+  const assigned: (number | undefined)[] = [];
+  for (let i = 0; i < after.length; i += 1) {
+    assigned.push(undefined);
+    const next = after[i];
+    const prev = before[i];
+    if (!next || !next.data.id || !prev || !prev.data.id) {
+      continue;
+    }
+    if (prev.data.id === next.data.id && prev.remodel === next.remodel) {
+      assigned[i] = prev.level;
+      used[i] = true;
+    }
+  }
+
+  const pools = new Map<string, number[]>();
+  for (let i = 0; i < before.length; i += 1) {
+    const prev = before[i];
+    if (used[i] || !prev || !prev.data.id) {
+      continue;
+    }
+    const key = `${prev.data.id}:${prev.remodel}`;
+    const list = pools.get(key) ?? [];
+    list.push(prev.level);
+    pools.set(key, list);
+  }
+  for (let i = 0; i < after.length; i += 1) {
+    const next = after[i];
+    if (assigned[i] !== undefined || !next || !next.data.id) {
+      continue;
+    }
+    const list = pools.get(`${next.data.id}:${next.remodel}`);
+    if (!list || !list.length) {
+      continue;
+    }
+    assigned[i] = list.shift();
+  }
+  return assigned;
 }

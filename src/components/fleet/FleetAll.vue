@@ -657,12 +657,17 @@
         </div>
       </v-card>
     </v-dialog>
-    <v-dialog v-model="autoEquipDialog" width="680">
+    <v-dialog v-model="autoEquipDialog" content-class="auto-equip-dialog" width="600" scrollable :fullscreen="isMobile">
       <v-card class="auto-equip-card">
         <div class="auto-equip-head">
           <v-icon class="auto-equip-head-icon" color="blue lighten-1">mdi-robot</v-icon>
-          <div class="auto-equip-title">{{ $t("Fleet.自動搭載") }}</div>
+          <div class="auto-equip-title">{{ $t("Fleet.自動搭載") }}<span class="auto-equip-provisional">{{ $t("Fleet.自動搭載仮") }}</span></div>
+          <v-btn class="auto-equip-close" icon @click="autoEquipDialog = false">
+            <v-icon>mdi-close</v-icon>
+          </v-btn>
         </div>
+        <v-divider class="auto-equip-divider" />
+        <div class="auto-equip-body">
         <div class="auto-equip-lead">{{ $t("Fleet.自動搭載説明") }}</div>
         <div class="auto-equip-section">
           <div class="auto-equip-section-label">{{ $t("Fleet.自動搭載の目標") }}</div>
@@ -796,16 +801,16 @@
                 <span>{{ $t("Fleet.噴進") }}</span>
               </template>
             </v-checkbox>
-            <v-checkbox
-              v-if="!autoEquipExpandReleased"
-              v-model="autoEquipUseExpand"
-              class="auto-equip-opening"
-              :label="$t('Fleet.補強増設も使う')"
-              dense
-              hide-details
-              @change="refreshAutoEquipScope"
-            />
           </div>
+          <v-checkbox
+            v-if="!autoEquipExpandReleased"
+            v-model="autoEquipUseExpand"
+            class="auto-equip-opening auto-equip-expand"
+            :label="$t('Fleet.補強増設も使う')"
+            dense
+            hide-details
+            @change="refreshAutoEquipScope"
+          />
         </div>
         <div v-if="autoEquipOptions.length" class="auto-equip-section">
           <div class="auto-equip-section-label">{{ $t("Fleet.必ず1つ載せる") }}</div>
@@ -836,7 +841,7 @@
         <v-alert v-if="autoEquipUnmetText" class="auto-equip-report body-2" dense outlined type="error">
           {{ autoEquipUnmetText }}
         </v-alert>
-        <div class="d-flex align-center auto-equip-actions">
+        <div class="auto-equip-actions">
           <v-checkbox
             v-model="autoEquipOnPlace"
             class="auto-equip-on-place"
@@ -844,9 +849,11 @@
             dense
             hide-details
           />
-          <v-btn class="ml-auto" text @click="resetAutoEquipConditions">{{ $t("Fleet.条件リセット") }}</v-btn>
-          <v-btn class="ml-3" color="primary" @click="confirmAutoEquip">{{ $t("Common.実行") }}</v-btn>
-          <v-btn class="ml-3" color="secondary" @click="autoEquipDialog = false">{{ $t("Common.戻る") }}</v-btn>
+          <div class="auto-equip-action-buttons">
+            <v-btn text @click="resetAutoEquipConditions">{{ $t("Fleet.条件リセット") }}</v-btn>
+            <v-btn color="primary" @click="confirmAutoEquip">{{ $t("Common.実行") }}</v-btn>
+          </div>
+        </div>
         </div>
       </v-card>
     </v-dialog>
@@ -1031,12 +1038,30 @@
 }
 
 .auto-equip-card {
-  padding: 20px 22px 16px;
+  padding: 0;
 }
 
 .auto-equip-head {
   display: flex;
   align-items: center;
+  flex: 0 0 auto;
+  padding: 12px 8px 10px 22px;
+}
+
+.auto-equip-divider {
+  flex: 0 0 auto;
+}
+
+.auto-equip-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 22px 16px;
+}
+
+.auto-equip-close {
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .auto-equip-head-icon {
@@ -1049,8 +1074,14 @@
   line-height: 1.2;
 }
 
+.auto-equip-provisional {
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.72;
+}
+
 .auto-equip-lead {
-  margin-top: 10px;
   font-size: 13px;
   line-height: 1.55;
   opacity: 0.78;
@@ -1206,14 +1237,34 @@
 }
 
 .auto-equip-on-place {
-  flex: 0 1 auto;
+  flex: 1 1 220px;
   width: auto;
+  min-width: 220px;
   margin-top: 0;
   padding-top: 0;
 }
 
 .auto-equip-on-place >>> .v-input__slot {
   margin-bottom: 0;
+}
+
+.auto-equip-on-place >>> .v-label {
+  white-space: nowrap;
+  height: auto;
+}
+
+.auto-equip-action-buttons {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.auto-equip-expand {
+  display: flex;
+  width: 100%;
+  margin-top: 4px;
 }
 
 .auto-equip-other-label {
@@ -1225,6 +1276,10 @@
 }
 
 .auto-equip-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin-top: 16px;
 }
 
@@ -1246,6 +1301,14 @@
 .fleet-container.captured.is-2line {
   width: 860px !important;
 }
+.v-dialog.auto-equip-dialog {
+  overflow: hidden;
+}
+
+.v-dialog.auto-equip-dialog.v-dialog--fullscreen {
+  overflow: hidden;
+}
+
 .theme--dark .fleet-container.captured {
   background: rgb(40, 40, 45);
   border: 1px solid #444;
@@ -1289,6 +1352,7 @@ import {
   AUTO_EQUIP_REQUIREMENTS,
   goalsForShip,
   AutoEquipRequirement,
+  assignKeptProficiency,
   buildAutoEquipSupplies,
   constrainGoal,
   createAutoEquipGoal,
@@ -1298,7 +1362,7 @@ import { constrainDayAttack, DayAttackChoice, dayAttackRequiredIds, listDayAttac
 import { constrainNightAttack, listNightAttacks, NightAttackChoice, nightAttackRequiredIds } from '@/classes/fleet/nightAttackEquip';
 import { canOpeningAsw, constrainOpeningAsw } from '@/classes/fleet/openingAswEquip';
 import { canEquipRocketBarrage, constrainRocketBarrage } from '@/classes/fleet/aaGunEquip';
-import { canOpeningTorpedo, constrainOpeningTorpedo } from '@/classes/fleet/openingTorpedoEquip';
+import { canOpeningTorpedo, constrainOpeningTorpedo, defaultOpeningTorpedo } from '@/classes/fleet/openingTorpedoEquip';
 import { listAutoEquipChecks } from '@/classes/fleet/autoEquipReport';
 import { constrainSpeed, listSpeedChoices, SPEED_CHOICES, SpeedChoice } from '@/classes/fleet/speedEquip';
 import ItemStock from '@/classes/item/itemStock';
@@ -2703,7 +2767,8 @@ export default Vue.extend({
       this.autoEquipUnmetText = '';
       this.autoEquipUnmet = emptyAutoEquipUnmet();
       this.syncAutoEquipChoices(ship);
-      this.autoEquipOpeningTorpedo = this.autoEquipOpeningTorpedoAvailable;
+      this.autoEquipOpeningTorpedo = defaultOpeningTorpedo(ship, this.autoEquipOpeningTorpedoAvailable);
+      this.isMobile = window.innerWidth < 600;
       this.autoEquipDialog = true;
     },
     autoEquipIcon(iconTypeId: number): string {
@@ -3094,12 +3159,25 @@ export default Vue.extend({
       }
 
       const initialLevels = setting.planeInitialLevels || [];
+      const before = ship.items.concat(ship.exItem);
+      const after: Item[] = [];
+      for (let slot = 0; slot < ship.items.length; slot += 1) {
+        after.push(result.items[slot] || new Item());
+      }
+      after.push(result.exItem || new Item());
+      const kept = assignKeptProficiency(before, after);
+      const initialLevel = (target: Item) => {
+        const initData = initialLevels.find((row) => row.id === target.data.apiTypeId);
+        return initData ? initData.level : 0;
+      };
       let next = ship;
       for (let slot = 0; slot < next.items.length; slot += 1) {
-        next = next.putItem(result.items[slot] || new Item(), slot, initialLevels);
+        next = next.putItem(after[slot], slot, initialLevels, kept[slot]);
       }
       if (ship.releaseExpand || (useExpand && result.exItem.data.id > 0)) {
-        next = next.putItem(result.exItem, Const.EXPAND_SLOT_INDEX, initialLevels);
+        const keptLevel = kept[ship.items.length];
+        const exLevel = keptLevel !== undefined ? keptLevel : initialLevel(result.exItem);
+        next = next.putItem(result.exItem, Const.EXPAND_SLOT_INDEX, initialLevels, exLevel);
         if (!ship.releaseExpand) {
           next = new Ship({ ship: next, releaseExpand: true });
         }

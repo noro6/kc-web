@@ -1,8 +1,8 @@
 import { equal } from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { SHIP_TYPE } from '../src/classes/const';
-import { AutoEquipGoal, optimizeLoadout } from '../src/classes/fleet/autoEquip';
-import { constrainOpeningTorpedo } from '../src/classes/fleet/openingTorpedoEquip';
+import { AutoEquipGoal, createNightBattleFirePowerGoal, optimizeLoadout } from '../src/classes/fleet/autoEquip';
+import { constrainOpeningTorpedo, defaultOpeningTorpedo } from '../src/classes/fleet/openingTorpedoEquip';
 import Ship from '../src/classes/fleet/ship';
 import ShipMaster from '../src/classes/fleet/shipMaster';
 import { MasterItem, MasterShip } from '../src/classes/interfaces/master';
@@ -31,10 +31,10 @@ function shipOf(type: number, level = 99, slots = 3): Ship {
   });
 }
 
-function gear(id: number, type: number, fire = 0): Item {
+function gear(id: number, type: number, fire = 0, torpedo = 0): Item {
   return new Item({
     master: new ItemMaster({
-      id, type, name: String(id), fire,
+      id, type, name: String(id), fire, torpedo,
     } as MasterItem),
   });
 }
@@ -50,9 +50,17 @@ function idsOf(items: Item[]): number[] {
 }
 
 describe('先制雷撃の自動搭載', () => {
-  it('特殊潜航艇は1つだけ載せて、残りは火力にする', () => {
+  it('装備が必要な艦は先制雷撃をオンにし、Lv10以上の潜水艦種はオフにする', () => {
+    equal(defaultOpeningTorpedo(shipOf(SHIP_TYPE.CL), true), true);
+    equal(defaultOpeningTorpedo(shipOf(SHIP_TYPE.CL), false), false);
+    equal(defaultOpeningTorpedo(shipOf(SHIP_TYPE.SS, 9), true), true);
+    equal(defaultOpeningTorpedo(shipOf(SHIP_TYPE.SS, 10), true), false);
+    equal(defaultOpeningTorpedo(shipOf(SHIP_TYPE.SSV, 99), true), false);
+  });
+
+  it('火力が低い特殊潜航艇は1つだけ載せて、残りは火力にする', () => {
     const gun = gear(1, 1, 10);
-    const midget = gear(41, 22, 30);
+    const midget = gear(41, 22, 1);
     const result = optimizeLoadout(
       shipOf(SHIP_TYPE.CL),
       [
@@ -65,9 +73,26 @@ describe('先制雷撃の自動搭載', () => {
     equal(idsOf(result.items).sort((a, b) => a - b).join(','), '1,1,41');
   });
 
-  it('Lv10以上の潜水艦は特殊潜航艇を足さない', () => {
-    const gun = gear(1, 1, 5);
-    const midget = gear(41, 22, 40);
+  it('夜戦火力が伸びるなら特殊潜航艇を2つ載せる', () => {
+    const ship = shipOf(SHIP_TYPE.CL);
+    const gun = gear(1, 1, 10);
+    const midget = gear(41, 22, 0, 20);
+    const result = optimizeLoadout(
+      ship,
+      [
+        { master: gun.data, remodel: 0, count: 3 },
+        { master: midget.data, remodel: 0, count: 2 },
+      ],
+      constrainOpeningTorpedo(createNightBattleFirePowerGoal(ship)),
+      () => true,
+    );
+    equal(idsOf(result.items).filter((id) => id === 41).length, 2);
+    equal(idsOf(result.items).includes(1), true);
+  });
+
+  it('Lv10以上の潜水艦は、火力が低い特殊潜航艇を足さない', () => {
+    const gun = gear(1, 1, 12);
+    const midget = gear(41, 22, 4);
     const result = optimizeLoadout(
       shipOf(SHIP_TYPE.SS, 10),
       [

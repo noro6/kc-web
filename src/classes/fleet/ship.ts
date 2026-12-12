@@ -1657,14 +1657,17 @@ export default class Ship implements ShipBase {
    * @param {Item} item セット対象の装備データ
    * @param {number} slot セット先のスロット番号 補強増設は定数でね
    * @param {{ id: number, level: number }[]} initialLevels 初期熟練度情報
+   * @param {number} [fixedLevel] 指定した熟練度。未指定なら初期熟練度
    * @return {Ship} {Ship} 装備を更新した新しいShipインスタンス
    * @memberof Ship
    */
-  public putItem(item: Item, slot: number, initialLevels: { id: number, level: number }[]) {
+  public putItem(item: Item, slot: number, initialLevels: { id: number, level: number }[], fixedLevel?: number) {
     // 新しい装備配列を生成
     const items = this.items.concat();
     let level = 0;
-    if (initialLevels) {
+    if (fixedLevel !== undefined) {
+      level = fixedLevel;
+    } else if (initialLevels) {
       // 設定情報より初期熟練度を解決
       const initData = initialLevels.find((v) => v.id === item.data.apiTypeId);
       if (initData) {
@@ -1695,7 +1698,13 @@ export default class Ship implements ShipBase {
       return new Ship({ ship: this, items });
     } if (slot === Const.EXPAND_SLOT_INDEX) {
       // 補強増設を変更した艦娘インスタンス再生成
-      const builder: ShipBuilder = { ship: this, exItem: new Item({ item: this.exItem, master: item.data, remodel: item.remodel }) };
+      // 熟練度の指定がなければ、これまでどおり元の増設装備の熟練度を残す
+      const exItem = fixedLevel !== undefined
+        ? new Item({
+          item: this.exItem, master: item.data, remodel: item.remodel, level: fixedLevel,
+        })
+        : new Item({ item: this.exItem, master: item.data, remodel: item.remodel });
+      const builder: ShipBuilder = { ship: this, exItem };
       return new Ship(builder);
     }
     // 搭載失敗
