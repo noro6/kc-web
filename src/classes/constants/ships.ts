@@ -278,8 +278,8 @@ export const SHIP_SLOT_EQUIP_RESTRICTIONS: ShipSlotEquipRestriction[] = [
   {
     shipIds: [753],
     slots: [4, 5],
-    deny: { apiTypeIds: [1, 2, 10, 22, 45] },
-    note: '青葉改偵 4,5スロットは主砲/水偵/水戦/特殊潜航艇不可',
+    deny: { apiTypeIds: [1, 2, 10, 11, 13, 22, 24, 45, 46] },
+    note: '青葉改偵 4,5スロットは主砲/水偵/水爆/水戦/大型電探/特殊潜航艇/大発系不可',
   },
 ];
 
