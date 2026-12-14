@@ -7,6 +7,7 @@ import sum from 'lodash/sum';
 import LZString from 'lz-string';
 import ShipStock from './fleet/shipStock';
 import ItemStock from './item/itemStock';
+import StockShare from './saveData/stockShare';
 
 export default class FirebaseManager {
   /**
@@ -78,21 +79,34 @@ export default class FirebaseManager {
    */
   public static async getAndRestoreStockData(stockid: string): Promise<{ shipStocks: ShipStock[], itemStocks: ItemStock[], date: string }> {
     let result = { shipStocks: [] as ShipStock[], itemStocks: [] as ItemStock[], date: '' };
-    // 匿名ログイン
-    const auth = getAuth();
-    await signInAnonymously(auth);
+    if (!stockid) {
+      return result;
+    }
 
-    const dbRef = ref(getDatabase());
-    await get(child(dbRef, `stocks/${stockid}`))
-      .then((snapshot) => {
-        if (snapshot.exists()) {
-          const data = snapshot.val();
-          result = FirebaseManager.restoreStocksFirebaseStockObject(data.ships, data.items, data.date);
-        }
-      })
-      .catch((error) => {
-        throw error;
-      });
+    // まず Cloudflare (kc-web-server / R2) から取得する
+    const fetched = await StockShare.fetch(stockid);
+    if (fetched.ok) {
+      return FirebaseManager.restoreStocksFirebaseStockObject(fetched.data.ships, fetched.data.items, fetched.data.date);
+    }
+
+    // 移行期間中の一時フォールバック: 404 かつ旧 Firebase push ID の場合のみ RTDB を参照する
+    if (fetched.status !== 404 || !StockShare.isLegacyFirebaseKey(stockid)) {
+      return result;
+    }
+
+    try {
+      const auth = getAuth();
+      await signInAnonymously(auth);
+
+      const dbRef = ref(getDatabase());
+      const snapshot = await get(child(dbRef, `stocks/${stockid}`));
+      if (snapshot.exists()) {
+        const data = snapshot.val();
+        result = FirebaseManager.restoreStocksFirebaseStockObject(data.ships, data.items, data.date);
+      }
+    } catch (error) {
+      console.error(error);
+    }
 
     return result;
   }
