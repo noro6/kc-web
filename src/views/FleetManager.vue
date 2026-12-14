@@ -437,11 +437,8 @@ import Convert from '@/classes/convert';
 import SiteSetting from '@/classes/siteSetting';
 import ItemStock from '@/classes/item/itemStock';
 import ShipStock from '@/classes/fleet/shipStock';
-import {
-  child, getDatabase, push, ref, set,
-} from 'firebase/database';
-import { getAuth, signInAnonymously, UserCredential } from 'firebase/auth';
 import OutputHistory from '@/classes/saveData/outputHistory';
+import StockShare from '@/classes/saveData/stockShare';
 import FirebaseManager from '@/classes/firebaseManager';
 import ShipMaster from '@/classes/fleet/shipMaster';
 import SaveData from '@/classes/saveData/saveData';
@@ -698,75 +695,20 @@ export default Vue.extend({
         return;
       }
 
-      const submitData = {
+      const result = await StockShare.create({
         ships: stockData.ships,
         items: stockData.items,
-        date: Convert.formatDate(new Date(), 'yy/MM/dd HH:mm:ss'),
-        uid: '',
-        ver: 3,
-      };
+      });
+      this.loadingURL = false;
 
-      try {
-        const db = getDatabase();
-        const { key } = push(child(ref(db), 'stocks'));
-        if (!key) {
-          this.loadingURL = false;
-          this.$emit('inform', '共有URLの生成に失敗しました。', true);
-          return;
-        }
-
-        const { location } = document;
-        const url = `${location.protocol}//${location.host}${location.pathname}?stockid=${key}`;
-
-        // 匿名ログイン
-        const auth = getAuth();
-        signInAnonymously(auth)
-          .then((d: UserCredential) => {
-            if (d && d.user && d.user.uid) {
-              // uidを設定する
-              submitData.uid = d.user.uid;
-            }
-
-            set(ref(db, `stocks/${key}`), submitData)
-              .then(() => {
-                this.generateShortURL(url).then((res) => {
-                  if (res) {
-                    // 正常にURLが発行できたので履歴を作成
-                    this.createHistory(key);
-                  } else {
-                    this.$emit('inform', '共有URLの生成に失敗しました。', true);
-                  }
-                });
-              })
-              .catch((error) => {
-                console.error(error);
-                this.loadingURL = false;
-                this.$emit('inform', '共有URLの生成に失敗しました。', true);
-              });
-          })
-          .catch((error) => {
-            console.error(error);
-            this.loadingURL = false;
-            this.$emit('inform', '共有URLの生成に失敗しました。', true);
-          });
-      } catch (error) {
-        console.error(error);
-        this.loadingURL = false;
+      if (result.ok) {
+        this.createdURL = result.data.url;
+        this.createHistory(result.data.code);
+      } else if (result.status === 429) {
+        this.$emit('inform', 'しばらく待ってから再度お試しください。', true);
+      } else {
         this.$emit('inform', '共有URLの生成に失敗しました。', true);
       }
-    },
-    async generateShortURL(longURL: string): Promise<boolean> {
-      let resultStatus = false;
-      const url = await FirebaseManager.getShortURL(longURL);
-      if (!url) {
-        this.createdURL = 'URLの発行に失敗しました';
-        this.loadingURL = false;
-      } else {
-        this.createdURL = url;
-        this.loadingURL = false;
-        resultStatus = true;
-      }
-      return resultStatus;
     },
     createHistory(key: string) {
       // URL発行履歴追加
