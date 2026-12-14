@@ -662,18 +662,14 @@ tr:hover .ship-name:not(.no-pointer) {
 import Vue from 'vue';
 import { v4 as uuidv4 } from 'uuid';
 import Const from '@/classes/const';
-import Convert from '@/classes/convert';
 import SiteSetting from '@/classes/siteSetting';
 import ItemStock from '@/classes/item/itemStock';
 import ItemMaster from '@/classes/item/itemMaster';
 import ShipStock from '@/classes/fleet/shipStock';
 import ShipMaster from '@/classes/fleet/shipMaster';
 import FirebaseManager from '@/classes/firebaseManager';
+import UserStockShare from '@/classes/saveData/userStockShare';
 import { decompressFromEncodedURIComponent } from 'lz-string';
-import { getAuth, signInAnonymously } from 'firebase/auth';
-import {
-  getDatabase, ref, onValue, set,
-} from 'firebase/database';
 
 interface MinifyAnalyzeResult {
   avgTotalExp: number;
@@ -1007,105 +1003,120 @@ export default Vue.extend({
     async fetchAnalyticsResult() {
       this.loading = true;
 
-      // 匿名ログイン
-      const auth = getAuth();
-      await signInAnonymously(auth);
+      try {
+        const res = await UserStockShare.fetchAnalyzeResult();
+        const raw = res.ok ? res.data.data : '';
+        const decoded = raw ? decompressFromEncodedURIComponent(raw) : '';
+        if (decoded) {
+          const min = JSON.parse(decoded) as MinifyAnalyzeResult;
+          this.analyzeResult = {
+            avgTotalExp: min.avgTotalExp ?? 0,
+            medTotalExp: min.medTotalExp ?? 0,
+            divTotalExp: min.divTotalExp ?? 0,
+            avgImproveAsw: min.avgImproveAsw ?? 0,
+            medImproveAsw: min.medImproveAsw ?? 0,
+            divImproveAsw: min.divImproveAsw ?? 0,
+            avgImproveLuck: min.avgImproveLuck ?? 0,
+            medImproveLuck: min.medImproveLuck ?? 0,
+            divImproveLuck: min.divImproveLuck ?? 0,
+            avgImproveHP: min.avgImproveHP ?? 0,
+            medImproveHP: min.medImproveHP ?? 0,
+            divImproveHP: min.divImproveHP ?? 0,
+            avgMaruyu: min.avgMaruyu ?? 0,
+            medMaruyu: min.medMaruyu ?? 0,
+            divMaruyu: min.divMaruyu ?? 0,
+            itemCount: min.itemCount ?? 0,
+            items: min.is.map((v) => {
+              const data = this.allItemMaster.find((x) => x.id === v.i) ?? new ItemMaster();
+              return {
+                id: v.i,
+                data,
+                onceCount: v.oc,
+                totalCount: v.tc,
+                levels: v.rm,
+                maxCount: v.mx,
+                maxCounts: v.ms,
+              };
+            }),
+            shipCount: min.shipCount ?? 0,
+            ships: min.ss.map((v) => {
+              const data = this.allShipMaster.find((x) => x.id === v.i) ?? new ShipMaster();
+              return {
+                id: v.i,
+                data,
+                totalCount: v.tc,
+                maxCount: v.mx,
+                totalImproveHP: v.hp,
+                totalImproveASW: v.as,
+                totalImproveLuck: v.lu,
+                releaseExCount: v.rc,
+                totalSeaRibbonCount: v.sc,
+                totalWhiteTasukiCount: v.wt,
+                onceMarriageCount: v.mc,
+                onceCount: v.oc,
+                avgLevel: v.av,
+                divLevel: v.dv,
+                medLevel: v.md,
+                maxExp: v.me,
+              };
+            }),
+          };
+        } else {
+          this.analyzeResult = {
+            ships: [],
+            items: [],
+            avgTotalExp: 0,
+            medTotalExp: 0,
+            divTotalExp: 0,
+            avgImproveAsw: 0,
+            medImproveAsw: 0,
+            divImproveAsw: 0,
+            avgImproveLuck: 0,
+            medImproveLuck: 0,
+            divImproveLuck: 0,
+            avgImproveHP: 0,
+            medImproveHP: 0,
+            divImproveHP: 0,
+            avgMaruyu: 0,
+            medMaruyu: 0,
+            divMaruyu: 0,
+            itemCount: 0,
+            shipCount: 0,
+          };
+        }
+      } catch (error) {
+        console.error(error);
+        this.analyzeResult = {
+          ships: [],
+          items: [],
+          avgTotalExp: 0,
+          medTotalExp: 0,
+          divTotalExp: 0,
+          avgImproveAsw: 0,
+          medImproveAsw: 0,
+          divImproveAsw: 0,
+          avgImproveLuck: 0,
+          medImproveLuck: 0,
+          divImproveLuck: 0,
+          avgImproveHP: 0,
+          medImproveHP: 0,
+          divImproveHP: 0,
+          avgMaruyu: 0,
+          medMaruyu: 0,
+          divMaruyu: 0,
+          itemCount: 0,
+          shipCount: 0,
+        };
+      }
 
-      const db = getDatabase();
-      onValue(
-        ref(db, '/analyze_result'),
-        (snapshot) => {
-          const raw = snapshot.val();
-          const decoded = decompressFromEncodedURIComponent(raw);
-          if (decoded) {
-            const min = JSON.parse(decoded) as MinifyAnalyzeResult;
-            this.analyzeResult = {
-              avgTotalExp: min.avgTotalExp ?? 0,
-              medTotalExp: min.medTotalExp ?? 0,
-              divTotalExp: min.divTotalExp ?? 0,
-              avgImproveAsw: min.avgImproveAsw ?? 0,
-              medImproveAsw: min.medImproveAsw ?? 0,
-              divImproveAsw: min.divImproveAsw ?? 0,
-              avgImproveLuck: min.avgImproveLuck ?? 0,
-              medImproveLuck: min.medImproveLuck ?? 0,
-              divImproveLuck: min.divImproveLuck ?? 0,
-              avgImproveHP: min.avgImproveHP ?? 0,
-              medImproveHP: min.medImproveHP ?? 0,
-              divImproveHP: min.divImproveHP ?? 0,
-              avgMaruyu: min.avgMaruyu ?? 0,
-              medMaruyu: min.medMaruyu ?? 0,
-              divMaruyu: min.divMaruyu ?? 0,
-              itemCount: min.itemCount ?? 0,
-              items: min.is.map((v) => {
-                const data = this.allItemMaster.find((x) => x.id === v.i) ?? new ItemMaster();
-                return {
-                  id: v.i,
-                  data,
-                  onceCount: v.oc,
-                  totalCount: v.tc,
-                  levels: v.rm,
-                  maxCount: v.mx,
-                  maxCounts: v.ms,
-                };
-              }),
-              shipCount: min.shipCount ?? 0,
-              ships: min.ss.map((v) => {
-                const data = this.allShipMaster.find((x) => x.id === v.i) ?? new ShipMaster();
-                return {
-                  id: v.i,
-                  data,
-                  totalCount: v.tc,
-                  maxCount: v.mx,
-                  totalImproveHP: v.hp,
-                  totalImproveASW: v.as,
-                  totalImproveLuck: v.lu,
-                  releaseExCount: v.rc,
-                  totalSeaRibbonCount: v.sc,
-                  totalWhiteTasukiCount: v.wt,
-                  onceMarriageCount: v.mc,
-                  onceCount: v.oc,
-                  avgLevel: v.av,
-                  divLevel: v.dv,
-                  medLevel: v.md,
-                  maxExp: v.me,
-                };
-              }),
-            };
-          } else {
-            this.analyzeResult = {
-              ships: [],
-              items: [],
-              avgTotalExp: 0,
-              medTotalExp: 0,
-              divTotalExp: 0,
-              avgImproveAsw: 0,
-              medImproveAsw: 0,
-              divImproveAsw: 0,
-              avgImproveLuck: 0,
-              medImproveLuck: 0,
-              divImproveLuck: 0,
-              avgImproveHP: 0,
-              medImproveHP: 0,
-              divImproveHP: 0,
-              avgMaruyu: 0,
-              medMaruyu: 0,
-              divMaruyu: 0,
-              itemCount: 0,
-              shipCount: 0,
-            };
-          }
+      if (!this.analyzeResult.shipCount) {
+        this.errorDialog = true;
+      }
 
-          if (!this.analyzeResult.shipCount) {
-            this.errorDialog = true;
-          }
+      this.setItemTables();
+      this.setShipTables();
 
-          this.setItemTables();
-          this.setShipTables();
-
-          this.loading = false;
-        },
-        { onlyOnce: true },
-      );
+      this.loading = false;
     },
     async sendStockData() {
       this.loading = true;
@@ -1126,40 +1137,26 @@ export default Vue.extend({
       }
 
       try {
-        const db = getDatabase();
-        // 匿名ログイン
-        const auth = getAuth();
-        signInAnonymously(auth)
-          .then(() => {
-            const setting = this.$store.state.siteSetting as SiteSetting;
-            // 念のためuuidなければ発行
-            if (!setting.userId) {
-              setting.userId = uuidv4();
-            }
-            // 集計用データ送信
-            set(ref(db, `user_stocks/${setting.userId}`), {
-              ships: stockData.ships,
-              items: stockData.items,
-              date: Convert.formatDate(new Date(), 'yy/MM/dd HH:mm:ss'),
-            })
-              .then(() => {
-                // サイト設定を保存
-                this.$store.dispatch('updateSetting', setting);
-                this.loading = false;
-                this.isSubmitted = true;
-                this.confirmDialog = false;
-              })
-              .catch((error) => {
-                console.error(error);
-                this.loading = false;
-              });
-          })
-          .catch((error) => {
-            console.error(error);
-            this.loading = false;
-          });
+        const setting = this.$store.state.siteSetting as SiteSetting;
+        // 念のためuuidなければ発行
+        if (!setting.userId) {
+          setting.userId = uuidv4();
+        }
+        // 集計用データ送信
+        const res = await UserStockShare.submit({
+          userId: setting.userId,
+          ships: stockData.ships,
+          items: stockData.items,
+        });
+        if (res.ok) {
+          // サイト設定を保存
+          this.$store.dispatch('updateSetting', setting);
+          this.isSubmitted = true;
+          this.confirmDialog = false;
+        }
       } catch (error) {
         console.error(error);
+      } finally {
         this.loading = false;
       }
     },
