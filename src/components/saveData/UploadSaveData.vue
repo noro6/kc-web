@@ -58,10 +58,8 @@ import Vue from 'vue';
 import cloneDeep from 'lodash/cloneDeep';
 import Const, { DIFFICULTY_LEVEL } from '@/classes/const';
 import SaveData from '@/classes/saveData/saveData';
+import PresetShare from '@/classes/saveData/presetShare';
 import SiteSetting from '@/classes/siteSetting';
-import {
-  addDoc, collection, getFirestore, serverTimestamp,
-} from 'firebase/firestore/lite';
 import LZString from 'lz-string';
 import { MasterMap, MasterWorld } from '@/classes/interfaces/master';
 
@@ -96,7 +94,10 @@ export default Vue.extend({
     uploadConfirmDialog: false,
     uploadClicked: false,
     nameRules: [(v: string) => !!v || '編成名は必須です。', (v: string) => v.length <= 100 || '1～100文字以内で入力してください。'],
-    remarksRules: [(v: string) => !!v || '補足情報は必須です。'],
+    remarksRules: [
+      (v: string) => !!v || '補足情報は必須です。',
+      (v: string) => !v || v.length <= PresetShare.MAX_MEMO_LENGTH || '補足情報が長すぎるため共有できません。',
+    ],
     userNameRules: [(v: string) => v.length <= 20 || '0～20文字以内で入力してください。'],
   }),
   mounted() {
@@ -169,26 +170,30 @@ export default Vue.extend({
           tempSaveData.tempIndex = 0;
           tempSaveData.saveManagerData();
 
-          const newPreset = {
-            id: tempSaveData.id,
+          const result = await PresetShare.create({
             name: this.editedName,
             data: LZString.compressToBase64(tempSaveData.manager),
             memo: this.editedRemarks,
-            createdAt: serverTimestamp(),
             map: this.area,
             level: this.area > 400 ? 4 - this.level : 0,
             user: this.uploadUserName ? this.uploadUserName : '',
             ver: 2,
-          };
-          const db = getFirestore();
-          await addDoc(collection(db, 'presets'), newPreset);
-          this.$emit('inform', 'アップロードが完了しました。');
+          });
+          if (result.ok) {
+            this.$emit('inform', 'アップロードが完了しました。');
 
-          if (this.uploadUserName) {
-            // 投稿者名があれば次回使うように保存
-            const setting = this.$store.state.siteSetting as SiteSetting;
-            setting.userName = this.uploadUserName;
-            this.$store.dispatch('updateSetting', setting);
+            if (this.uploadUserName) {
+              // 投稿者名があれば次回使うように保存
+              const setting = this.$store.state.siteSetting as SiteSetting;
+              setting.userName = this.uploadUserName;
+              this.$store.dispatch('updateSetting', setting);
+            }
+          } else if (result.status === 413) {
+            this.$emit('inform', '補足情報が長すぎるため共有できません。', true);
+          } else if (result.status === 429) {
+            this.$emit('inform', 'しばらく待ってから再度お試しください。', true);
+          } else {
+            this.$emit('inform', 'アップロードに失敗しました。', true);
           }
         } catch (error) {
           console.error(error);
