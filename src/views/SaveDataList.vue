@@ -117,21 +117,9 @@
 <script lang="ts">
 import Vue from 'vue';
 import Const, { DIFFICULTY_LEVEL } from '@/classes/const';
-import {
-  collection,
-  DocumentData,
-  getDocs,
-  getFirestore,
-  limit,
-  query,
-  where,
-  orderBy,
-  Query,
-  startAfter,
-  QueryDocumentSnapshot,
-} from 'firebase/firestore/lite';
 import Convert from '@/classes/convert';
 import SaveData from '@/classes/saveData/saveData';
+import PresetShare from '@/classes/saveData/presetShare';
 import { UploadedPreset } from '@/classes/interfaces/uploadedPreset';
 import LZString from 'lz-string';
 import ItemMaster from '@/classes/item/itemMaster';
@@ -152,7 +140,7 @@ export default Vue.extend({
     isLoading: false,
     lastMap: 0,
     lastLevel: 0,
-    lastDocument: undefined as undefined | QueryDocumentSnapshot<DocumentData>,
+    nextCursor: null as string | null,
   }),
   mounted() {
     const saveData = this.$store.state.saveData as SaveData;
@@ -189,7 +177,7 @@ export default Vue.extend({
       return this.lastMap === this.selectedArea && this.lastLevel === this.level;
     },
     enabledMoreLoad(): boolean {
-      return !!this.lastDocument && this.isSameSearchCondition;
+      return !!this.nextCursor && this.isSameSearchCondition;
     },
   },
   watch: {
@@ -231,88 +219,58 @@ export default Vue.extend({
     },
     async searchPreset() {
       this.isLoading = true;
-      if (!this.enabledMoreLoad) {
+      const isMoreLoad = this.enabledMoreLoad;
+      if (!isMoreLoad) {
         this.saveData = [];
+        this.nextCursor = null;
       }
 
       try {
-        const db = getFirestore();
-        const fbLevel = 4 - this.level;
-        let q: Query<DocumentData>;
-        if (this.isEvent) {
-          if (this.lastDocument) {
-            q = query(
-              collection(db, 'presets'),
-              where('map', '==', this.selectedArea),
-              where('level', '==', fbLevel),
-              orderBy('createdAt', 'desc'),
-              startAfter(this.lastDocument),
-              limit(STEP),
-            );
-          } else {
-            q = query(
-              collection(db, 'presets'),
-              where('map', '==', this.selectedArea),
-              where('level', '==', fbLevel),
-              orderBy('createdAt', 'desc'),
-              limit(STEP),
-            );
-          }
-        } else if (this.lastDocument) {
-          q = query(
-            collection(db, 'presets'),
-            where('map', '==', this.selectedArea),
-            where('level', '==', 0),
-            orderBy('createdAt', 'desc'),
-            startAfter(this.lastDocument),
-            limit(STEP),
-          );
-        } else {
-          q = query(collection(db, 'presets'), where('map', '==', this.selectedArea), where('level', '==', 0), orderBy('createdAt', 'desc'), limit(STEP));
-        }
+        const fbLevel = this.isEvent ? 4 - this.level : 0;
+        const cursor = isMoreLoad ? this.nextCursor : null;
 
         // 今回の検索条件を保持
         this.lastMap = this.selectedArea;
         this.lastLevel = this.level;
 
-        const snapShot = await getDocs(q);
+        const res = await PresetShare.search({
+          map: this.selectedArea,
+          level: fbLevel,
+          cursor,
+          limit: STEP,
+        });
+        if (!res.ok) {
+          throw new Error(`presets search failed: ${res.status}`);
+        }
+
         const fetchData: UploadedPreset[] = [];
         const items = this.$store.state.items as ItemMaster[];
         const ships = this.$store.state.ships as ShipMaster[];
         const enemies = this.$store.state.defaultEnemies as EnemyMaster[];
         const converter = new Convert(items, ships, enemies);
-        snapShot.forEach((doc) => {
-          // 中間生成物
-          const preset = doc.data() as UploadedPreset;
-          if (preset.ver === 2) {
-            // 新版編成復元
-            const managerString = LZString.decompressFromBase64(doc.data().data) || '';
-            const manager = SaveData.loadSaveDataManagerString(managerString, items, ships, enemies, true);
-            if (manager) {
-              preset.ships = manager.fleetInfo.fleets[0].ships;
-              if (manager.fleetInfo.isUnion) {
-                preset.ships2 = manager.fleetInfo.fleets[1].ships.filter((v) => v.data.id);
-              }
-              preset.manager = manager;
-              preset.createdAt = Convert.formatDate(doc.data().createdAt.toDate(), 'yyyy/MM/dd HH:mm:ss');
-              fetchData.push(preset);
-            }
-          } else {
-            // 編成復元
-            const manager = converter.restoreOldSaveData(doc.data().data);
-            if (manager) {
-              preset.ships = manager.fleetInfo.fleets[0].ships;
-              if (manager.fleetInfo.isUnion) {
-                preset.ships2 = manager.fleetInfo.fleets[1].ships.filter((v) => v.data.id);
-              }
-              preset.manager = manager;
-              preset.createdAt = Convert.formatDate(doc.data().createdAt.toDate(), 'yyyy/MM/dd HH:mm:ss');
-              fetchData.push(preset);
-            }
+        res.data.items.forEach((row) => {
+          const manager = row.ver === 2
+            ? SaveData.loadSaveDataManagerString(LZString.decompressFromBase64(row.data) || '', items, ships, enemies, true)
+            : converter.restoreOldSaveData(row.data);
+          if (manager) {
+            const preset: UploadedPreset = {
+              id: row.id,
+              map: row.map,
+              name: row.name,
+              ships: manager.fleetInfo.fleets[0].ships,
+              ships2: manager.fleetInfo.isUnion ? manager.fleetInfo.fleets[1].ships.filter((v) => v.data.id) : [],
+              manager,
+              user: row.user,
+              memo: row.memo,
+              level: row.level,
+              createdAt: Convert.formatDate(new Date(row.createdAt), 'yyyy/MM/dd HH:mm:ss'),
+              ver: row.ver,
+            };
+            fetchData.push(preset);
           }
         });
 
-        if (this.lastDocument && this.saveData) {
+        if (isMoreLoad && this.saveData) {
           // 追加読み込みの場合はpushする
           this.saveData = this.saveData.concat(fetchData);
         } else {
@@ -320,17 +278,15 @@ export default Vue.extend({
         }
 
         // 追加読み込み制御
-        if (snapShot && snapShot.docs.length >= STEP) {
-          this.lastDocument = snapShot.docs[snapShot.docs.length - 1];
-        } else {
-          this.lastDocument = undefined;
-        }
+        this.nextCursor = res.data.nextCursor;
 
         // 次回訪問時復帰するため保持
         this.$store.dispatch('setSearchedList', this.saveData);
       } catch (error) {
         console.error(error);
-        this.saveData = [];
+        if (!isMoreLoad) {
+          this.saveData = [];
+        }
         this.$emit('inform', '編成データ読み込み中にエラーが発生しました。', true);
       }
       this.isLoading = false;
