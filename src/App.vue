@@ -1933,6 +1933,7 @@ export default Vue.extend({
         itemStock: ItemStock.createFleetAnalyticsCode(this.$store.state.itemStock as ItemStock[]),
         outputHistories: this.$store.state.outputHistories,
         quests: this.$store.state.quests,
+        userId: this.setting.userId,
         ver: 4,
       };
       const minify = LZString.compressToUTF16(JSON.stringify(backUpData));
@@ -2009,6 +2010,13 @@ export default Vue.extend({
           }
           if (backUpData.quests) {
             this.$store.dispatch('updateQuests', backUpData.quests);
+          }
+          if (
+            typeof backUpData.userId === 'string'
+            && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(backUpData.userId.trim())
+          ) {
+            this.setting.userId = backUpData.userId.trim().toLowerCase();
+            this.$store.dispatch('updateSetting', this.setting);
           }
         } else if (this.isImportSaveData) {
           saveData = SaveData.getInstance(backUpData as SaveData);
