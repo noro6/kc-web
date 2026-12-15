@@ -139,6 +139,107 @@ export function calcDeviation(value: number, avg: number, div: number): number {
   return Number.isFinite(dev) ? dev : 50;
 }
 
+interface FavoriteScoreInput {
+  maxLevel: number;
+  count: number;
+  effectiveLuck: number;
+  hpSum: number;
+  aswSum: number;
+  exCount: number;
+  ribbonCount: number;
+  tasukiCount: number;
+}
+
+/** 偏愛度スコア。ランキングと称号の最終拾い上げで同じ式を使う */
+function calcFavoriteScore(entry: FavoriteScoreInput, stat: { av: number; dv: number }): number {
+  const lvDev = calcDeviation(entry.maxLevel, stat.av, stat.dv);
+  const lvBonus = Math.max(0, (lvDev - 50) * 1.4);
+  const marryBonus = entry.maxLevel >= 100 ? 8 + Math.max(0, (entry.maxLevel - 100) * 0.25) : 0;
+  const luckBonus = entry.effectiveLuck * 0.65;
+  const hpBonus = entry.hpSum * 5;
+  const aswBonus = entry.aswSum * 1.2;
+  const exBonus = entry.exCount * 6;
+  const spBonus = entry.ribbonCount * 15 + entry.tasukiCount * 22;
+  const multiBonus = Math.min(4, Math.max(0, entry.count - 1)) * 7;
+  return Math.round((lvBonus + marryBonus + luckBonus + hpBonus + aswBonus + exBonus + spBonus + multiBonus) * 10) / 10;
+}
+
+interface TopFavoriteShip {
+  origId: number;
+  maxLevel: number;
+  bestMaster: ShipMaster;
+  score: number;
+}
+
+/** 偏愛度ランキング1位。同点は在籍順の先勝ち（ランキング表示と同じ） */
+function pickTopFavoriteShip(
+  shipStock: readonly ShipStock[],
+  shipMasterMap: ReadonlyMap<number, ShipMaster>,
+  origStatMap: ReadonlyMap<number, { av: number; dv: number }>,
+): TopFavoriteShip | null {
+  const myByOrig = new Map<number, FavoriteScoreInput & { origId: number; bestMaster: ShipMaster }>();
+  for (let i = 0; i < shipStock.length; i += 1) {
+    const stock = shipStock[i];
+    const master = shipMasterMap.get(stock.id);
+    if (!master) continue;
+    const origId = master.originalId || master.id;
+    const isMarried = stock.level > 99;
+    const effLuck = isMarried ? Math.max(0, stock.improvement.luck - 4.5) : stock.improvement.luck;
+    let ribbon = 0;
+    let tasuki = 0;
+    if (stock.spEffectItems) {
+      for (let k = 0; k < stock.spEffectItems.length; k += 1) {
+        if (stock.spEffectItems[k].kind === 1) ribbon += 1;
+        else if (stock.spEffectItems[k].kind === 2) tasuki += 1;
+      }
+    }
+    const cur = myByOrig.get(origId);
+    if (!cur) {
+      myByOrig.set(origId, {
+        origId,
+        bestMaster: master,
+        maxLevel: stock.level,
+        count: 1,
+        effectiveLuck: effLuck,
+        hpSum: stock.improvement.hp,
+        aswSum: stock.improvement.asw,
+        exCount: stock.releaseExpand ? 1 : 0,
+        ribbonCount: ribbon,
+        tasukiCount: tasuki,
+      });
+    } else {
+      cur.count += 1;
+      if (stock.level > cur.maxLevel || (stock.level === cur.maxLevel && master.version > cur.bestMaster.version)) {
+        cur.maxLevel = stock.level;
+        cur.bestMaster = master;
+      }
+      if (stock.releaseExpand) cur.exCount += 1;
+      cur.effectiveLuck += effLuck;
+      cur.hpSum += stock.improvement.hp;
+      cur.aswSum += stock.improvement.asw;
+      cur.ribbonCount += ribbon;
+      cur.tasukiCount += tasuki;
+    }
+  }
+
+  let top: TopFavoriteShip | null = null;
+  myByOrig.forEach((entry) => {
+    const stat = origStatMap.get(entry.origId);
+    if (!stat) return;
+    const score = calcFavoriteScore(entry, stat);
+    if (score <= 0) return;
+    if (!top || score > top.score) {
+      top = {
+        origId: entry.origId,
+        maxLevel: entry.maxLevel,
+        bestMaster: entry.bestMaster,
+        score,
+      };
+    }
+  });
+  return top;
+}
+
 /** 21点パーセンタイル配列から線形補間で下位パーセンタイルと上位%を算出 */
 export function calcPercentileFromDist(
   value: number,
@@ -368,6 +469,7 @@ function diagnoseAdmiralTitles(params: {
   natServerShares: ReadonlyMap<ForeignNatCode, number>;
   foreignUserExp: number;
   foreignServerShare: number;
+  topFavorite: TopFavoriteShip | null;
 }): AdmiralTitleBadge[] {
   const {
     metricByKey,
@@ -399,6 +501,7 @@ function diagnoseAdmiralTitles(params: {
     natServerShares,
     foreignUserExp,
     foreignServerShare,
+    topFavorite,
   } = params;
   const hasM = (k: string): boolean => metricByKey.has(k);
   const valOf = (k: string): number => metricByKey.get(k)?.value ?? 0;
@@ -567,6 +670,29 @@ function diagnoseAdmiralTitles(params: {
           name: devBase.name,
           lv: bestDev.maxLevel,
           dev: bestDev.dev.toFixed(1),
+        },
+        icon: 'mdi-heart',
+        color: 'pink lighten-1',
+      });
+    }
+  }
+
+  // 単艦ガチ勢があるときは推しを足さない。無いときだけ、他条件で推しになっていない偏愛度1位を最後に拾う
+  const hasGachiTitle = titles.some((t) => t.key === '称号_単艦ガチ勢');
+  if (!hasGachiTitle && topFavorite && topFavorite.score > 0) {
+    const favId = `single_fav_${topFavorite.origId}`;
+    if (!titles.some((t) => t.id === favId)) {
+      const baseInfo = resolveSingleShipBaseName(topFavorite.origId, topFavorite.bestMaster, origGroups, shipMasterMap);
+      titles.push({
+        id: favId,
+        key: '称号_艦娘推し',
+        param: baseInfo.name,
+        paramShipId: baseInfo.shipId,
+        reasonKey: '称号理由_艦娘推し_偏愛度1位',
+        reasonParams: {
+          name: baseInfo.name,
+          lv: topFavorite.maxLevel,
+          score: topFavorite.score.toFixed(1),
         },
         icon: 'mdi-heart',
         color: 'pink lighten-1',
@@ -1330,6 +1456,7 @@ export function computeAdmiralProfile(
     natServerShares,
     foreignUserExp,
     foreignServerShare,
+    topFavorite: pickTopFavoriteShip(shipStock, shipMasterMap, origStatMap),
   });
 
   return {
@@ -1500,17 +1627,7 @@ export function computeShipComparisons(
   myByOrig.forEach((entry) => {
     const stat = origStatMap.get(entry.origId);
     if (!stat) return;
-    const lvDev = calcDeviation(entry.maxLevel, stat.av, stat.dv);
-    const lvBonus = Math.max(0, (lvDev - 50) * 1.4);
-    const marryBonus = entry.maxLevel >= 100 ? 8 + Math.max(0, (entry.maxLevel - 100) * 0.25) : 0;
-    const luckBonus = entry.effectiveLuck * 0.65;
-    const hpBonus = entry.hpSum * 5;
-    const aswBonus = entry.aswSum * 1.2;
-    const exBonus = entry.exCount * 6;
-    const spBonus = entry.ribbonCount * 15 + entry.tasukiCount * 22;
-    const multiBonus = Math.min(4, Math.max(0, entry.count - 1)) * 7;
-
-    const score = Math.round((lvBonus + marryBonus + luckBonus + hpBonus + aswBonus + exBonus + spBonus + multiBonus) * 10) / 10;
+    const score = calcFavoriteScore(entry, stat);
     if (score <= 0) return;
 
     const tags: string[] = [`Lv${entry.maxLevel}`];

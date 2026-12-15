@@ -798,11 +798,14 @@ describe('fleetStaticsHelper', () => {
     ok(profOnlyGachi.titles.some((t) => t.key === '称号_単艦ガチ勢' && t.param === '春雨'));
     ok(!profOnlyGachi.titles.some((t) => t.key === '称号_艦娘推し'));
 
-    // 2. 未婚艦のみ → ケッコン必須のため 称号_艦娘推し は未付与
+    // 2. 未婚のみで最高Lv・偏差値の推し条件に乗らない → ガチ勢も無いので偏愛度1位を最後に拾う
     const unmarriedFleet: ShipStock[] = Array.from({ length: 15 }, (_, idx) => mk(201 + idx, 99, 1_000_000));
     const profUnmarried = computeAdmiralProfile(unmarriedFleet, [], shipMap, origGroups, baseV2);
     ok(!profUnmarried.titles.some((t) => t.key === '称号_単艦ガチ勢'));
-    ok(!profUnmarried.titles.some((t) => t.key === '称号_艦娘推し'));
+    const unmarriedFavs = profUnmarried.titles.filter((t) => t.key === '称号_艦娘推し');
+    equal(unmarriedFavs.length, 1);
+    equal(unmarriedFavs[0].param, '艦201');
+    equal(unmarriedFavs[0].reasonKey, '称号理由_艦娘推し_偏愛度1位');
 
     // 3. 単艦ガチ勢なし・同一ケッコン艦が最高Lvかつ最高偏差値 → 1件のみ付与
     const sameBestFleet: ShipStock[] = [
@@ -841,8 +844,68 @@ describe('fleetStaticsHelper', () => {
     ];
     const profMassMax = computeAdmiralProfile(massMaxFleet, [], shipMap, origGroups, baseV2);
     const massFavs = profMassMax.titles.filter((t) => t.key === '称号_艦娘推し');
-    equal(massFavs.length, 6);
+    equal(massFavs.length, 7);
     equal(massFavs[0].param, '艦210');
     equal(massFavs[5].param, '艦205');
+    equal(massFavs[6].param, '艦201');
+    equal(massFavs[6].reasonKey, '称号理由_艦娘推し_偏愛度1位');
+  });
+
+  it('偏愛度1位の推しは、ガチ勢が無く他条件で推しになっていない艦だけを最後に拾う', () => {
+    const masters: ShipMaster[] = [
+      makeShipMaster({ id: 45, name: '春雨', orig: 45, type: 2, type2: 23, ver: 0 }),
+      makeShipMaster({ id: 145, name: '春雨改二', orig: 45, type: 2, type2: 23, ver: 2, final: 1 }),
+      makeShipMaster({ id: 43, name: '時雨', orig: 43, type: 2, type2: 23, ver: 0 }),
+      makeShipMaster({ id: 143, name: '時雨改二', orig: 43, type: 2, type2: 23, ver: 2, final: 1 }),
+    ];
+    for (let id = 201; id <= 215; id += 1) {
+      masters.push(makeShipMaster({ id, name: `艦${id}`, orig: id, type: 2, type2: 12, ver: 0, final: 1 }));
+    }
+    const shipMap = buildShipMasterMap(masters);
+    const origGroups = buildOrigShipGroups(masters);
+    const mk = (id: number, lv: number, exp: number, hp = 0): ShipStock => {
+      const s = new ShipStock();
+      s.id = id;
+      s.level = lv;
+      s.exp = exp;
+      s.improvement.hp = hp;
+      return s;
+    };
+
+    const baseV2 = makeSampleV2();
+    const baseOrig = baseV2.origShips[0];
+    baseV2.origShips = [
+      { ...baseOrig, o: 45, av: 140, md: 140, dv: 20 },
+      { ...baseOrig, o: 43, av: 90, md: 90, dv: 10 },
+      ...Array.from({ length: 15 }, (_, idx) => ({ ...baseOrig, o: 201 + idx, av: 90, md: 90, dv: 20 })),
+    ];
+    const fillers = Array.from({ length: 15 }, (_, idx) => mk(201 + idx, 99, 1_000_000));
+
+    // 時雨は最高Lv推し。春雨はLvでは負けるが耐久改修で偏愛度1位 → 春雨推しを追加
+    const invested = computeAdmiralProfile(
+      [mk(143, 175, 1_200_000), mk(145, 130, 1_100_000, 40), ...fillers],
+      [],
+      shipMap,
+      origGroups,
+      baseV2,
+    );
+    ok(!invested.titles.some((t) => t.key === '称号_単艦ガチ勢'));
+    const investedFavs = invested.titles.filter((t) => t.key === '称号_艦娘推し');
+    equal(investedFavs.length, 2);
+    equal(investedFavs[0].param, '時雨');
+    equal(investedFavs[0].reasonKey, '称号理由_艦娘推し_最高Lv偏差値');
+    equal(investedFavs[1].param, '春雨');
+    equal(investedFavs[1].reasonKey, '称号理由_艦娘推し_偏愛度1位');
+
+    // 春雨が単艦ガチ勢なら、偏愛度1位でも春雨推しは足さない
+    const gachi = computeAdmiralProfile(
+      [mk(143, 175, 1_200_000), mk(145, 130, 8_000_000, 40), ...fillers],
+      [],
+      shipMap,
+      origGroups,
+      baseV2,
+    );
+    ok(gachi.titles.some((t) => t.key === '称号_単艦ガチ勢' && t.param === '春雨'));
+    ok(!gachi.titles.some((t) => t.key === '称号_艦娘推し' && t.param === '春雨'));
   });
 });

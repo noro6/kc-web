@@ -19,6 +19,13 @@ export type ItemStatusFilterPreset = {
 
 export const ITEM_STATUS_FILTER_PRESET_LIMIT = 12;
 
+/**
+ * 未読バッジの対象 id。
+ * 次に別機能を見てほしいときは、この文字列を新しい値に変える。
+ * 保存済みの seenFeatureNoticeId と違う利用者にだけ赤点が出る。
+ */
+export const FEATURE_NOTICE_ID = 'fleet-statics-renewal';
+
 /** 装備一覧のステータスフィルタで選べるキー。未知のキーはどの装備とも一致せず一覧が空になる */
 const ITEM_STATUS_FILTER_KEYS = new Set([
   'actualFire',
@@ -229,6 +236,9 @@ export default class SiteSetting {
   /** このブラウザで最初にサイトを開いた日時。0 は機能追加前からの利用者 */
   public firstVisitedAt: number;
 
+  /** 最後に既読にした機能通知 id。空文字は未読 */
+  public seenFeatureNoticeId: string;
+
   constructor(setting?: SiteSetting) {
     if (setting) {
       this.id = setting.id;
@@ -283,6 +293,7 @@ export default class SiteSetting {
       this.lastBackupCreatedAt = setting.lastBackupCreatedAt ?? 0;
       this.lastBackupPromptAt = setting.lastBackupPromptAt ?? 0;
       this.firstVisitedAt = setting.firstVisitedAt ?? 0;
+      this.seenFeatureNoticeId = setting.seenFeatureNoticeId ?? '';
 
       if (!setting.planeInitialLevels || !setting.planeInitialLevels.length) {
         this.planeInitialLevels = [
@@ -394,6 +405,7 @@ export default class SiteSetting {
       this.lastBackupCreatedAt = 0;
       this.lastBackupPromptAt = 0;
       this.firstVisitedAt = Date.now();
+      this.seenFeatureNoticeId = FEATURE_NOTICE_ID;
     }
   }
 }
