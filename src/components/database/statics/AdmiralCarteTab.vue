@@ -1,6 +1,6 @@
 <template>
   <div class="mt-3">
-    <v-alert v-if="!shipStock.length" type="info" outlined>
+    <v-alert v-if="!preview && !shipStock.length" type="info" outlined>
       {{ $t('Database.自分のデータ比較案内') }}
     </v-alert>
 
@@ -8,51 +8,48 @@
       <!-- 上部ヒーローパネル＆主要KPI 4枚 -->
       <v-card outlined class="carte-hero-card mb-4">
         <img
-          v-if="heroCutinShip"
+          v-if="heroCutinShip && !preview"
           :src="`./img/ship/remodel/${heroCutinShip.id}.png`"
           class="hero-cutin-img"
           alt=""
         />
         <div class="hero-bg-overlay" />
         <div class="hero-content pa-4">
-          <div class="d-flex flex-wrap align-center">
-            <div class="min-width-0">
-              <div class="hero-eyebrow">
-                ADMIRAL FLEET DOSSIER<template v-if="cardDateLabel"> // {{ cardDateLabel }}</template><template v-if="cardPeriodLabel"> // {{ cardPeriodLabel }}</template>
-              </div>
-              <div class="text-h6 font-weight-medium white--text d-flex align-center mt-1">
-                <v-icon left color="light-blue lighten-2">mdi-card-account-details</v-icon>
-                <span>{{ $t('Database.鎮守府カルテ') }}</span>
-              </div>
-              <div class="d-flex flex-wrap mt-2">
-                <v-tooltip v-for="badge in profile.titles" :key="badge.id" bottom>
-                  <template v-slot:activator="{ on, attrs }">
-                    <span
-                      v-bind="attrs"
-                      v-on="on"
-                      class="hero-title-medal mr-2 mb-1"
-                      :style="getTitleMedalStyle(badge.color)"
-                    >
-                      <span class="medal-dot" :style="{ backgroundColor: getTitleAccentHex(badge.color) }" />
-                      <v-icon x-small dark class="mr-1">{{ badge.icon }}</v-icon>
-                      <span>{{ getTitleText(badge) }}</span>
-                    </span>
-                  </template>
-                  <span>{{ getTitleReason(badge) }}</span>
-                </v-tooltip>
-              </div>
+          <div class="hero-eyebrow">
+            ADMIRAL FLEET DOSSIER<template v-if="cardDateLabel"> // {{ cardDateLabel }}</template><template v-if="cardPeriodLabel"> // {{ cardPeriodLabel }}</template>
+          </div>
+          <div class="d-flex align-center flex-wrap mt-1 hero-title-row">
+            <div class="text-h6 font-weight-medium white--text d-flex align-center">
+              <v-icon left color="light-blue lighten-2">mdi-card-account-details</v-icon>
+              <span>{{ $t('Database.鎮守府カルテ') }}</span>
             </div>
-            <v-spacer />
             <v-btn
               color="light-blue darken-1"
               dark
               depressed
-              class="mt-2 mt-sm-0 hero-share-btn"
+              class="ml-auto flex-shrink-0 hero-share-btn"
               @click="cardDialog = true"
             >
               <v-icon left small>mdi-image-multiple-outline</v-icon>
               {{ $t('Database.統計カード出力') }}
             </v-btn>
+          </div>
+          <div class="d-flex flex-wrap mt-2">
+            <v-tooltip v-for="badge in displayTitles" :key="badge.id" bottom>
+              <template v-slot:activator="{ on, attrs }">
+                <span
+                  v-bind="attrs"
+                  v-on="on"
+                  class="hero-title-medal mr-2 mb-1"
+                  :style="getTitleMedalStyle(badge.color)"
+                >
+                  <span class="medal-dot" :style="{ backgroundColor: getTitleAccentHex(badge.color) }" />
+                  <v-icon x-small dark class="mr-1">{{ badge.icon }}</v-icon>
+                  <span>{{ getTitleText(badge) }}</span>
+                </span>
+              </template>
+              <span>{{ getTitleReason(badge) }}</span>
+            </v-tooltip>
           </div>
 
           <v-divider class="my-3 hero-divider" />
@@ -67,20 +64,20 @@
             >
               <div class="d-flex align-center justify-space-between">
                 <span class="kpi-label text-truncate">{{ $t(`Database.${kpi.titleKey}`) }}</span>
-                <span class="kpi-dev">{{ $t('Database.偏差値') }} {{ kpi.deviation.toFixed(1) }}</span>
+                <span class="kpi-dev">{{ $t('Database.偏差値') }} {{ statNum(kpi.deviation, 1) }}</span>
               </div>
               <div class="kpi-value mt-1">{{ formatMetricValue(kpi.value, kpi.decimals, kpi.unit) }}</div>
               <div class="kpi-bar-track mt-2">
                 <div
                   class="kpi-bar-fill"
-                  :style="{ width: `${kpi.percentile}%`, backgroundColor: getTopPercentHex(kpi.topPercent) }"
+                  :style="{ width: `${preview ? 0 : kpi.percentile}%`, backgroundColor: getTopPercentHex(kpi.topPercent) }"
                 />
               </div>
               <div class="d-flex align-center justify-space-between mt-1">
                 <span class="kpi-top-pill" :style="{ color: getTopPercentHex(kpi.topPercent) }">
-                  {{ $t('Database.上位') }} {{ kpi.topPercent.toFixed(1) }}%
+                  {{ $t('Database.上位') }} {{ statNum(kpi.topPercent, 1, '%') }}
                 </span>
-                <span class="kpi-pct-text">P{{ kpi.percentile.toFixed(0) }}</span>
+                <span class="kpi-pct-text">{{ preview ? '' : ('P' + kpi.percentile.toFixed(0)) }}</span>
               </div>
             </div>
           </div>
@@ -99,6 +96,7 @@
             :step-size="20"
             :height="300"
             unit="%"
+            :hide-value-labels="preview"
           />
         </v-card>
         <v-card outlined class="pa-3">
@@ -111,6 +109,7 @@
             :step-size="10"
             :height="300"
             unit="%"
+            :hide-value-labels="preview"
           />
         </v-card>
       </div>
@@ -120,7 +119,7 @@
         <div class="pa-2 px-3 d-flex flex-wrap align-center">
           <div class="d-flex align-center mr-3">
             <v-icon small left>mdi-chart-bar</v-icon>
-            <span class="body-2 font-weight-medium">{{ $t('Database.全体指標ポジション比較') }} ({{ visibleMetrics.length }})</span>
+            <span class="body-2 font-weight-medium">{{ $t('Database.全体指標ポジション比較') }}<template v-if="!preview"> ({{ visibleMetrics.length }})</template></span>
           </div>
           <v-btn-toggle v-model="metricCategory" mandatory class="ml-auto">
             <v-btn value="all" small>{{ $t('Database.絞込_すべて') }}</v-btn>
@@ -151,7 +150,7 @@
                 <td class="text-right caption font-weight-medium">{{ formatMetricValue(row.value, row.decimals, row.unit) }}</td>
                 <td class="position-col">
                   <v-progress-linear
-                    :value="row.percentile"
+                    :value="preview ? 0 : row.percentile"
                     height="8"
                     rounded
                     :color="getTopPercentColor(row.topPercent)"
@@ -160,7 +159,7 @@
                 </td>
                 <td class="text-center py-1">
                   <v-chip x-small dark :color="getTopPercentColor(row.topPercent)">
-                    {{ row.topPercent.toFixed(1) }}%
+                    {{ statNum(row.topPercent, 1, '%') }}
                   </v-chip>
                 </td>
                 <td class="text-center py-1">
@@ -170,7 +169,7 @@
                     :light="row.deviation <= 55 && row.deviation > 38"
                     :dark="row.deviation > 55 || row.deviation <= 38"
                   >
-                    {{ row.deviation.toFixed(1) }}
+                    {{ statNum(row.deviation, 1) }}
                   </v-chip>
                 </td>
               </tr>
@@ -220,7 +219,7 @@
                 class="clickable-row"
                 @click="$emit('open-detail', { mode: 'orig', id: row.origId })"
               >
-                <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ idx + 1 }}</td>
+                <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
                 <td class="py-1 pr-0">
                   <div class="d-flex align-center">
                     <v-img :src="`./img/ship/banner/${row.data.id}.png`" height="28" width="112" class="flex-grow-0" />
@@ -232,7 +231,7 @@
                     </div>
                   </div>
                 </td>
-                <td class="py-1 text-right caption text-no-wrap">{{ row.score.toFixed(1) }}</td>
+                <td class="py-1 text-right caption text-no-wrap">{{ statNum(row.score, 1) }}</td>
               </tr>
             </tbody>
             <tbody v-else>
@@ -242,19 +241,19 @@
                 class="clickable-row"
                 @click="$emit('open-detail', { mode: 'orig', id: row.origId })"
               >
-                <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ idx + 1 }}</td>
+                <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
                 <td class="py-1 pr-0">
                   <div class="d-flex align-center">
                     <v-img :src="`./img/ship/banner/${row.data.id}.png`" height="28" width="112" class="flex-grow-0" />
                     <div class="ml-1 min-width-0">
                       <div class="caption text-truncate ship-label">{{ getShipName(row.data) }}</div>
                       <div class="caption text--secondary ship-sub-meta">
-                        Lv.{{ row.maxLevel }}<template v-if="row.count >= 2"> / {{ row.count }}{{ $t('Database.隻') }}</template>
+                        Lv.{{ statNum(row.maxLevel) }}<template v-if="!preview && row.count >= 2"> / {{ row.count }}{{ $t('Database.隻') }}</template>
                       </div>
                     </div>
                   </div>
                 </td>
-                <td class="py-1 text-right caption text-no-wrap">{{ row.totalExp.toLocaleString() }}</td>
+                <td class="py-1 text-right caption text-no-wrap">{{ statInt(row.totalExp) }}</td>
               </tr>
             </tbody>
           </v-simple-table>
@@ -278,17 +277,17 @@
                 class="clickable-row"
                 @click="$emit('open-detail', { mode: deviationOrigMode ? 'orig' : 'ship', id: deviationOrigMode ? row.origId : row.data.id })"
               >
-                <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ idx + 1 }}</td>
+                <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
                 <td class="py-1 pr-0">
                   <div class="d-flex align-center">
                     <v-img :src="`./img/ship/banner/${row.data.id}.png`" height="28" width="112" class="flex-grow-0" />
                     <div class="ml-1 caption text-truncate ship-label">{{ getShipName(row.data, !deviationOrigMode) }}</div>
                   </div>
                 </td>
-                <td class="py-1 text-right caption">Lv.{{ row.level }}</td>
+                <td class="py-1 text-right caption">Lv.{{ statNum(row.level) }}</td>
                 <td class="py-1 text-right">
                   <v-chip x-small :color="row.color" :light="row.isLight" :dark="row.isDark">
-                    {{ row.deviation.toFixed(1) }}
+                    {{ statNum(row.deviation, 1) }}
                   </v-chip>
                 </td>
               </tr>
@@ -314,14 +313,14 @@
                 class="clickable-row"
                 @click="$emit('open-detail', { mode: 'orig', id: row.origId })"
               >
-                <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ idx + 1 }}</td>
+                <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
                 <td class="py-1 pr-0">
                   <div class="d-flex align-center">
                     <v-img :src="`./img/ship/banner/${row.data.id}.png`" height="28" width="112" class="flex-grow-0" />
                     <div class="ml-1 caption text-truncate ship-label">{{ getShipName(row.data, !deviationOrigMode) }}</div>
                   </div>
                 </td>
-                <td class="py-1 text-right caption text-no-wrap">{{ row.rate.toFixed(1) }}%</td>
+                <td class="py-1 text-right caption text-no-wrap">{{ statNum(row.rate, 1, '%') }}</td>
               </tr>
             </tbody>
           </v-simple-table>
@@ -348,14 +347,14 @@
                 class="clickable-row"
                 @click="$emit('open-detail', { mode: 'orig', id: row.origId })"
               >
-                <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ idx + 1 }}</td>
+                <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
                 <td class="py-1 pr-0">
                   <div class="d-flex align-center">
                     <v-img :src="`./img/ship/banner/${row.data.id}.png`" height="28" width="112" class="flex-grow-0" />
                     <div class="ml-1 caption text-truncate ship-label">{{ getShipName(row.data, !deviationOrigMode) }}</div>
                   </div>
                 </td>
-                <td class="py-1 text-right caption text-no-wrap">{{ row.rate.toFixed(1) }}%</td>
+                <td class="py-1 text-right caption text-no-wrap">{{ statNum(row.rate, 1, '%') }}</td>
               </tr>
             </tbody>
           </v-simple-table>
@@ -403,7 +402,7 @@
                   class="clickable-row"
                   @click="$emit('open-detail', { mode: 'item', id: row.data.id })"
                 >
-                  <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ idx + 1 }}</td>
+                  <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
                   <td class="py-1 pr-0">
                     <div class="d-flex align-center">
                       <v-img :src="`./img/type/icon${row.data.iconTypeId}.png`" height="26" width="26" class="flex-grow-0" />
@@ -412,7 +411,7 @@
                   </td>
                   <td class="py-1 text-right caption text-no-wrap">
                     <span v-if="formatRareItemOwned(row)" class="teal--text text--accent-4 mr-2">{{ formatRareItemOwned(row) }}</span>
-                    <span>{{ $t('Database.所持率') }} {{ row.serverRate.toFixed(1) }}%</span>
+                    <span>{{ $t('Database.所持率') }} {{ statNum(row.serverRate, 1, '%') }}</span>
                   </td>
                 </tr>
               </tbody>
@@ -440,14 +439,14 @@
                   class="clickable-row"
                   @click="$emit('open-detail', { mode: 'item', id: row.data.id })"
                 >
-                  <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ idx + 1 }}</td>
+                  <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
                   <td class="py-1 pr-0">
                     <div class="d-flex align-center">
                       <v-img :src="`./img/type/icon${row.data.iconTypeId}.png`" height="26" width="26" class="flex-grow-0" />
                       <div class="ml-1 caption text-truncate item-label">{{ getItemName(row.data) }}</div>
                     </div>
                   </td>
-                  <td class="py-1 text-right caption text-no-wrap teal--text text--accent-4">★10: {{ row.serverMaxStarRate.toFixed(1) }}%</td>
+                  <td class="py-1 text-right caption text-no-wrap teal--text text--accent-4">★10: {{ statNum(row.serverMaxStarRate, 1, '%') }}</td>
                 </tr>
               </tbody>
             </v-simple-table>
@@ -474,14 +473,14 @@
                   class="clickable-row"
                   @click="$emit('open-detail', { mode: 'item', id: row.data.id })"
                 >
-                  <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ idx + 1 }}</td>
+                  <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
                   <td class="py-1 pr-0">
                     <div class="d-flex align-center">
                       <v-img :src="`./img/type/icon${row.data.iconTypeId}.png`" height="26" width="26" class="flex-grow-0" />
                       <div class="ml-1 caption text-truncate item-label">{{ getItemName(row.data) }}</div>
                     </div>
                   </td>
-                  <td class="py-1 text-right caption text-no-wrap">{{ row.gap.toFixed(1) }}%</td>
+                  <td class="py-1 text-right caption text-no-wrap">{{ statNum(row.gap, 1, '%') }}</td>
                 </tr>
               </tbody>
             </v-simple-table>
@@ -508,7 +507,7 @@
                   class="clickable-row"
                   @click="$emit('open-detail', { mode: 'item', id: row.data.id })"
                 >
-                  <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ idx + 1 }}</td>
+                  <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
                   <td class="py-1 pr-0">
                     <div class="d-flex align-center">
                       <v-img :src="`./img/type/icon${row.data.iconTypeId}.png`" height="26" width="26" class="flex-grow-0" />
@@ -516,7 +515,7 @@
                     </div>
                   </td>
                   <td class="py-1 text-right caption text-no-wrap">
-                    ★{{ row.ownedMaxStar }} → ★{{ (itemUseTopCohort ? row.topCohortAvgRemodel : row.serverAvgRemodel).toFixed(1) }}
+                    <template v-if="!preview">★{{ row.ownedMaxStar }} → ★{{ (itemUseTopCohort ? row.topCohortAvgRemodel : row.serverAvgRemodel).toFixed(1) }}</template>
                   </td>
                 </tr>
               </tbody>
@@ -582,40 +581,7 @@
         <div class="pa-2 px-3 d-flex flex-wrap align-center">
           <v-icon left small color="primary">mdi-image-outline</v-icon>
           <span class="body-2 font-weight-medium">{{ $t('Database.統計カード出力') }}</span>
-          <v-chip
-            v-if="copyStatusText"
-            x-small
-            dark
-            :color="copyStatusError ? 'error' : 'success'"
-            class="ml-3"
-          >
-            {{ copyStatusText }}
-          </v-chip>
           <v-spacer />
-          <v-btn
-            v-if="canCopyImage"
-            color="teal darken-1"
-            dark
-            small
-            :loading="copying"
-            :disabled="capturing"
-            class="mr-2"
-            @click="copyCarteCard"
-          >
-            <v-icon left small>mdi-content-copy</v-icon>
-            {{ $t('Database.画像をコピー') }}
-          </v-btn>
-          <v-btn
-            color="primary"
-            small
-            :loading="capturing"
-            :disabled="copying"
-            class="mr-2"
-            @click="captureCarteCard"
-          >
-            <v-icon left small>mdi-download</v-icon>
-            {{ $t('Database.画像として保存') }}
-          </v-btn>
           <v-btn icon @click="cardDialog = false">
             <v-icon>mdi-close</v-icon>
           </v-btn>
@@ -967,7 +933,78 @@
             </div>
           </div>
         </v-card-text>
+        <v-divider />
+        <v-card-actions class="pa-3 d-flex flex-wrap align-center">
+          <v-chip
+            v-if="copyStatusText"
+            small
+            dark
+            :color="copyStatusError ? 'error' : 'success'"
+            class="my-1 mr-2"
+          >
+            {{ copyStatusText }}
+          </v-chip>
+          <v-spacer />
+          <v-btn
+            color="indigo"
+            dark
+            :loading="expanding"
+            :disabled="capturing || copying"
+            class="my-1 mr-2"
+            @click="openExpandedCard"
+          >
+            <v-icon left small>mdi-magnify-plus-outline</v-icon>
+            {{ $t('Database.拡大表示') }}
+          </v-btn>
+          <v-btn
+            v-if="canCopyImage"
+            color="teal darken-1"
+            dark
+            :loading="copying"
+            :disabled="capturing || expanding"
+            class="my-1 mr-2"
+            @click="copyCarteCard"
+          >
+            <v-icon left small>mdi-content-copy</v-icon>
+            {{ $t('Database.画像をコピー') }}
+          </v-btn>
+          <v-btn
+            color="primary"
+            :loading="capturing"
+            :disabled="copying || expanding"
+            class="my-1"
+            @click="captureCarteCard"
+          >
+            <v-icon left small>mdi-download</v-icon>
+            {{ $t('Database.画像として保存') }}
+          </v-btn>
+        </v-card-actions>
       </v-card>
+    </v-dialog>
+
+    <!-- 統計カード拡大表示モーダル -->
+    <v-dialog v-model="expandedCardDialog" fullscreen hide-overlay transition="fade-transition">
+      <div
+        class="expanded-card-backdrop"
+        @click.self="expandedCardDialog = false"
+        @keydown.esc="expandedCardDialog = false"
+      >
+        <v-btn
+          fab
+          small
+          dark
+          class="expanded-card-close-btn"
+          @click.stop="expandedCardDialog = false"
+        >
+          <v-icon>mdi-close</v-icon>
+        </v-btn>
+        <img
+          v-if="expandedCardUrl"
+          :src="expandedCardUrl"
+          class="expanded-card-img"
+          alt=""
+        />
+      </div>
     </v-dialog>
   </div>
 </template>
@@ -1007,6 +1044,9 @@
   font-weight: 500;
   letter-spacing: 0.12em;
   color: #7dd3fc;
+}
+.hero-title-row {
+  gap: 8px;
 }
 .hero-divider {
   border-color: rgba(148, 163, 184, 0.2) !important;
@@ -1628,6 +1668,39 @@
   align-items: center;
   font-size: 10px;
 }
+.expanded-card-backdrop {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  padding: 16px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(10, 14, 24, 0.92);
+  overflow: hidden;
+}
+.expanded-card-img {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 10px;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.65);
+}
+.expanded-card-close-btn {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  background-color: rgba(15, 23, 42, 0.78) !important;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
 </style>
 
 <script lang="ts">
@@ -1909,6 +1982,8 @@ export default Vue.extend({
     isNotJapanese: { type: Boolean, default: false },
     isMobile: { type: Boolean, default: false },
     periodLabel: { type: String, default: '' },
+    /** 取得前プレビュー。数値は空欄、称号は ------ にする */
+    preview: { type: Boolean, default: false },
   },
   data: () => ({
     metricCategory: 'all' as 'all' | 'fleet' | 'mod' | 'item',
@@ -1921,6 +1996,9 @@ export default Vue.extend({
     cardDialog: false,
     capturing: false,
     copying: false,
+    expanding: false,
+    expandedCardDialog: false,
+    expandedCardUrl: '',
     copyStatusText: '',
     copyStatusError: false,
     cardTheme: 'naval' as CardThemeKey,
@@ -1931,6 +2009,11 @@ export default Vue.extend({
     hasCustomCardTitles: false,
   }),
   watch: {
+    cardDialog(value: boolean) {
+      if (!value) {
+        this.expandedCardDialog = false;
+      }
+    },
     flagshipDisplay(next: { master: ShipMaster } | null, prev: { master: ShipMaster } | null) {
       if (next?.master.id !== prev?.master.id) {
         this.flagshipImgFallback = false;
@@ -1980,6 +2063,15 @@ export default Vue.extend({
         this.origGroups,
         this.analyzeResult,
       );
+    },
+    displayTitles(): AdmiralTitleBadge[] {
+      if (!this.preview) return this.profile.titles;
+      if (this.profile.titles.length) return this.profile.titles.slice(0, 4);
+      return [
+        { id: 'preview-1', key: 'preview', reasonKey: 'preview', icon: 'mdi-crown', color: 'deep-purple' },
+        { id: 'preview-2', key: 'preview', reasonKey: 'preview', icon: 'mdi-medal', color: 'indigo' },
+        { id: 'preview-3', key: 'preview', reasonKey: 'preview', icon: 'mdi-star', color: 'amber' },
+      ];
     },
     visibleMetrics(): OverallMetricComparison[] {
       const base = this.itemStock.length > 0
@@ -2226,17 +2318,18 @@ export default Vue.extend({
       ];
     },
     radarSixDatasets(): StaticsRadarDataset[] {
+      const blank = [0, 0, 0, 0, 0, 0];
       return [
         {
           label: `${this.$t('Database.あなたのデータ')}`,
-          data: this.profile.radarSixUser,
+          data: this.preview ? blank : this.profile.radarSixUser,
           borderColor: 'rgb(66, 165, 245)',
           backgroundColor: 'rgba(66, 165, 245, 0.28)',
           pointRadius: 3,
         },
         {
           label: `${this.$t('Database.サーバー中央値')}`,
-          data: this.profile.radarSixMedian,
+          data: this.preview ? blank : this.profile.radarSixMedian,
           borderColor: 'rgb(255, 167, 38)',
           backgroundColor: 'rgba(255, 167, 38, 0.08)',
           borderDash: [4, 4],
@@ -2244,7 +2337,7 @@ export default Vue.extend({
         },
         {
           label: `${this.$t('Database.上位10%ライン')}`,
-          data: this.profile.radarSixTop10,
+          data: this.preview ? blank : this.profile.radarSixTop10,
           borderColor: 'rgb(171, 71, 188)',
           backgroundColor: 'rgba(171, 71, 188, 0.04)',
           borderDash: [2, 3],
@@ -2259,14 +2352,14 @@ export default Vue.extend({
       return [
         {
           label: `${this.$t('Database.あなたのデータ')}`,
-          data: this.profile.shipTypeUserShares,
+          data: this.preview ? this.profile.shipTypeUserShares.map(() => 0) : this.profile.shipTypeUserShares,
           borderColor: 'rgb(38, 198, 218)',
           backgroundColor: 'rgba(38, 198, 218, 0.25)',
           pointRadius: 3,
         },
         {
           label: `${this.$t('Database.サーバー平均')}`,
-          data: this.profile.shipTypeServerShares,
+          data: this.preview ? this.profile.shipTypeServerShares.map(() => 0) : this.profile.shipTypeServerShares,
           borderColor: 'rgb(255, 112, 67)',
           backgroundColor: 'rgba(255, 112, 67, 0.1)',
           borderDash: [4, 4],
@@ -2426,8 +2519,12 @@ export default Vue.extend({
       return this.fullRows.filter((r) => r.name.toLowerCase().includes(kw)).slice(0, 300);
     },
   },
+  beforeDestroy() {
+    this.revokeExpandedCardUrl();
+  },
   methods: {
     formatMetricValue(val: number, decimals = 0, unit = ''): string {
+      if (this.preview) return '';
       if (decimals > 0) {
         return `${val.toFixed(decimals)}${unit}`;
       }
@@ -2496,6 +2593,7 @@ export default Vue.extend({
       };
     },
     getTitleText(badge: AdmiralTitleBadge): string {
+      if (this.preview) return '------';
       if (!badge.param) {
         return `${this.$t(`Database.${badge.key}`)}`;
       }
@@ -2568,7 +2666,23 @@ export default Vue.extend({
       if (!q) return true;
       return (item.searchText || item.label || '').toLowerCase().includes(q);
     },
+    statNum(value: number, digits?: number, suffix = ''): string {
+      if (this.preview || !Number.isFinite(value)) return '';
+      const text = digits === undefined ? `${value}` : value.toFixed(digits);
+      return `${text}${suffix}`;
+    },
+    statInt(value: number): string {
+      if (this.preview || !Number.isFinite(value)) return '';
+      return Math.floor(value).toLocaleString();
+    },
     formatFavoriteTags(row: FavoriteShipRow, includeLevel = true): string[] {
+      if (this.preview) {
+        const quiet: string[] = [];
+        if (row.exCount > 0) quiet.push(`${this.$t('Database.補強増設')}`);
+        if (row.ribbonCount > 0) quiet.push(`${this.$t('Database.リボン短')}`);
+        if (row.tasukiCount > 0) quiet.push(`${this.$t('Database.たすき短')}`);
+        return quiet;
+      }
       const tags: string[] = [];
       if (includeLevel) tags.push(`Lv${row.maxLevel}`);
       if (row.count >= 2) tags.push(`${row.count}${this.$t('Database.隻')}`);
@@ -2598,6 +2712,7 @@ export default Vue.extend({
       return parts.join(' · ');
     },
     formatRareItemOwned(row: ItemComparisonRow): string {
+      if (this.preview) return '';
       if (row.ownedCount <= 1) {
         return row.ownedMaxStar > 0 ? `★${row.ownedMaxStar}` : '';
       }
@@ -2668,6 +2783,28 @@ export default Vue.extend({
         this.copyStatusText = `${this.$t('Database.画像コピー失敗')}`;
       } finally {
         this.copying = false;
+      }
+    },
+    revokeExpandedCardUrl() {
+      if (this.expandedCardUrl && this.expandedCardUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(this.expandedCardUrl);
+      }
+      this.expandedCardUrl = '';
+    },
+    async openExpandedCard() {
+      this.expanding = true;
+      try {
+        const canvas = await this.renderCardCanvas();
+        if (!canvas) return;
+        const blob = await new Promise<Blob | null>((resolve) => {
+          canvas.toBlob(resolve, 'image/png');
+        });
+        const nextUrl = blob ? URL.createObjectURL(blob) : canvas.toDataURL('image/png');
+        this.revokeExpandedCardUrl();
+        this.expandedCardUrl = nextUrl;
+        this.expandedCardDialog = true;
+      } finally {
+        this.expanding = false;
       }
     },
   },

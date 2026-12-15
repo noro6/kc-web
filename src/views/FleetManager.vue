@@ -9,7 +9,12 @@
       <v-tab :disabled="loading">{{ $t("Fleet.装備") }}</v-tab>
       <v-tab :disabled="readOnlyMode || loading">{{ $t("Database.反映") }}</v-tab>
       <v-tab :disabled="loading">{{ $t("Common.共有") }}</v-tab>
-      <v-tab :disabled="loading">{{ $t("Database.統計") }}</v-tab>
+      <v-tab :disabled="loading">
+        <span class="feature-notice-label">
+          {{ $t("Database.統計") }}
+          <span v-if="showFeatureNotice" class="feature-notice-dot" />
+        </span>
+      </v-tab>
     </v-tabs>
     <v-divider />
     <v-tabs-items v-model="tab" touchless>
@@ -157,6 +162,17 @@
               <v-btn color="primary" v-show="!createdURL" :loading="loadingURL" :disabled="loadingURL || !reflectedInSession" @click="requestURLKey()">
                 {{ $t("Database.共有URL作成") }}
               </v-btn>
+              <v-checkbox
+                v-if="canShareToStatics"
+                v-show="!createdURL"
+                v-model="allowDataUse"
+                class="mt-2 pt-0"
+                hide-details
+                dense
+                :disabled="loadingURL || !reflectedInSession"
+                :label="$t('Database.艦隊統計データとして利用する（匿名）')"
+                @change="changeAllowDataUse()"
+              />
               <div v-if="!reflectedInSession" class="body-2 mt-2 grey--text">{{ $t("Database.反映後に利用できます") }}</div>
               <v-text-field
                 v-show="createdURL"
@@ -211,6 +227,17 @@
                   ></v-text-field>
                 </div>
               </div>
+              <v-checkbox
+                v-if="canShareToStatics"
+                v-show="!createdURL"
+                v-model="allowDataUse"
+                class="mt-2 pt-0"
+                hide-details
+                dense
+                :disabled="loadingURL || readOnlyMode"
+                :label="$t('Database.艦隊統計データとして利用する（匿名）')"
+                @change="changeAllowDataUse()"
+              />
               <v-text-field
                 v-if="!readOnlyMode"
                 id="created-url"
@@ -425,24 +452,43 @@
 .w-5 {
   width: 50%;
 }
+
+.feature-notice-label {
+  position: relative;
+}
+
+.feature-notice-dot {
+  position: absolute;
+  top: 1px;
+  right: -12px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #f44336;
+}
 </style>
 
 <script lang="ts">
 import Vue from 'vue';
 import max from 'lodash/max';
+import { v4 as uuidv4 } from 'uuid';
 import Ships from '@/components/database/Ships.vue';
 import Items from '@/components/database/Items.vue';
 import FleetStatics from '@/components/database/FleetStatics.vue';
 import Convert from '@/classes/convert';
-import SiteSetting from '@/classes/siteSetting';
+import SiteSetting, { FEATURE_NOTICE_ID } from '@/classes/siteSetting';
 import ItemStock from '@/classes/item/itemStock';
 import ShipStock from '@/classes/fleet/shipStock';
 import OutputHistory from '@/classes/saveData/outputHistory';
 import StockShare from '@/classes/saveData/stockShare';
+import UserStockShare from '@/classes/saveData/userStockShare';
 import FirebaseManager from '@/classes/firebaseManager';
 import ShipMaster from '@/classes/fleet/shipMaster';
 import SaveData from '@/classes/saveData/saveData';
 import Const from '@/classes/const';
+
+/** 統計タブ。機能通知バッジの表示先 */
+const FLEET_STATICS_TAB = 4;
 
 export default Vue.extend({
   name: 'FleetManager',
@@ -476,6 +522,7 @@ export default Vue.extend({
     importMinLevel: 1,
     yearTab: 0,
     tempURL: '',
+    allowDataUse: true,
   }),
   mounted() {
     const saveData = this.$store.state.saveData as SaveData;
@@ -496,6 +543,9 @@ export default Vue.extend({
         this.expandBtnClicked = false;
         this.generateKCAnalyticsCode();
         this.generateKantaiSarashiURL();
+      } else if (mutation.type === 'updateSetting') {
+        const currentSetting = this.$store.state.siteSetting as SiteSetting;
+        this.allowDataUse = currentSetting.allowDataUse;
       }
     });
 
@@ -505,6 +555,7 @@ export default Vue.extend({
     this.includeUnLockedShip = setting.isIncludeUnLockShip;
     this.includeUnLockedItem = setting.isIncludeUnLockItem;
     this.importMinLevel = setting.importShipMinLevel;
+    this.allowDataUse = setting.allowDataUse;
 
     // 何もデータがなかったら反映タブに飛ばす
     const shipStock = this.$store.state.shipStock as ShipStock[];
@@ -522,6 +573,29 @@ export default Vue.extend({
     },
     isTempStockMode(): boolean {
       return this.$store.getters.getExistsTempStock;
+    },
+    hasBothStocks(): boolean {
+      const shipStock = this.$store.state.shipStock as ShipStock[];
+      const itemStock = this.$store.state.itemStock as ItemStock[];
+      return !!(shipStock && shipStock.length && itemStock && itemStock.length);
+    },
+    hasManualData(): boolean {
+      const shipStock = this.$store.state.shipStock as ShipStock[];
+      const itemStock = this.$store.state.itemStock as ItemStock[];
+      if (shipStock && shipStock.length && shipStock.some((v) => v.isManualInput)) {
+        return true;
+      }
+      if (itemStock && itemStock.length && itemStock.some((v) => v.isManualInput)) {
+        return true;
+      }
+      return false;
+    },
+    canShareToStatics(): boolean {
+      return !this.readOnlyMode && this.hasBothStocks && !this.hasManualData;
+    },
+    showFeatureNotice(): boolean {
+      const setting = this.$store.state.siteSetting as SiteSetting;
+      return setting.seenFeatureNoticeId !== FEATURE_NOTICE_ID;
     },
     years(): number[] {
       const array: number[] = [];
@@ -541,6 +615,8 @@ export default Vue.extend({
     completed(value) {
       if (value) {
         this.loading = false;
+        const setting = this.$store.state.siteSetting as SiteSetting;
+        this.allowDataUse = setting.allowDataUse;
         const histories = this.$store.state.outputHistories as OutputHistory[];
         if (histories && histories.length) {
           this.outputHistories = histories.concat();
@@ -555,6 +631,11 @@ export default Vue.extend({
       this.generateKCAnalyticsCode();
       this.generateKantaiSarashiURL();
     },
+    tab(value: number) {
+      if (value === FLEET_STATICS_TAB) {
+        this.markFeatureNoticeSeen();
+      }
+    },
   },
   beforeDestroy() {
     if (this.unsubscribe) {
@@ -562,6 +643,14 @@ export default Vue.extend({
     }
   },
   methods: {
+    markFeatureNoticeSeen() {
+      const setting = this.$store.state.siteSetting as SiteSetting;
+      if (setting.seenFeatureNoticeId === FEATURE_NOTICE_ID) {
+        return;
+      }
+      setting.seenFeatureNoticeId = FEATURE_NOTICE_ID;
+      this.$store.dispatch('updateSetting', setting);
+    },
     readJson() {
       // デッキビルダー形式データ読み込み試行
       if (this.setShipStock()) {
@@ -704,6 +793,9 @@ export default Vue.extend({
       if (result.ok) {
         this.createdURL = result.data.url;
         this.createHistory(result.data.code);
+        if (this.allowDataUse && this.canShareToStatics && stockData.ships && stockData.items) {
+          this.submitStaticsInBackground(stockData.ships, stockData.items);
+        }
       } else if (result.status === 429) {
         this.$emit('inform', 'しばらく待ってから再度お試しください。', true);
       } else {
@@ -895,6 +987,27 @@ export default Vue.extend({
         setting.importShipMinLevel = 1;
       }
       this.$store.dispatch('updateSetting', setting);
+    },
+    changeAllowDataUse() {
+      const setting = this.$store.state.siteSetting as SiteSetting;
+      setting.allowDataUse = this.allowDataUse;
+      this.$store.dispatch('updateSetting', setting);
+    },
+    async submitStaticsInBackground(ships: string, items: string) {
+      const setting = this.$store.state.siteSetting as SiteSetting;
+      if (!setting.userId) {
+        setting.userId = uuidv4();
+        this.$store.dispatch('updateSetting', setting);
+      }
+      try {
+        await UserStockShare.submit({
+          userId: setting.userId,
+          ships,
+          items,
+        });
+      } catch (error) {
+        console.error(error);
+      }
     },
   },
 });

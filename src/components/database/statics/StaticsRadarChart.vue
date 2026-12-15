@@ -72,6 +72,10 @@ export default Vue.use(vueCompositionApi).extend({
       type: String,
       default: '',
     },
+    hideValueLabels: {
+      type: Boolean,
+      default: false,
+    },
   },
   computed: {
     chartStyles(): { height: string; position: string; width: string } {
@@ -115,6 +119,7 @@ export default Vue.use(vueCompositionApi).extend({
               color: fontColor,
               backdropColor: 'transparent',
               font: { size: this.compact ? 9 : 10 },
+              callback: this.hideValueLabels ? (() => '') : undefined,
             },
             angleLines: { color: gridColor },
             grid: { color: gridColor },

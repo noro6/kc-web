@@ -1,19 +1,40 @@
 <template>
   <div class="mt-3 result-all-container">
-    <!-- 初期ボタン・送信ボタン・期間切替＆メタ情報 -->
-    <div class="d-flex flex-wrap align-center mb-3 header-actions">
+    <!-- 未取得時は、実画面を数値なし・少しぼかして見せ、中央に閲覧ボタンを置く -->
+    <div v-if="!hasResult" class="statics-preview">
+      <div class="statics-preview-layout">
+        <admiral-carte-tab
+          preview
+          :analyze-result="emptyAnalyzeResult"
+          :ship-stock="shipStock"
+          :item-stock="itemStock"
+          :ship-master-map="shipMasterMap"
+          :item-master-map="itemMasterMap"
+          :orig-groups="origGroups"
+          :need-trans="needTrans"
+          :is-not-japanese="isNotJapanese"
+          :is-mobile="isMobile"
+          :period-label="selectedPeriodLabel"
+        />
+      </div>
+      <div class="statics-preview-action">
+        <v-btn
+          class="statics-preview-btn"
+          color="primary"
+          @click="onClickFetchAnalytics"
+          :loading="loading"
+          depressed
+        >
+          <v-icon left>mdi-chart-box-outline</v-icon>
+          {{ $t("Database.集計の結果を閲覧する") }}
+        </v-btn>
+      </div>
+    </div>
+
+    <!-- 送信ボタン・期間切替＆メタ情報 -->
+    <div v-else class="d-flex flex-wrap align-center mb-3 header-actions">
       <v-btn
-        v-if="!hasResult"
-        @click="fetchAnalyticsResult('all')"
-        :loading="loading"
-        color="primary"
-        class="mr-2 mb-1"
-      >
-        <v-icon left small>mdi-chart-box-outline</v-icon>
-        {{ $t("Database.集計の結果を閲覧する") }}
-      </v-btn>
-      <v-btn
-        v-if="!isTempStockMode && shipStock && shipStock.length && !isSubmitted"
+        v-if="hasResult && !isTempStockMode && hasBothStocks && !isSubmitted"
         @click="confirmDialog = true"
         color="success"
         class="mr-2 mb-1"
@@ -58,6 +79,49 @@
         <v-divider class="my-2" />
         <div class="d-flex">
           <v-btn class="ml-auto" color="secondary" @click.stop="errorDialog = false">{{ $t("Common.閉じる") }}</v-btn>
+        </div>
+      </v-card>
+    </v-dialog>
+
+    <!-- 統計データ送信協力ダイアログ -->
+    <v-dialog v-model="contributeDialog" width="560" persistent>
+      <v-card class="pa-3">
+        <div class="d-flex align-center mx-2 mt-2 mb-3 text-subtitle-1 font-weight-bold">
+          <v-icon color="primary" class="mr-2">mdi-chart-box-outline</v-icon>
+          <span>{{ $t("Database.統計データにご協力ください") }}</span>
+          <v-btn class="ml-auto" icon @click.stop="contributeDialog = false">
+            <v-icon>mdi-close</v-icon>
+          </v-btn>
+        </div>
+        <div class="mx-2 mb-3">
+          <v-sheet outlined rounded class="pa-3 mb-3 d-flex align-center">
+            <template v-if="loading">
+              <v-progress-circular indeterminate size="20" width="2" color="primary" class="mr-3" />
+              <span class="text-body-2">{{ $t("Database.統計データを取得中です") }}</span>
+            </template>
+            <template v-else-if="hasResult">
+              <v-icon color="success" class="mr-2">mdi-check-circle-outline</v-icon>
+              <span class="text-body-2">{{ $t("Database.統計データの取得が完了しました") }}</span>
+            </template>
+          </v-sheet>
+          <div class="text-body-2 mb-2">{{ $t("Database.統計データ協力お願い文") }}</div>
+          <div class="text-body-2 mb-2">{{ $t("Database.定期送信お願い文") }}</div>
+          <div class="caption text--secondary">
+            {{ $t("Database.集計は一日一回実行されます。データを送信した後すぐに反映はされませんのでご注意ください。") }}
+          </div>
+        </div>
+        <v-divider class="my-2" />
+        <div class="d-flex flex-wrap align-center">
+          <v-btn
+            class="ml-auto"
+            color="success"
+            :loading="submitting"
+            :disabled="submitting"
+            @click="sendStockData"
+          >
+            <v-icon left small>mdi-cloud-upload-outline</v-icon>
+            {{ $t("Database.自分のデータを送信する") }}
+          </v-btn>
         </div>
       </v-card>
     </v-dialog>
@@ -162,6 +226,45 @@
   display: grid !important;
   grid-template-columns: 1fr 1fr 1fr;
 }
+
+.statics-preview {
+  position: relative;
+  height: calc(100vh - 290px);
+  min-height: 420px;
+  overflow: hidden;
+}
+
+.statics-preview-layout {
+  height: 100%;
+  overflow: hidden;
+  filter: blur(2px) grayscale(0.72);
+  pointer-events: none;
+  user-select: none;
+}
+
+.statics-preview-action {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: max(72px, calc(50vh - 250px));
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.statics-preview-action .statics-preview-btn.v-btn {
+  pointer-events: auto;
+  text-transform: none;
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+@media (max-width: 600px) {
+  .statics-preview-action {
+    top: max(96px, calc(50vh - 200px));
+  }
+}
 </style>
 
 <script lang="ts">
@@ -173,7 +276,7 @@ import ItemMaster from '@/classes/item/itemMaster';
 import ShipStock from '@/classes/fleet/shipStock';
 import ShipMaster from '@/classes/fleet/shipMaster';
 import FirebaseManager from '@/classes/firebaseManager';
-import UserStockShare, { AnalyzePeriod, AnalyzeResultV2 } from '@/classes/saveData/userStockShare';
+import UserStockShare, { AnalyzePeriod, AnalyzeResultV2, DistStatV2 } from '@/classes/saveData/userStockShare';
 import {
   buildItemMasterMap,
   buildOrigShipGroups,
@@ -195,7 +298,7 @@ export default Vue.extend({
   data: () => ({
     activeTab: 'carte' as 'carte' | 'ship' | 'item',
     initializedTab: false,
-    selectedPeriod: 'all' as AnalyzePeriod,
+    selectedPeriod: '180d' as AnalyzePeriod,
     periodCache: {} as Partial<Record<AnalyzePeriod, AnalyzeResultV2>>,
     allShipMaster: [] as ShipMaster[],
     allItemMaster: [] as ItemMaster[],
@@ -210,6 +313,7 @@ export default Vue.extend({
     loading: false,
     submitting: false,
     confirmDialog: false,
+    contributeDialog: false,
     isSubmitted: false,
     errorDialog: false,
   }),
@@ -264,6 +368,12 @@ export default Vue.extend({
       }
       return false;
     },
+    hasBothStocks(): boolean {
+      return !!(this.shipStock && this.shipStock.length && this.itemStock && this.itemStock.length);
+    },
+    canOpenContributeDialog(): boolean {
+      return !this.isTempStockMode && this.hasBothStocks && !this.hasManualData && !this.isSubmitted;
+    },
     analyzeResult(): AnalyzeResultV2 | null {
       return this.periodCache[this.selectedPeriod] || null;
     },
@@ -284,6 +394,59 @@ export default Vue.extend({
     origGroups(): Map<number, ShipMaster[]> {
       return buildOrigShipGroups(this.allShipMaster);
     },
+    emptyAnalyzeResult(): AnalyzeResultV2 {
+      const dist = (): DistStatV2 => ({ avg: 0, med: 0, div: 0, max: 0, p: [] });
+      return {
+        v: 2,
+        updatedAt: '',
+        period: '180d',
+        meta: {
+          allKeys: 0,
+          dedupedKeys: 0,
+          ignoredDuplicates: 0,
+          shipCount: 0,
+          itemCount: 0,
+          activeDays: null,
+          percentiles: [],
+          levelBins: [],
+        },
+        overall: {
+          totalExp: dist(),
+          improveLuck: dist(),
+          improveHp: dist(),
+          improveAsw: dist(),
+          maruyu: dist(),
+          shipTotal: dist(),
+          lv99PlusCount: dist(),
+          lv99Rate: dist(),
+          avgLevel: dist(),
+          uniqueOrigCount: dist(),
+          multiOrigCount: dist(),
+          marriageTotal: dist(),
+          exSlotTotal: dist(),
+          blueprints: dist(),
+          actionReports: dist(),
+          catapults: dist(),
+          itemRemodelStars: dist(),
+          itemMaxRemodels: dist(),
+          itemUniqueCount: dist(),
+          byShipType: [],
+          byShipClass: {},
+        },
+        origShips: [],
+        converts: [],
+        ships: [],
+        items: [],
+        topCohort: {
+          ratio: 0.2,
+          thresholdExp: 0,
+          shipCount: 0,
+          itemCount: 0,
+          origShips: {},
+          items: {},
+        },
+      };
+    },
   },
   beforeDestroy() {
     if (this.unsubscribe) {
@@ -301,6 +464,12 @@ export default Vue.extend({
         this.itemStock = this.$store.state.tempItemStock as ItemStock[];
         this.shipStock = this.$store.state.tempShipStock as ShipStock[];
       }
+    },
+    onClickFetchAnalytics() {
+      if (this.canOpenContributeDialog) {
+        this.contributeDialog = true;
+      }
+      this.fetchAnalyticsResult('180d');
     },
     async fetchAnalyticsResult(period: AnalyzePeriod) {
       this.isMobile = window.innerWidth < 600;
@@ -320,10 +489,12 @@ export default Vue.extend({
             this.initializedTab = true;
           }
         } else {
+          this.contributeDialog = false;
           this.errorDialog = true;
         }
       } catch (error) {
         console.error(error);
+        this.contributeDialog = false;
         this.errorDialog = true;
       } finally {
         this.loading = false;
@@ -346,7 +517,7 @@ export default Vue.extend({
       const itemStock = this.$store.state.itemStock as ItemStock[];
       const stockData = FirebaseManager.createFirebaseStockObject(shipStock, itemStock);
 
-      if (this.isTempStockMode || (!stockData.ships && !stockData.items)) {
+      if (this.isTempStockMode || !stockData.ships || !stockData.items) {
         this.submitting = false;
         return;
       }
@@ -365,6 +536,7 @@ export default Vue.extend({
           this.$store.dispatch('updateSetting', setting);
           this.isSubmitted = true;
           this.confirmDialog = false;
+          this.contributeDialog = false;
         }
       } catch (error) {
         console.error(error);
