@@ -2716,6 +2716,10 @@ export default Vue.extend({
       if (badge.reasonTypeIdx !== undefined) {
         params.typeName = this.shipTypeLabels[badge.reasonTypeIdx] || '';
       }
+      if (badge.reasonDetailKeys && badge.reasonDetailKeys.length) {
+        const sep = this.isNotJapanese ? ', ' : '・';
+        params.details = badge.reasonDetailKeys.map((k) => `${this.$t(`Database.${k}`)}`).join(sep);
+      }
       return `${this.$t(`Database.${badge.reasonKey}`, params)}`;
     },
     isCardTitleSelected(id: string): boolean {
