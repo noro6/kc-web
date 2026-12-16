@@ -908,4 +908,46 @@ describe('fleetStaticsHelper', () => {
     ok(gachi.titles.some((t) => t.key === '称号_単艦ガチ勢' && t.param === '春雨'));
     ok(!gachi.titles.some((t) => t.key === '称号_艦娘推し' && t.param === '春雨'));
   });
+
+  it('calcPercentileFromDist は全員同値で P50 を返し、最小・最大・中間同値区間の中央パーセンタイルを統一算出する', () => {
+    // 1. 全員 0 (P1..P99=0, max=0)
+    const allZero: DistStatV2 = { avg: 0, med: 0, div: 0, max: 0, p: new Array(PCTS.length).fill(0) };
+    equal(calcPercentileFromDist(0, allZero, PCTS).percentile, 50);
+    equal(calcPercentileFromDist(0, allZero, PCTS).topPercent, 50);
+    equal(calcPercentileFromDist(1, allZero, PCTS).percentile, 99.9);
+    equal(calcPercentileFromDist(-1, allZero, PCTS).percentile, 0.1);
+
+    // 2. 全員正の同値 (P1..P99=10, max=10)
+    const allTen: DistStatV2 = { avg: 10, med: 10, div: 0, max: 10, p: new Array(PCTS.length).fill(10) };
+    equal(calcPercentileFromDist(10, allTen, PCTS).percentile, 50);
+    equal(calcPercentileFromDist(9, allTen, PCTS).percentile, 0.1);
+    equal(calcPercentileFromDist(11, allTen, PCTS).percentile, 99.9);
+
+    // 3. 最小値付近の正値同値連続 (P1..P15 = 5, 以降上昇)
+    const minFlatPts = PCTS.map((pct, idx) => (idx <= 3 ? 5 : 5 + idx * 10));
+    const minFlat: DistStatV2 = { avg: 50, med: 50, div: 20, max: 300, p: minFlatPts };
+    // 区間 [0, 15] の中央 = 7.5
+    equal(calcPercentileFromDist(5, minFlat, PCTS).percentile, 7.5);
+    // 単一点のみ最小値なら P1 自体を返す (P1=5, P5=15)
+    const minSinglePts = PCTS.map((pct) => pct * 5);
+    const minSingle: DistStatV2 = { avg: 250, med: 250, div: 100, max: 600, p: minSinglePts };
+    equal(calcPercentileFromDist(5, minSingle, PCTS).percentile, 1);
+
+    // 4. 最大値付近の同値連続 (P90..P99 = 100)
+    // 4a. max === 100 → 区間 [90, 100] の中央 = 95
+    const maxFlatPts = PCTS.map((pct, idx) => (idx >= 18 ? 100 : pct));
+    const maxFlatSame: DistStatV2 = { avg: 50, med: 50, div: 20, max: 100, p: maxFlatPts };
+    equal(calcPercentileFromDist(100, maxFlatSame, PCTS).percentile, 95);
+    // 4b. max > 100 → 区間 [90, 99] の中央 = 94.5
+    const maxFlatMore: DistStatV2 = { avg: 50, med: 50, div: 20, max: 150, p: maxFlatPts };
+    equal(calcPercentileFromDist(100, maxFlatMore, PCTS).percentile, 94.5);
+
+    // 5. 中間区間の同値連続 (P40..P60 = 50) → (40 + 60) / 2 = 50
+    const midFlatPts = PCTS.map((pct) => (pct >= 40 && pct <= 60 ? 50 : pct));
+    const midFlat: DistStatV2 = { avg: 50, med: 50, div: 20, max: 100, p: midFlatPts };
+    equal(calcPercentileFromDist(50, midFlat, PCTS).percentile, 50);
+
+    // 6. 非有限値ガード
+    equal(calcPercentileFromDist(Number.NaN, midFlat, PCTS).percentile, 50);
+  });
 });

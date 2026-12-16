@@ -109,6 +109,9 @@
           <div class="caption text--secondary">
             {{ $t("Database.集計は一日一回実行されます。データを送信した後すぐに反映はされませんのでご注意ください。") }}
           </div>
+          <v-alert v-if="submitErrorMessage" type="error" outlined dense class="text-body-2 mt-3 mb-0">
+            {{ submitErrorMessage }}
+          </v-alert>
         </div>
         <v-divider class="my-2" />
         <div class="d-flex flex-wrap align-center">
@@ -136,6 +139,9 @@
         <v-alert v-if="hasManualData" type="error" outlined dense class="text-body-2">
           <div>手動でのデータ更新を行った艦隊データは集計対象外となりました。</div>
           <div>データ送信を行う場合は、この画面を閉じ、「反映」タブの手順で艦隊、装備データを更新してください。</div>
+        </v-alert>
+        <v-alert v-if="submitErrorMessage" type="error" outlined dense class="text-body-2 mt-2">
+          {{ submitErrorMessage }}
         </v-alert>
         <v-divider class="my-2" />
         <div class="d-flex">
@@ -316,6 +322,8 @@ export default Vue.extend({
     contributeDialog: false,
     isSubmitted: false,
     errorDialog: false,
+    submitErrorMessage: '',
+    stockVersion: 0,
   }),
   mounted() {
     if (this.$store.getters.getExistsTempStock) {
@@ -328,9 +336,11 @@ export default Vue.extend({
       if (mutation.type === 'setItemStock') {
         this.itemStock = state.itemStock as ItemStock[];
         this.isSubmitted = false;
+        this.stockVersion += 1;
       } else if (mutation.type === 'setShipStock') {
         this.shipStock = state.shipStock as ShipStock[];
         this.isSubmitted = false;
+        this.stockVersion += 1;
       }
     });
   },
@@ -343,6 +353,12 @@ export default Vue.extend({
     isTempStockMode(value) {
       this.readOnly = !!value;
       this.initialize();
+    },
+    confirmDialog() {
+      this.submitErrorMessage = '';
+    },
+    contributeDialog() {
+      this.submitErrorMessage = '';
     },
   },
   computed: {
@@ -504,20 +520,50 @@ export default Vue.extend({
       if (!period || period === this.selectedPeriod) return;
       this.fetchAnalyticsResult(period);
     },
+    resolveSubmitErrorMessage(status: number, isTimeout?: boolean): string {
+      if (status === 429) {
+        return `${this.$t('Database.データ送信失敗_レート制限')}`;
+      }
+      if (status === 413) {
+        return `${this.$t('Database.データ送信失敗_サイズ超過')}`;
+      }
+      if (status === 400) {
+        return `${this.$t('Database.データ送信失敗_データ不正')}`;
+      }
+      if (status >= 500) {
+        return `${this.$t('Database.データ送信失敗_サーバーエラー', { status })}`;
+      }
+      if (status === 0) {
+        if (isTimeout) {
+          return `${this.$t('Database.データ送信失敗_タイムアウト')}`;
+        }
+        return `${this.$t('Database.データ送信失敗_通信エラー')}`;
+      }
+      return `${this.$t('Database.データ送信失敗_汎用', { status })}`;
+    },
     async sendStockData() {
+      if (this.submitting) {
+        return;
+      }
       this.submitting = true;
+      this.submitErrorMessage = '';
 
-      if (this.hasManualData) {
+      // 最初の await の前に所持データ・手動状態・世代番号・userId をスナップショット確定する
+      const startVersion = this.stockVersion;
+      const isTempMode = this.$store.getters.getExistsTempStock;
+      const shipStockSnapshot = (this.$store.state.shipStock as ShipStock[]).slice();
+      const itemStockSnapshot = (this.$store.state.itemStock as ItemStock[]).slice();
+      const hasManual = shipStockSnapshot.some((v) => v.isManualInput) || itemStockSnapshot.some((v) => v.isManualInput);
+
+      if (hasManual) {
         this.submitting = false;
-        this.confirmDialog = false;
         return;
       }
 
-      const shipStock = this.$store.state.shipStock as ShipStock[];
-      const itemStock = this.$store.state.itemStock as ItemStock[];
-      const stockData = FirebaseManager.createFirebaseStockObject(shipStock, itemStock);
+      const stockData = FirebaseManager.createFirebaseStockObject(shipStockSnapshot, itemStockSnapshot);
 
-      if (this.isTempStockMode || !stockData.ships || !stockData.items) {
+      if (isTempMode || !stockData.ships || !stockData.items) {
+        this.submitErrorMessage = `${this.$t('Database.データ送信失敗_データ不正')}`;
         this.submitting = false;
         return;
       }
@@ -526,20 +572,27 @@ export default Vue.extend({
         const setting = this.$store.state.siteSetting as SiteSetting;
         if (!setting.userId) {
           setting.userId = uuidv4();
+          this.$store.dispatch('updateSetting', setting);
         }
+        const userIdSnapshot = setting.userId;
+
         const res = await UserStockShare.submit({
-          userId: setting.userId,
+          userId: userIdSnapshot,
           ships: stockData.ships,
           items: stockData.items,
         });
         if (res.ok) {
-          this.$store.dispatch('updateSetting', setting);
-          this.isSubmitted = true;
+          if (this.stockVersion === startVersion) {
+            this.isSubmitted = true;
+          }
           this.confirmDialog = false;
           this.contributeDialog = false;
+        } else {
+          this.submitErrorMessage = this.resolveSubmitErrorMessage(res.status, res.isTimeout);
         }
       } catch (error) {
         console.error(error);
+        this.submitErrorMessage = this.resolveSubmitErrorMessage(0, false);
       } finally {
         this.submitting = false;
       }
