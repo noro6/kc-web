@@ -125,7 +125,7 @@
             <v-btn value="all" small>{{ $t('Database.絞込_すべて') }}</v-btn>
             <v-btn value="fleet" small>{{ $t('Database.カテゴリ_練度艦隊') }}</v-btn>
             <v-btn value="mod" small>{{ $t('Database.カテゴリ_改修資材') }}</v-btn>
-            <v-btn v-if="itemStock.length > 0" value="item" small>{{ $t('Fleet.装備') }}</v-btn>
+            <v-btn v-if="hasMyItems" value="item" small>{{ $t('Fleet.装備') }}</v-btn>
           </v-btn-toggle>
         </div>
         <v-divider />
@@ -190,34 +190,28 @@
       </div>
 
       <div class="compare-grid mb-5">
-        <!-- 偏愛度 / 合算EXP TOP10 -->
+        <!-- 偏愛度 TOP10 -->
         <v-card outlined>
-          <div class="pa-2 d-flex flex-wrap align-center">
-            <div class="body-2 font-weight-medium mr-2">
-              {{ favoriteCardMode === 'favorites' ? $t('Database.偏愛度ランキング') : $t('Database.艦娘別合算EXP') }} TOP10
-            </div>
-            <v-btn-toggle v-model="favoriteCardMode" mandatory class="mr-2">
-              <v-btn value="favorites" small>{{ $t('Database.偏愛度ランキング') }}</v-btn>
-              <v-btn value="exp" small>{{ $t('Database.合算EXP') }}</v-btn>
-            </v-btn-toggle>
+          <div class="pa-2 d-flex align-center">
+            <div class="body-2 font-weight-medium">{{ $t('Database.偏愛度ランキング') }} TOP10</div>
             <v-spacer />
             <v-btn
               small
               color="secondary"
-              :disabled="(favoriteCardMode === 'favorites' ? shipComp.favorites.length : shipComp.expRanking.length) <= 10"
-              @click="openFullList(favoriteCardMode === 'favorites' ? 'favorites' : 'expRanking')"
+              :disabled="shipComp.favorites.length <= 10"
+              @click="openFullList('favorites')"
             >
               {{ $t('Database.さらに見る') }}
             </v-btn>
           </div>
           <v-divider />
           <v-simple-table dense>
-            <tbody v-if="favoriteCardMode === 'favorites'">
+            <tbody>
               <tr
                 v-for="(row, idx) in shipComp.favorites.slice(0, 10)"
                 :key="`fav_${row.origId}`"
                 class="clickable-row"
-                @click="$emit('open-detail', { mode: 'orig', id: row.origId })"
+                @click="$emit('open-detail', { mode: 'orig', id: row.origId, level: row.maxLevel })"
               >
                 <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
                 <td class="py-1 pr-0">
@@ -234,12 +228,31 @@
                 <td class="py-1 text-right caption text-no-wrap">{{ statNum(row.score, 1) }}</td>
               </tr>
             </tbody>
-            <tbody v-else>
+          </v-simple-table>
+        </v-card>
+
+        <!-- 艦娘別 合算EXP TOP10 -->
+        <v-card outlined>
+          <div class="pa-2 d-flex align-center">
+            <div class="body-2 font-weight-medium">{{ $t('Database.艦娘別合算EXP') }} TOP10</div>
+            <v-spacer />
+            <v-btn
+              small
+              color="secondary"
+              :disabled="shipComp.expRanking.length <= 10"
+              @click="openFullList('expRanking')"
+            >
+              {{ $t('Database.さらに見る') }}
+            </v-btn>
+          </div>
+          <v-divider />
+          <v-simple-table dense>
+            <tbody>
               <tr
                 v-for="(row, idx) in shipComp.expRanking.slice(0, 10)"
                 :key="`exp_${row.origId}`"
                 class="clickable-row"
-                @click="$emit('open-detail', { mode: 'orig', id: row.origId })"
+                @click="$emit('open-detail', { mode: 'orig', id: row.origId, level: row.maxLevel })"
               >
                 <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
                 <td class="py-1 pr-0">
@@ -275,7 +288,7 @@
                 v-for="(row, idx) in shipComp.deviations.slice(0, 10)"
                 :key="`dev_${row.data.id}_${row.level}`"
                 class="clickable-row"
-                @click="$emit('open-detail', { mode: deviationOrigMode ? 'orig' : 'ship', id: deviationOrigMode ? row.origId : row.data.id })"
+                @click="$emit('open-detail', { mode: deviationOrigMode ? 'orig' : 'ship', id: deviationOrigMode ? row.origId : row.data.id, level: row.level })"
               >
                 <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
                 <td class="py-1 pr-0">
@@ -285,6 +298,50 @@
                   </div>
                 </td>
                 <td class="py-1 text-right caption">Lv.{{ statNum(row.level) }}</td>
+                <td class="py-1 text-right">
+                  <v-chip x-small :color="row.color" :light="row.isLight" :dark="row.isDark">
+                    {{ statNum(row.deviation, 1) }}
+                  </v-chip>
+                </td>
+              </tr>
+            </tbody>
+          </v-simple-table>
+        </v-card>
+
+        <!-- 艦娘総EXP偏差値TOP10 -->
+        <v-card outlined>
+          <div class="pa-2 d-flex align-center">
+            <div class="body-2 font-weight-medium">{{ $t('Database.艦娘総EXP偏差値') }} TOP10</div>
+            <v-spacer />
+            <v-btn small color="secondary" :disabled="shipComp.expDeviations.length <= 10" @click="openFullList('expDeviations')">
+              {{ $t('Database.さらに見る') }}
+            </v-btn>
+          </div>
+          <v-divider />
+          <div v-if="!shipComp.expDeviations.length" class="pa-4 text-center caption text--secondary">
+            {{ $t('Database.データなし') }}
+          </div>
+          <v-simple-table v-else dense>
+            <tbody>
+              <tr
+                v-for="(row, idx) in shipComp.expDeviations.slice(0, 10)"
+                :key="`edev_${row.data.id}_${row.origId}`"
+                class="clickable-row"
+                @click="$emit('open-detail', { mode: deviationOrigMode ? 'orig' : 'ship', id: deviationOrigMode ? row.origId : row.data.id, level: row.maxLevel })"
+              >
+                <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
+                <td class="py-1 pr-0">
+                  <div class="d-flex align-center">
+                    <v-img :src="`./img/ship/banner/${row.data.id}.png`" height="28" width="112" class="flex-grow-0" />
+                    <div class="ml-1 min-width-0">
+                      <div class="caption text-truncate ship-label">{{ getShipName(row.data, !deviationOrigMode) }}</div>
+                      <div class="caption text--secondary ship-sub-meta">
+                        Lv.{{ statNum(row.maxLevel) }}<template v-if="!preview && row.count >= 2"> / {{ row.count }}{{ $t('Database.隻') }}</template>
+                      </div>
+                    </div>
+                  </div>
+                </td>
+                <td class="py-1 text-right caption text-no-wrap">{{ statInt(row.totalExp) }}</td>
                 <td class="py-1 text-right">
                   <v-chip x-small :color="row.color" :light="row.isLight" :dark="row.isDark">
                     {{ statNum(row.deviation, 1) }}
@@ -311,7 +368,7 @@
                 v-for="(row, idx) in shipComp.rareOwned.slice(0, 10)"
                 :key="`rs_${row.origId}`"
                 class="clickable-row"
-                @click="$emit('open-detail', { mode: 'orig', id: row.origId })"
+                @click="$emit('open-detail', { mode: 'orig', id: row.origId, level: row.maxLevel })"
               >
                 <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
                 <td class="py-1 pr-0">
@@ -362,7 +419,7 @@
       </div>
 
       <!-- 装備 自分比較セクション -->
-      <template v-if="itemStock.length">
+      <template v-if="hasMyItems">
         <div class="d-flex flex-wrap align-center mb-2">
           <v-icon left color="green">mdi-wrench</v-icon>
           <span class="subtitle-2 font-weight-medium">{{ $t('Database.装備の自分比較') }}</span>
@@ -411,7 +468,7 @@
                   </td>
                   <td class="py-1 text-right caption text-no-wrap">
                     <span v-if="formatRareItemOwned(row)" class="teal--text text--accent-4 mr-2">{{ formatRareItemOwned(row) }}</span>
-                    <span>{{ $t('Database.所持率') }} {{ statNum(row.serverRate, 1, '%') }}</span>
+                    <span>{{ $t('Database.所持率') }} {{ formatPercentRate(getRareItemRate(row)) }}</span>
                   </td>
                 </tr>
               </tbody>
@@ -446,7 +503,7 @@
                       <div class="ml-1 caption text-truncate item-label">{{ getItemName(row.data) }}</div>
                     </div>
                   </td>
-                  <td class="py-1 text-right caption text-no-wrap teal--text text--accent-4">★10: {{ statNum(row.serverMaxStarRate, 1, '%') }}</td>
+                  <td class="py-1 text-right caption text-no-wrap teal--text text--accent-4">{{ formatRareMaxStarText(row) }}</td>
                 </tr>
               </tbody>
             </v-simple-table>
@@ -480,7 +537,7 @@
                       <div class="ml-1 caption text-truncate item-label">{{ getItemName(row.data) }}</div>
                     </div>
                   </td>
-                  <td class="py-1 text-right caption text-no-wrap">{{ statNum(row.gap, 1, '%') }}</td>
+                  <td class="py-1 text-right caption text-no-wrap">{{ formatPercentRate(row.gap) }}</td>
                 </tr>
               </tbody>
             </v-simple-table>
@@ -515,7 +572,7 @@
                     </div>
                   </td>
                   <td class="py-1 text-right caption text-no-wrap">
-                    <template v-if="!preview">★{{ row.ownedMaxStar }} → ★{{ (itemUseTopCohort ? row.topCohortAvgRemodel : row.serverAvgRemodel).toFixed(1) }}</template>
+                    <template v-if="!preview">{{ getUnderRemodeledTargetText(row) }}</template>
                   </td>
                 </tr>
               </tbody>
@@ -535,17 +592,18 @@
           </v-btn>
         </div>
         <v-divider />
-        <div class="pa-2">
+        <div class="pa-2 d-flex align-center">
           <v-text-field v-model="fullKeyword" clearable dense outlined hide-details prepend-inner-icon="mdi-magnify" />
+          <span class="caption text--secondary ml-2 text-no-wrap">{{ filteredFullRows.length }} / {{ fullRows.length }}</span>
         </div>
         <v-card-text class="pa-0 full-list-body">
           <v-simple-table dense>
             <tbody>
               <tr
-                v-for="(row, idx) in filteredFullRows"
-                :key="`fl_${idx}`"
+                v-for="(row, idx) in pagedFullRows"
+                :key="`fl_${row.rank}_${idx}`"
                 class="clickable-row"
-                @click="$emit('open-detail', { mode: row.detailMode, id: row.detailId })"
+                @click="$emit('open-detail', { mode: row.detailMode, id: row.detailId, level: row.detailLevel })"
               >
                 <td class="text-right rank-cell caption">{{ row.rank }}</td>
                 <td class="py-1 pr-0">
@@ -572,6 +630,12 @@
             </tbody>
           </v-simple-table>
         </v-card-text>
+        <template v-if="fullPageCount > 1">
+          <v-divider />
+          <div class="pa-2 d-flex justify-center">
+            <v-pagination v-model="fullPage" :length="fullPageCount" :total-visible="7" />
+          </div>
+        </template>
       </v-card>
     </v-dialog>
 
@@ -1733,6 +1797,7 @@ type FullListKind =
   | 'favorites'
   | 'expRanking'
   | 'deviations'
+  | 'expDeviations'
   | 'rareShips'
   | 'missingShips'
   | 'rareItems'
@@ -1748,6 +1813,7 @@ interface FullRowItem {
   valueText: string;
   detailMode: 'orig' | 'ship' | 'item';
   detailId: number;
+  detailLevel?: number;
 }
 
 type CardThemeKey = 'naval' | 'gold' | 'sakura' | 'azure' | 'ivory' | 'blossom';
@@ -1987,12 +2053,13 @@ export default Vue.extend({
   },
   data: () => ({
     metricCategory: 'all' as 'all' | 'fleet' | 'mod' | 'item',
-    favoriteCardMode: 'favorites' as 'favorites' | 'exp',
     deviationOrigMode: true,
     itemUseTopCohort: false,
     fullListDialog: false,
     fullListKind: 'favorites' as FullListKind,
     fullKeyword: '',
+    fullPage: 1,
+    fullItemsPerPage: 50,
     cardDialog: false,
     capturing: false,
     copying: false,
@@ -2009,6 +2076,9 @@ export default Vue.extend({
     hasCustomCardTitles: false,
   }),
   watch: {
+    fullKeyword() {
+      this.fullPage = 1;
+    },
     cardDialog(value: boolean) {
       if (!value) {
         this.expandedCardDialog = false;
@@ -2073,8 +2143,11 @@ export default Vue.extend({
         { id: 'preview-3', key: 'preview', reasonKey: 'preview', icon: 'mdi-star', color: 'amber' },
       ];
     },
+    hasMyItems(): boolean {
+      return this.profile.hasItemData;
+    },
     visibleMetrics(): OverallMetricComparison[] {
-      const base = this.itemStock.length > 0
+      const base = this.hasMyItems
         ? this.profile.metrics
         : this.profile.metrics.filter(
           (m) => m.key !== 'itemRemodelStars' && m.key !== 'itemMaxRemodels' && m.key !== 'itemUniqueCount',
@@ -2088,7 +2161,7 @@ export default Vue.extend({
       return base.filter((m) => itemKeys.has(m.key));
     },
     summaryKpis(): OverallMetricComparison[] {
-      const targetKeys = this.itemStock.length > 0
+      const targetKeys = this.hasMyItems
         ? ['totalExp', 'marriageTotal', 'exSlotTotal', 'itemRemodelStars']
         : ['totalExp', 'shipTotal', 'marriageTotal', 'exSlotTotal'];
       return targetKeys
@@ -2097,7 +2170,7 @@ export default Vue.extend({
     },
     cardKpis(): OverallMetricComparison[] {
       const secondKey = this.analyzeResult.overall.lv99PlusCount ? 'lv99PlusCount' : 'shipTotal';
-      const fourthKey = this.itemStock.length > 0 ? 'itemRemodelStars' : 'marriageTotal';
+      const fourthKey = this.hasMyItems ? 'itemRemodelStars' : 'marriageTotal';
       return ['totalExp', secondKey, 'exSlotTotal', fourthKey]
         .map((k) => this.profile.metrics.find((m) => m.key === k))
         .filter((v): v is OverallMetricComparison => !!v);
@@ -2306,6 +2379,9 @@ export default Vue.extend({
       }));
     },
     radarSixLabels(): string[] {
+      const equipLabel = !this.preview && !this.hasMyItems
+        ? `${this.$t('Database.装備改修力')} (-)`
+        : `${this.$t('Database.装備改修力')}`;
       return [
         `${this.$t('Database.総経験値')}`,
         this.analyzeResult.overall.lv99PlusCount
@@ -2313,7 +2389,7 @@ export default Vue.extend({
           : `${this.$t('Database.ケッコン艦')}`,
         `${this.$t('Database.近代化改修')}`,
         `${this.$t('Database.補強増設艦')}`,
-        `${this.$t('Database.装備改修力')}`,
+        equipLabel,
         `${this.$t('Database.合計艦娘数')}`,
       ];
     },
@@ -2401,6 +2477,7 @@ export default Vue.extend({
         favorites: '偏愛度ランキング',
         expRanking: '艦娘別合算EXP',
         deviations: '艦娘偏差値',
+        expDeviations: '艦娘総EXP偏差値',
         rareShips: 'レア着任艦',
         missingShips: '未着任の定番艦',
         rareItems: '自慢のレア装備',
@@ -2420,6 +2497,7 @@ export default Vue.extend({
           valueText: `${r.score.toFixed(1)} (Lv.${r.maxLevel})`,
           detailMode: 'orig',
           detailId: r.origId,
+          detailLevel: r.maxLevel,
         }));
       }
       if (this.fullListKind === 'expRanking') {
@@ -2431,17 +2509,31 @@ export default Vue.extend({
           valueText: `${r.totalExp.toLocaleString()} (Lv.${r.maxLevel} / ${r.count}${this.$t('Database.隻')})`,
           detailMode: 'orig',
           detailId: r.origId,
+          detailLevel: r.maxLevel,
         }));
       }
       if (this.fullListKind === 'deviations') {
         return this.shipComp.deviations.map((r, i) => ({
           rank: i + 1,
-          name: this.getShipName(r.data),
+          name: this.getShipName(r.data, !this.deviationOrigMode),
           imgId: r.data.id,
           isShip: true,
           valueText: `Lv.${r.level} / ${r.deviation.toFixed(1)}`,
           detailMode: this.deviationOrigMode ? 'orig' : 'ship',
           detailId: this.deviationOrigMode ? r.origId : r.data.id,
+          detailLevel: r.level,
+        }));
+      }
+      if (this.fullListKind === 'expDeviations') {
+        return this.shipComp.expDeviations.map((r, i) => ({
+          rank: i + 1,
+          name: this.getShipName(r.data, !this.deviationOrigMode),
+          imgId: r.data.id,
+          isShip: true,
+          valueText: `${r.totalExp.toLocaleString()} / ${r.deviation.toFixed(1)}`,
+          detailMode: this.deviationOrigMode ? 'orig' : 'ship',
+          detailId: this.deviationOrigMode ? r.origId : r.data.id,
+          detailLevel: r.maxLevel,
         }));
       }
       if (this.fullListKind === 'rareShips') {
@@ -2453,6 +2545,7 @@ export default Vue.extend({
           valueText: `${r.rate.toFixed(1)}% (Lv.${r.maxLevel})`,
           detailMode: 'orig',
           detailId: r.origId,
+          detailLevel: r.maxLevel,
         }));
       }
       if (this.fullListKind === 'missingShips') {
@@ -2469,7 +2562,7 @@ export default Vue.extend({
       if (this.fullListKind === 'rareItems') {
         return this.itemComp.rareOwned.map((r, i) => {
           const ownedText = this.formatRareItemOwned(r);
-          const rateText = `${this.$t('Database.所持率')} ${r.serverRate.toFixed(1)}%`;
+          const rateText = `${this.$t('Database.所持率')} ${this.formatPercentRate(this.getRareItemRate(r))}`;
           return {
             rank: i + 1,
             name: this.getItemName(r.data),
@@ -2487,7 +2580,7 @@ export default Vue.extend({
           name: this.getItemName(r.data),
           imgId: r.data.iconTypeId,
           isShip: false,
-          valueText: `★10: ${r.serverMaxStarRate.toFixed(1)}% (x${r.ownedMaxStarCount})`,
+          valueText: this.formatRareMaxStarText(r),
           detailMode: 'item',
           detailId: r.data.id,
         }));
@@ -2498,7 +2591,7 @@ export default Vue.extend({
           name: this.getItemName(r.data),
           imgId: r.data.iconTypeId,
           isShip: false,
-          valueText: `${r.gap.toFixed(1)}%`,
+          valueText: this.formatPercentRate(r.gap),
           detailMode: 'item',
           detailId: r.data.id,
         }));
@@ -2508,15 +2601,22 @@ export default Vue.extend({
         name: this.getItemName(r.data),
         imgId: r.data.iconTypeId,
         isShip: false,
-        valueText: `★${r.ownedMaxStar} → ★${(this.itemUseTopCohort ? r.topCohortAvgRemodel : r.serverAvgRemodel).toFixed(1)}`,
+        valueText: this.getUnderRemodeledTargetText(r),
         detailMode: 'item',
         detailId: r.data.id,
       }));
     },
     filteredFullRows(): FullRowItem[] {
       const kw = (this.fullKeyword || '').trim().toLowerCase();
-      if (!kw) return this.fullRows.slice(0, 300);
-      return this.fullRows.filter((r) => r.name.toLowerCase().includes(kw)).slice(0, 300);
+      if (!kw) return this.fullRows;
+      return this.fullRows.filter((r) => r.name.toLowerCase().includes(kw));
+    },
+    fullPageCount(): number {
+      return Math.max(1, Math.ceil(this.filteredFullRows.length / this.fullItemsPerPage));
+    },
+    pagedFullRows(): FullRowItem[] {
+      const start = (this.fullPage - 1) * this.fullItemsPerPage;
+      return this.filteredFullRows.slice(start, start + this.fullItemsPerPage);
     },
   },
   beforeDestroy() {
@@ -2645,7 +2745,27 @@ export default Vue.extend({
     openFullList(kind: FullListKind) {
       this.fullListKind = kind;
       this.fullKeyword = '';
+      this.fullPage = 1;
       this.fullListDialog = true;
+    },
+    formatPercentRate(rate: number | null): string {
+      if (this.preview) return '';
+      if (rate === null || !Number.isFinite(rate)) return '-';
+      return `${rate.toFixed(1)}%`;
+    },
+    getRareItemRate(row: ItemComparisonRow): number | null {
+      return this.itemUseTopCohort ? row.topCohortRate : row.serverRate;
+    },
+    getRareMaxStarRate(row: ItemComparisonRow): number | null {
+      return this.itemUseTopCohort ? row.topCohortMaxStarRate : row.serverMaxStarRate;
+    },
+    formatRareMaxStarText(row: ItemComparisonRow): string {
+      const rateText = this.formatPercentRate(this.getRareMaxStarRate(row));
+      return row.ownedMaxStarCount >= 2 ? `★10: ${rateText} (x${row.ownedMaxStarCount})` : `★10: ${rateText}`;
+    },
+    getUnderRemodeledTargetText(row: ItemComparisonRow): string {
+      const target = this.itemUseTopCohort ? row.topCohortAvgRemodel : row.serverAvgRemodel;
+      return target !== null ? `★${row.ownedMaxStar} → ★${target.toFixed(1)}` : `★${row.ownedMaxStar} → -`;
     },
     translate(v: string): string {
       return v ? `${this.$t(v)}` : '';

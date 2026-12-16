@@ -341,6 +341,7 @@ export default Vue.extend({
     value: { type: Boolean, required: true },
     mode: { type: String as PropType<'orig' | 'ship' | 'item'>, required: true },
     targetId: { type: Number, required: true },
+    initialLevel: { type: Number, default: 0 },
     analyzeResult: { type: Object as PropType<AnalyzeResultV2>, required: true },
     shipMasterMap: { type: Map as PropType<Map<number, ShipMaster>>, required: true },
     itemMasterMap: { type: Map as PropType<Map<number, ItemMaster>>, required: true },
@@ -359,6 +360,9 @@ export default Vue.extend({
       this.syncDefaultManualLevel();
     },
     mode() {
+      this.syncDefaultManualLevel();
+    },
+    initialLevel() {
       this.syncDefaultManualLevel();
     },
     value(open: boolean) {
@@ -523,6 +527,10 @@ export default Vue.extend({
         const idx = s.hpoc !== undefined ? 11 : 10;
         rows.splice(idx, 0, { header: '対潜改修率_所持者', value: `${((100 * s.asoc) / owners).toFixed(1)} % (${s.asoc.toLocaleString()})` });
       }
+      if (s.eav !== undefined && s.edv !== undefined) {
+        rows.push({ header: '合算EXP平均', value: Math.round(s.eav).toLocaleString() });
+        rows.push({ header: '合算EXP標準偏差', value: Math.round(s.edv).toLocaleString() });
+      }
       return rows;
     },
     origFormRows(): { master: ShipMaster; rate: string; totalCount: number; avgLevel: number }[] {
@@ -551,7 +559,7 @@ export default Vue.extend({
       if (!this.shipStat) return [];
       const s = this.shipStat;
       const base = Math.max(1, this.analyzeResult.meta.shipCount);
-      return [
+      const rows = [
         { header: '在籍率', value: `${((100 * s.oc) / base).toFixed(1)} % (${s.oc.toLocaleString()})` },
         { header: 'ケッコン率', value: `${((100 * s.mc) / base).toFixed(1)} % (${s.mc.toLocaleString()})` },
         { header: '総在籍数', value: s.tc.toLocaleString() },
@@ -567,17 +575,24 @@ export default Vue.extend({
         { header: 'Lv中央値', value: String(s.md) },
         { header: 'Lv標準偏差', value: s.dv.toFixed(1) },
       ];
+      if (s.eav !== undefined && s.edv !== undefined) {
+        rows.push({ header: '合算EXP平均', value: Math.round(s.eav).toLocaleString() });
+        rows.push({ header: '合算EXP標準偏差', value: Math.round(s.edv).toLocaleString() });
+      }
+      return rows;
     },
     itemCohortComparison(): { label: string; allVal: string; topVal: string }[] {
       if (!this.itemStat) return [];
       const cohort = this.analyzeResult.topCohort?.items?.[String(this.itemStat.i)];
       if (!cohort) return [];
       const base = Math.max(1, this.analyzeResult.meta.itemCount);
-      const maxRate = this.itemStat.ro ? ((100 * this.itemStat.ro[2]) / base).toFixed(1) : '0.0';
+      const hasRemodelStat = !!(this.itemStat.rm || this.itemStat.ro || this.itemStat.ar !== undefined);
+      const maxRate = this.itemStat.ro !== undefined ? `${((100 * this.itemStat.ro[2]) / base).toFixed(1)}%` : '-';
+      const avgRemodel = this.itemStat.ar !== undefined ? `★${this.itemStat.ar.toFixed(2)}` : '-';
       return [
         { label: '所持率', allVal: `${((100 * this.itemStat.oc) / base).toFixed(1)}%`, topVal: `${cohort[0].toFixed(1)}%` },
-        { label: '★10所持率', allVal: `${maxRate}%`, topVal: `${cohort[1].toFixed(1)}%` },
-        { label: '平均改修値', allVal: `★${(this.itemStat.ar ?? 0).toFixed(2)}`, topVal: `★${cohort[2].toFixed(2)}` },
+        { label: '★10所持率', allVal: maxRate, topVal: hasRemodelStat ? `${cohort[1].toFixed(1)}%` : '-' },
+        { label: '平均改修値', allVal: avgRemodel, topVal: hasRemodelStat ? `★${cohort[2].toFixed(2)}` : '-' },
       ];
     },
     itemDetailRows(): { header: string; value: string }[] {
@@ -628,7 +643,9 @@ export default Vue.extend({
   },
   methods: {
     syncDefaultManualLevel() {
-      if (this.mode === 'orig' && this.myOrigMaxLevel > 0) {
+      if (this.initialLevel > 0 && this.initialLevel <= this.maxLevel) {
+        this.manualLevel = this.initialLevel;
+      } else if (this.mode === 'orig' && this.myOrigMaxLevel > 0) {
         this.manualLevel = this.myOrigMaxLevel;
       } else if (this.mode === 'ship' && this.myShipStocks.length > 0) {
         this.manualLevel = Math.max(...this.myShipStocks.map((s) => s.level));

@@ -93,6 +93,10 @@ export interface AnalyzeOrigShipV2 {
   me1: number;
   /** 1提督のorig合算最多EXP */
   met: number;
+  /** 1提督のorig合算EXP平均（サーバー拡張対応） */
+  eav?: number;
+  /** 1提督のorig合算EXP標準偏差（サーバー拡張対応） */
+  edv?: number;
 }
 
 export interface AnalyzeConvertV2 {
@@ -121,6 +125,10 @@ export interface AnalyzeShipV2 {
   md: number;
   dv: number;
   me: number;
+  /** 1提督の形態別合算EXP平均（サーバー拡張対応） */
+  eav?: number;
+  /** 1提督の形態別合算EXP標準偏差（サーバー拡張対応） */
+  edv?: number;
 }
 
 export interface AnalyzeItemV2 {
@@ -349,6 +357,8 @@ export function validateAnalyzeResultV2(raw: unknown): raw is AnalyzeResultV2 {
       || !isFiniteNumber(o.md)
       || !isFiniteNumber(o.dv)
       || !isValidNumberArray(o.lh)
+      || (o.eav !== undefined && !isFiniteNumber(o.eav))
+      || (o.edv !== undefined && !isFiniteNumber(o.edv))
     ) {
       return false;
     }
@@ -382,6 +392,8 @@ export function validateAnalyzeResultV2(raw: unknown): raw is AnalyzeResultV2 {
       || !isFiniteNumber(s.av)
       || !isFiniteNumber(s.md)
       || !isFiniteNumber(s.dv)
+      || (s.eav !== undefined && !isFiniteNumber(s.eav))
+      || (s.edv !== undefined && !isFiniteNumber(s.edv))
     ) {
       return false;
     }

@@ -149,8 +149,8 @@
         <template v-slot:item="{ item }">
           <tr
             class="clickable-row"
-            @click="openRowDetail(item.targetId)"
-            @keypress.enter="openRowDetail(item.targetId)"
+            @click="openRowDetail(item)"
+            @keypress.enter="openRowDetail(item)"
           >
             <td class="py-1 pr-1 name-col">
               <div class="d-flex align-center">
@@ -499,6 +499,8 @@ interface MyOrigSummary {
 interface MyIdSummary {
   count: number;
   maxLevel: number;
+  hasEx: boolean;
+  hasLuck: boolean;
 }
 
 interface OrigTableRow {
@@ -597,6 +599,9 @@ export default Vue.extend({
           this.sortBy = ['luckRateOwner'];
           this.sortDesc = [true];
         }
+      } else if (val === 'ownedNoEx') {
+        this.sortBy = ['exRateTotal'];
+        this.sortDesc = [true];
       }
     },
     unitMode() {
@@ -691,12 +696,21 @@ export default Vue.extend({
       const map = new Map<number, MyIdSummary>();
       for (let i = 0; i < this.shipStock.length; i += 1) {
         const stock = this.shipStock[i];
+        const isMarried = stock.level > 99;
+        const hasLuck = (!isMarried && stock.improvement.luck > 0) || (isMarried && stock.improvement.luck >= 7);
         const cur = map.get(stock.id);
         if (!cur) {
-          map.set(stock.id, { count: 1, maxLevel: stock.level });
+          map.set(stock.id, {
+            count: 1,
+            maxLevel: stock.level,
+            hasEx: stock.releaseExpand,
+            hasLuck,
+          });
         } else {
           cur.count += 1;
           if (stock.level > cur.maxLevel) cur.maxLevel = stock.level;
+          if (stock.releaseExpand) cur.hasEx = true;
+          if (hasLuck) cur.hasLuck = true;
         }
       }
       return map;
@@ -833,9 +847,8 @@ export default Vue.extend({
 
         const name = this.getShipName(master, true);
         if (kw && !name.toLowerCase().includes(kw) && !master.yomi.includes(kw)) continue;
-        const origId = master.originalId || master.id;
         const myIdSummary = this.myIdSummaryMap.get(stat.i) || null;
-        if (!this.matchesMyFilter(origId, myIdSummary !== null, myIdSummary?.count ?? 0)) continue;
+        if (!this.matchesIdMyFilter(myIdSummary)) continue;
 
         rows.push({
           targetId: stat.i,
@@ -972,14 +985,23 @@ export default Vue.extend({
       if (!group || !group.length) return false;
       return group.some((m) => typeSet.has(m.type));
     },
-    matchesMyFilter(origId: number, idOwnedFlag: boolean, idCount: number): boolean {
+    matchesOrigMyFilter(origId: number): boolean {
       if (!this.hasMyShips || this.myFilter === 'all') return true;
       const mine = this.myOrigSummaryMap.get(origId);
-      if (this.myFilter === 'owned') return this.unitMode === 'id' ? idOwnedFlag : !!mine;
-      if (this.myFilter === 'unowned') return this.unitMode === 'id' ? !idOwnedFlag : !mine;
+      if (this.myFilter === 'owned') return !!mine;
+      if (this.myFilter === 'unowned') return !mine;
       if (this.myFilter === 'ownedNoEx') return !!(mine && !mine.hasEx);
       if (this.myFilter === 'ownedNoLuck') return !!(mine && !mine.hasLuck);
-      if (this.myFilter === 'ownedSingle') return this.unitMode === 'id' ? idCount === 1 : !!(mine && mine.count === 1);
+      if (this.myFilter === 'ownedSingle') return !!(mine && mine.count === 1);
+      return true;
+    },
+    matchesIdMyFilter(summary: MyIdSummary | null): boolean {
+      if (!this.hasMyShips || this.myFilter === 'all') return true;
+      if (this.myFilter === 'owned') return !!summary;
+      if (this.myFilter === 'unowned') return !summary;
+      if (this.myFilter === 'ownedNoEx') return !!(summary && !summary.hasEx);
+      if (this.myFilter === 'ownedNoLuck') return !!(summary && !summary.hasLuck);
+      if (this.myFilter === 'ownedSingle') return !!(summary && summary.count === 1);
       return true;
     },
     matchesOrigCommonFilter(origId: number, name: string, master: ShipMaster): boolean {
@@ -992,8 +1014,7 @@ export default Vue.extend({
         const hitName = name.toLowerCase().includes(kw) || group.some((m) => m.name.toLowerCase().includes(kw) || m.yomi.includes(kw));
         if (!hitName) return false;
       }
-      const mine = this.myOrigSummaryMap.get(origId);
-      return this.matchesMyFilter(origId, !!mine, mine?.count ?? 0);
+      return this.matchesOrigMyFilter(origId);
     },
     getScatterMetric(s: AnalyzeOrigShipV2, key: ScatterAxisKey, base: number): number {
       const owners = Math.max(1, s.oc);
@@ -1010,8 +1031,13 @@ export default Vue.extend({
       const multiOwners = s.cd[1] + s.cd[2] + s.cd[3];
       return Math.round((1000 * multiOwners) / base) / 10;
     },
-    openRowDetail(id: number) {
-      this.$emit('open-detail', { mode: this.unitMode === 'orig' ? 'orig' : 'ship', id });
+    openRowDetail(item: OrigTableRow | IdTableRow) {
+      const level = 'mySummary' in item ? (item.mySummary?.maxLevel ?? 0) : (item.myIdSummary?.maxLevel ?? 0);
+      this.$emit('open-detail', {
+        mode: this.unitMode === 'orig' ? 'orig' : 'ship',
+        id: item.targetId,
+        level,
+      });
     },
     translate(v: string): string {
       return v ? `${this.$t(v)}` : '';
