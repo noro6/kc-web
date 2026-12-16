@@ -294,6 +294,8 @@ import AdmiralCarteTab from './statics/AdmiralCarteTab.vue';
 import ShipAnalysisTab from './statics/ShipAnalysisTab.vue';
 import ItemAnalysisTab from './statics/ItemAnalysisTab.vue';
 
+const CONTRIBUTE_DIALOG_SUPPRESS_INTERVAL = 1000 * 60 * 60 * 24 * 30 * 5;
+
 export default Vue.extend({
   name: 'FleetStatics',
   components: {
@@ -390,6 +392,11 @@ export default Vue.extend({
       return !!(this.shipStock && this.shipStock.length && this.itemStock && this.itemStock.length);
     },
     canOpenContributeDialog(): boolean {
+      const setting = this.$store.state.siteSetting as SiteSetting;
+      const lastSubmittedAt = setting.lastStaticsSubmittedAt ?? 0;
+      if (lastSubmittedAt && Date.now() - lastSubmittedAt < CONTRIBUTE_DIALOG_SUPPRESS_INTERVAL) {
+        return false;
+      }
       return !this.isTempStockMode && this.hasBothStocks && !this.hasManualData && !this.isSubmitted;
     },
     analyzeResult(): AnalyzeResultV2 | null {
@@ -448,6 +455,8 @@ export default Vue.extend({
           itemRemodelStars: dist(),
           itemMaxRemodels: dist(),
           itemUniqueCount: dist(),
+          itemRemodeledUniqueCount: dist(),
+          itemTotalCount: dist(),
           byShipType: [],
           byShipClass: {},
         },
@@ -587,6 +596,9 @@ export default Vue.extend({
           if (this.stockVersion === startVersion) {
             this.isSubmitted = true;
           }
+          const latestSetting = this.$store.state.siteSetting as SiteSetting;
+          latestSetting.lastStaticsSubmittedAt = Date.now();
+          this.$store.dispatch('updateSetting', latestSetting);
           this.confirmDialog = false;
           this.contributeDialog = false;
         } else {

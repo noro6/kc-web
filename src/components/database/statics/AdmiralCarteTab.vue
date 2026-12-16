@@ -35,7 +35,7 @@
             </v-btn>
           </div>
           <div class="d-flex flex-wrap mt-2">
-            <v-tooltip v-for="badge in displayTitles" :key="badge.id" bottom>
+            <v-tooltip v-for="badge in displayTitles" :key="badge.id" bottom color="black">
               <template v-slot:activator="{ on, attrs }">
                 <span
                   v-bind="attrs"
@@ -157,14 +157,15 @@
                     background-color="rgba(128,128,128,0.22)"
                   />
                 </td>
-                <td class="text-center py-1">
-                  <v-chip x-small dark :color="getTopPercentColor(row.topPercent)">
+                <td class="text-center py-2">
+                  <v-chip small dark class="metric-chip metric-chip-percent" :color="getTopPercentColor(row.topPercent)">
                     {{ statNum(row.topPercent, 1, '%') }}
                   </v-chip>
                 </td>
-                <td class="text-center py-1">
+                <td class="text-center py-2">
                   <v-chip
-                    x-small
+                    small
+                    class="metric-chip metric-chip-deviation"
                     :color="getChipColor(row.deviation)"
                     :light="row.deviation <= 55 && row.deviation > 38"
                     :dark="row.deviation > 55 || row.deviation <= 38"
@@ -216,7 +217,19 @@
                 <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
                 <td class="py-1 pr-0">
                   <div class="d-flex align-center">
-                    <v-img :src="`./img/ship/banner/${row.data.id}.png`" height="28" width="112" class="flex-grow-0" />
+                    <div class="fav-banner-wrap flex-grow-0">
+                      <v-img :src="`./img/ship/banner/${row.data.id}.png`" height="28" width="112" />
+                      <div
+                        v-if="row.ribbonCount > 0"
+                        class="fav-sp-item-img"
+                        :class="{ 'shifted-left': row.tasukiCount > 0 }"
+                      >
+                        <v-img :src="'./img/util/miiro_min.png'" height="28" width="17" />
+                      </div>
+                      <div v-if="row.tasukiCount > 0" class="fav-sp-item-img">
+                        <v-img :src="'./img/util/tasuki_min.png'" height="28" width="17" />
+                      </div>
+                    </div>
                     <div class="ml-1 min-width-0">
                       <div class="caption text-truncate ship-label">{{ getShipName(row.data) }}</div>
                       <div class="d-flex flex-wrap">
@@ -427,7 +440,7 @@
           <v-btn-toggle v-model="itemUseTopCohort" mandatory class="ml-2">
             <v-btn :value="false" small>{{ $t('Database.全体基準') }}</v-btn>
             <v-btn :value="true" small>
-              <v-tooltip bottom>
+              <v-tooltip bottom color="black">
                 <template v-slot:activator="{ on, attrs }">
                   <span v-bind="attrs" v-on="on" class="d-inline-flex align-center">
                     {{ $t('Database.上位20%提督基準') }}
@@ -705,7 +718,7 @@
             <span class="caption text--secondary mr-2 my-1">
               {{ $t('Database.カード表示称号') }} ({{ cardBadges.length }}/4)
             </span>
-            <v-tooltip v-for="badge in profile.titles" :key="`ctl_${badge.id}`" bottom>
+            <v-tooltip v-for="badge in profile.titles" :key="`ctl_${badge.id}`" bottom color="black">
               <template v-slot:activator="{ on, attrs }">
                 <v-chip
                   v-bind="attrs"
@@ -874,7 +887,26 @@
                   <div class="share-list-rows">
                     <div v-for="(fav, idx) in shipComp.favorites.slice(0, 3)" :key="`sf_${fav.origId}`" class="share-ship-row">
                       <span class="share-rank" :style="{ color: getRankMedalColor(idx, activeTheme.isLight) }">#{{ idx + 1 }}</span>
-                      <img :src="`./img/ship/banner/${fav.data.id}.png`" height="20" width="80" class="share-banner-img" alt="" />
+                      <div class="share-banner-wrap">
+                        <img :src="`./img/ship/banner/${fav.data.id}.png`" height="20" width="80" class="share-banner-img" alt="" />
+                        <img
+                          v-if="fav.ribbonCount > 0"
+                          :src="'./img/util/miiro_min.png'"
+                          height="20"
+                          width="12"
+                          class="share-sp-item-img"
+                          :class="{ 'shifted-left': fav.tasukiCount > 0 }"
+                          alt=""
+                        />
+                        <img
+                          v-if="fav.tasukiCount > 0"
+                          :src="'./img/util/tasuki_min.png'"
+                          height="20"
+                          width="12"
+                          class="share-sp-item-img"
+                          alt=""
+                        />
+                      </div>
                       <span class="share-name">{{ getShipName(fav.data) }}</span>
                       <span v-if="formatFavoriteCardMeta(fav)" class="share-count-sub" :style="{ color: activeTheme.textMuted }">{{ formatFavoriteCardMeta(fav) }}</span>
                       <span class="share-meta" :style="{ color: activeTheme.accent }">Lv.{{ fav.maxLevel }}</span>
@@ -1211,6 +1243,22 @@
 .position-col {
   min-width: 110px;
 }
+.metric-chip {
+  height: auto !important;
+  padding: 4px 1px 3px 1px !important;
+  font-size: 11px !important;
+  font-weight: 500;
+  line-height: 1.3 !important;
+  font-variant-numeric: tabular-nums;
+}
+.metric-chip-percent {
+  min-width: 48px;
+  justify-content: center !important;
+}
+.metric-chip-deviation {
+  min-width: 48px;
+  justify-content: center !important;
+}
 .clickable-row {
   cursor: pointer;
 }
@@ -1219,6 +1267,22 @@
 }
 .ship-label {
   max-width: 130px;
+}
+.fav-banner-wrap {
+  position: relative;
+  width: 112px;
+  height: 28px;
+}
+.fav-sp-item-img {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 17px;
+  height: 28px;
+  pointer-events: none;
+}
+.fav-sp-item-img.shifted-left {
+  right: 15px;
 }
 .ship-sub-meta {
   font-size: 11px;
@@ -1606,9 +1670,29 @@
   height: 22px;
   font-size: 12px;
 }
+.share-banner-wrap {
+  position: relative;
+  width: 80px;
+  height: 20px;
+  border-radius: 2px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
 .share-banner-img {
+  display: block;
   border-radius: 2px;
   flex-shrink: 0;
+}
+.share-sp-item-img {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 12px;
+  height: 20px;
+  pointer-events: none;
+}
+.share-sp-item-img.shifted-left {
+  right: 11px;
 }
 .share-rank {
   width: 22px;
@@ -2132,6 +2216,7 @@ export default Vue.extend({
         this.shipMasterMap,
         this.origGroups,
         this.analyzeResult,
+        this.itemMasterMap,
       );
     },
     displayTitles(): AdmiralTitleBadge[] {
@@ -2147,15 +2232,14 @@ export default Vue.extend({
       return this.profile.hasItemData;
     },
     visibleMetrics(): OverallMetricComparison[] {
+      const itemHiddenKeys = new Set(['itemRemodelStars', 'itemMaxRemodels', 'itemUniqueCount', 'itemRemodeledUniqueCount', 'itemTotalCount']);
       const base = this.hasMyItems
         ? this.profile.metrics
-        : this.profile.metrics.filter(
-          (m) => m.key !== 'itemRemodelStars' && m.key !== 'itemMaxRemodels' && m.key !== 'itemUniqueCount',
-        );
+        : this.profile.metrics.filter((m) => !itemHiddenKeys.has(m.key));
       if (this.metricCategory === 'all') return base;
       const fleetKeys = new Set(['totalExp', 'shipTotal', 'lv99PlusCount', 'lv99Rate', 'avgLevel', 'uniqueOrigCount', 'multiOrigCount', 'marriageTotal']);
       const modKeys = new Set(['exSlotTotal', 'improveLuck', 'improveHp', 'improveAsw', 'maruyu', 'blueprints', 'actionReports', 'catapults']);
-      const itemKeys = new Set(['itemRemodelStars', 'itemMaxRemodels', 'itemUniqueCount']);
+      const itemKeys = itemHiddenKeys;
       if (this.metricCategory === 'fleet') return base.filter((m) => fleetKeys.has(m.key));
       if (this.metricCategory === 'mod') return base.filter((m) => modKeys.has(m.key));
       return base.filter((m) => itemKeys.has(m.key));
@@ -2802,7 +2886,6 @@ export default Vue.extend({
     formatFavoriteTags(row: FavoriteShipRow, includeLevel = true): string[] {
       if (this.preview) {
         const quiet: string[] = [];
-        if (row.exCount > 0) quiet.push(`${this.$t('Database.補強増設')}`);
         if (row.ribbonCount > 0) quiet.push(`${this.$t('Database.リボン短')}`);
         if (row.tasukiCount > 0) quiet.push(`${this.$t('Database.たすき短')}`);
         return quiet;
@@ -2810,7 +2893,6 @@ export default Vue.extend({
       const tags: string[] = [];
       if (includeLevel) tags.push(`Lv${row.maxLevel}`);
       if (row.count >= 2) tags.push(`${row.count}${this.$t('Database.隻')}`);
-      if (row.exCount > 0) tags.push(`${this.$t('Database.補強増設')}`);
       if (row.totalLuck >= 3) tags.push(`${this.$t('Common.運')}+${row.totalLuck}`);
       if (row.totalHp > 0) tags.push(`${this.$t('Common.耐久')}+${row.totalHp}`);
       if (row.totalAsw > 0) tags.push(`${this.$t('Common.対潜')}+${row.totalAsw}`);
@@ -2827,11 +2909,11 @@ export default Vue.extend({
       if (fav.totalLuck >= 3) {
         parts.push(`${this.$t('Common.運')}+${fav.totalLuck}`);
       }
+      if (fav.totalAsw > 0) {
+        parts.push(`${this.$t('Common.対潜')}+${fav.totalAsw}`);
+      }
       if (!parts.length && fav.totalHp > 0) {
         parts.push(`${this.$t('Common.耐久')}+${fav.totalHp}`);
-      }
-      if (!parts.length && fav.exCount > 0) {
-        parts.push(`${this.$t('Database.補強増設')}`);
       }
       return parts.join(' · ');
     },

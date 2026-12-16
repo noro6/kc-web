@@ -1020,11 +1020,16 @@ export default Vue.extend({
     submitStaticsInBackground(userId: string, ships: string, items: string) {
       this.staticsSubmitQueue = this.staticsSubmitQueue.then(async () => {
         try {
-          await UserStockShare.submit({
+          const res = await UserStockShare.submit({
             userId,
             ships,
             items,
           });
+          if (res.ok) {
+            const setting = this.$store.state.siteSetting as SiteSetting;
+            setting.lastStaticsSubmittedAt = Date.now();
+            this.$store.dispatch('updateSetting', setting);
+          }
         } catch (error) {
           console.error(error);
         }
