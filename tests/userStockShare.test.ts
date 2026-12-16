@@ -120,6 +120,10 @@ function createValidPayload(): AnalyzeResultV2 {
 describe('userStockShare validateAnalyzeResultV2', () => {
   it('正常な v2 レスポンス（新分布・titles 含む / 省略両方）を受け入れる', () => {
     const valid = createValidPayload();
+    valid.origShips[0].eav = 1000;
+    valid.origShips[0].edv = 250;
+    valid.ships[0].eav = 900;
+    valid.ships[0].edv = 200;
     equal(validateAnalyzeResultV2(valid), true);
 
     delete valid.titles;
@@ -164,5 +168,13 @@ describe('userStockShare validateAnalyzeResultV2', () => {
     const badTitles = createValidPayload() as unknown as { titles: Record<string, unknown>[] };
     badTitles.titles[0].earnedRate = Number.NaN;
     equal(validateAnalyzeResultV2(badTitles), false);
+
+    const badOrigExp = createValidPayload();
+    badOrigExp.origShips[0].eav = Number.NaN;
+    equal(validateAnalyzeResultV2(badOrigExp), false);
+
+    const badShipExp = createValidPayload();
+    badShipExp.ships[0].edv = Number.POSITIVE_INFINITY;
+    equal(validateAnalyzeResultV2(badShipExp), false);
   });
 });

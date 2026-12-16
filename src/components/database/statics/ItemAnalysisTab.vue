@@ -118,17 +118,17 @@
               <td class="text-right caption heat-cell" :style="heatStyle(item.multiRate, 'teal')">{{ item.multiRate.toFixed(1) }}%</td>
               <td class="text-right caption">{{ item.ownerAvg.toFixed(2) }}</td>
               <td class="text-right caption">
-                <span v-if="item.hasRemodelData" class="teal--text text--accent-4">★{{ item.avgRemodel.toFixed(2) }}</span>
+                <span v-if="item.avgRemodel !== null" class="teal--text text--accent-4">★{{ item.avgRemodel.toFixed(2) }}</span>
                 <span v-else class="text--disabled">-</span>
               </td>
-              <td class="text-right caption heat-cell" :style="item.hasRemodelData ? heatStyle(item.lv6PlusRate, 'cyan') : {}">
-                {{ item.hasRemodelData ? `${item.lv6PlusRate.toFixed(1)}%` : '-' }}
+              <td class="text-right caption heat-cell" :style="item.lv6PlusRate !== null ? heatStyle(item.lv6PlusRate, 'cyan') : {}">
+                {{ item.lv6PlusRate !== null ? `${item.lv6PlusRate.toFixed(1)}%` : '-' }}
               </td>
-              <td class="text-right caption heat-cell" :style="item.hasRemodelData ? heatStyle(item.maxStarRate, 'indigo') : {}">
-                {{ item.hasRemodelData ? `${item.maxStarRate.toFixed(1)}%` : '-' }}
+              <td class="text-right caption heat-cell" :style="item.maxStarRate !== null ? heatStyle(item.maxStarRate, 'indigo') : {}">
+                {{ item.maxStarRate !== null ? `${item.maxStarRate.toFixed(1)}%` : '-' }}
               </td>
-              <td class="text-right caption heat-cell" :style="item.topMaxStarRate > 0 ? heatStyle(item.topMaxStarRate, 'deep-purple') : {}">
-                {{ item.topMaxStarRate > 0 ? `${item.topMaxStarRate.toFixed(1)}%` : '-' }}
+              <td class="text-right caption heat-cell" :style="item.topMaxStarRate !== null ? heatStyle(item.topMaxStarRate, 'deep-purple') : {}">
+                {{ item.topMaxStarRate !== null ? `${item.topMaxStarRate.toFixed(1)}%` : '-' }}
               </td>
               <td v-if="hasMyItems" class="text-right caption text-no-wrap">
                 <template v-if="item.mySummary && item.mySummary.total > 0">
@@ -222,6 +222,7 @@ import Const from '@/classes/const';
 import ItemMaster from '@/classes/item/itemMaster';
 import ItemStock from '@/classes/item/itemStock';
 import { AnalyzeItemV2, AnalyzeResultV2 } from '@/classes/saveData/userStockShare';
+import { hasAnyOwnedItem } from '@/classes/fleet/fleetStaticsHelper';
 
 type PracticalFilter = 'all' | 'remodelable' | 'owned' | 'unowned' | 'ownedNotMax' | 'ownedHasMax';
 
@@ -240,10 +241,10 @@ interface ItemTableRow {
   multiRate: number;
   ownerAvg: number;
   hasRemodelData: boolean;
-  avgRemodel: number;
-  lv6PlusRate: number;
-  maxStarRate: number;
-  topMaxStarRate: number;
+  avgRemodel: number | null;
+  lv6PlusRate: number | null;
+  maxStarRate: number | null;
+  topMaxStarRate: number | null;
   remodelTotalCount: number;
   remodelAvgCount: number;
   remodelMaxCount: number;
@@ -256,6 +257,7 @@ interface DataTableHeader {
   value: string;
   align?: 'start' | 'end' | 'center';
   sortable?: boolean;
+  sort?: (a: number | null, b: number | null) => number;
 }
 
 const HEAT_RGBA: Record<string, string> = {
@@ -310,7 +312,7 @@ export default Vue.extend({
       return Const.ITEM_TYPES_ALT.map((d) => ({ id: d.id, types: d.types }));
     },
     hasMyItems(): boolean {
-      return this.itemStock.length > 0;
+      return hasAnyOwnedItem(this.itemStock);
     },
     hasActiveFilters(): boolean {
       return !!(this.keyword || this.selectedTypeIds.length || this.practicalFilter !== 'all' || this.selectedRemodel !== -1);
@@ -385,15 +387,16 @@ export default Vue.extend({
         return cols;
       }
 
+      const nullableSort = (a: number | null, b: number | null): number => (a ?? -1) - (b ?? -1);
       const cols: DataTableHeader[] = [
         ...base,
         { text: `${this.$t('Database.所持率')}`, value: 'ownRate', align: 'end' },
         { text: `${this.$t('Database.複数持ち率')}`, value: 'multiRate', align: 'end' },
         { text: `${this.$t('Database.実所持者平均')}`, value: 'ownerAvg', align: 'end' },
-        { text: `${this.$t('Database.平均改修値')}`, value: 'avgRemodel', align: 'end' },
-        { text: `${this.$t('Database.★6以上所持率')}`, value: 'lv6PlusRate', align: 'end' },
-        { text: `${this.$t('Database.★10所持率')}`, value: 'maxStarRate', align: 'end' },
-        { text: `${this.$t('Database.上位20%★10所持率')}`, value: 'topMaxStarRate', align: 'end' },
+        { text: `${this.$t('Database.平均改修値')}`, value: 'avgRemodel', align: 'end', sort: nullableSort },
+        { text: `${this.$t('Database.★6以上所持率')}`, value: 'lv6PlusRate', align: 'end', sort: nullableSort },
+        { text: `${this.$t('Database.★10所持率')}`, value: 'maxStarRate', align: 'end', sort: nullableSort },
+        { text: `${this.$t('Database.上位20%★10所持率')}`, value: 'topMaxStarRate', align: 'end', sort: nullableSort },
       ];
       if (this.hasMyItems) cols.push({ text: `${this.$t('Database.あなたの所持')}`, value: 'myTotal', align: 'end', sortable: false });
       return cols;
@@ -449,6 +452,7 @@ export default Vue.extend({
 
         const multiOwners = stat.cd[1] + stat.cd[2] + stat.cd[3];
         const cohort = this.analyzeResult.topCohort?.items?.[String(stat.i)];
+        const hasTopCohort = (this.analyzeResult.topCohort?.itemCount ?? 0) > 0 && cohort !== undefined;
 
         rows.push({
           master,
@@ -458,10 +462,10 @@ export default Vue.extend({
           multiRate: (100 * multiOwners) / base,
           ownerAvg: stat.tc / Math.max(1, stat.oc),
           hasRemodelData,
-          avgRemodel: stat.ar ?? 0,
-          lv6PlusRate: (100 * (stat.ro?.[1] ?? 0)) / base,
-          maxStarRate: (100 * (stat.ro?.[2] ?? 0)) / base,
-          topMaxStarRate: cohort ? cohort[1] : 0,
+          avgRemodel: stat.ar !== undefined ? stat.ar : null,
+          lv6PlusRate: stat.ro !== undefined ? (100 * stat.ro[1]) / base : null,
+          maxStarRate: stat.ro !== undefined ? (100 * stat.ro[2]) / base : null,
+          topMaxStarRate: hasTopCohort && hasRemodelData ? cohort[1] : null,
           remodelTotalCount,
           remodelAvgCount: remodelTotalCount / base,
           remodelMaxCount,

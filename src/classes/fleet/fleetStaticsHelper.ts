@@ -8,6 +8,7 @@ import {
   AnalyzeItemV2,
   AnalyzeOrigShipV2,
   AnalyzeResultV2,
+  AnalyzeShipV2,
   DistStatV2,
 } from '../saveData/userStockShare';
 
@@ -43,9 +44,11 @@ export interface AdmiralTitleBadge {
 export interface AdmiralProfileResult {
   metrics: OverallMetricComparison[];
   /** 総合6軸レーダー用パーセンタイル [総EXP, ケッコン, 近代化改修, 補強増設, 装備改修力, 艦隊厚み] */
-  radarSixUser: number[];
+  radarSixUser: (number | null)[];
   radarSixMedian: number[];
   radarSixTop10: number[];
+  /** 実所持装備が1つ以上登録されているか */
+  hasItemData: boolean;
   /** 艦種別経験値シェア (%) */
   shipTypeUserShares: number[];
   shipTypeServerShares: number[];
@@ -89,6 +92,18 @@ export interface ShipExpRankingRow {
   serverMaxExpTotal: number;
 }
 
+export interface ShipExpDeviationRow {
+  data: ShipMaster;
+  origId: number;
+  maxLevel: number;
+  count: number;
+  totalExp: number;
+  deviation: number;
+  color: string;
+  isLight: boolean;
+  isDark: boolean;
+}
+
 export interface RareOrMissingShipRow {
   data: ShipMaster;
   origId: number;
@@ -104,11 +119,11 @@ export interface ItemComparisonRow {
   ownedMaxStar: number;
   ownedMaxStarCount: number;
   serverRate: number;
-  serverMaxStarRate: number;
-  serverAvgRemodel: number;
-  topCohortRate: number;
-  topCohortMaxStarRate: number;
-  topCohortAvgRemodel: number;
+  serverMaxStarRate: number | null;
+  serverAvgRemodel: number | null;
+  topCohortRate: number | null;
+  topCohortMaxStarRate: number | null;
+  topCohortAvgRemodel: number | null;
   rareScore: number;
   gap: number;
 }
@@ -145,9 +160,88 @@ interface FavoriteScoreInput {
   effectiveLuck: number;
   hpSum: number;
   aswSum: number;
+  highAswCount: number;
   exCount: number;
   ribbonCount: number;
   tasukiCount: number;
+}
+
+interface AggregatedOrigShip extends FavoriteScoreInput {
+  origId: number;
+  bestMaster: ShipMaster;
+  levelSum: number;
+  expSum: number;
+}
+
+/** 実所持数が1以上の装備が存在するか判定 */
+export function hasAnyOwnedItem(itemStock: readonly ItemStock[]): boolean {
+  for (let i = 0; i < itemStock.length; i += 1) {
+    const { num } = itemStock[i];
+    for (let r = 0; r < num.length; r += 1) {
+      if ((num[r] || 0) > 0) return true;
+    }
+  }
+  return false;
+}
+
+/** origId 単位で自分の在籍艦娘を集約 */
+function aggregateMyShipsByOrig(
+  shipStock: readonly ShipStock[],
+  shipMasterMap: ReadonlyMap<number, ShipMaster>,
+): Map<number, AggregatedOrigShip> {
+  const myByOrig = new Map<number, AggregatedOrigShip>();
+  for (let i = 0; i < shipStock.length; i += 1) {
+    const stock = shipStock[i];
+    const master = shipMasterMap.get(stock.id);
+    if (!master) continue;
+    const origId = master.originalId || master.id;
+    const isMarried = stock.level > 99;
+    const effLuck = isMarried ? Math.max(0, stock.improvement.luck - 4.5) : stock.improvement.luck;
+    const isHighAsw = master.minAsw >= 1 && stock.improvement.asw >= 8;
+    let ribbon = 0;
+    let tasuki = 0;
+    if (stock.spEffectItems) {
+      for (let k = 0; k < stock.spEffectItems.length; k += 1) {
+        if (stock.spEffectItems[k].kind === 1) ribbon += 1;
+        else if (stock.spEffectItems[k].kind === 2) tasuki += 1;
+      }
+    }
+
+    const cur = myByOrig.get(origId);
+    if (!cur) {
+      myByOrig.set(origId, {
+        origId,
+        bestMaster: master,
+        maxLevel: stock.level,
+        levelSum: stock.level,
+        count: 1,
+        expSum: stock.exp,
+        exCount: stock.releaseExpand ? 1 : 0,
+        effectiveLuck: effLuck,
+        hpSum: stock.improvement.hp,
+        aswSum: stock.improvement.asw,
+        highAswCount: isHighAsw ? 1 : 0,
+        ribbonCount: ribbon,
+        tasukiCount: tasuki,
+      });
+    } else {
+      cur.count += 1;
+      cur.levelSum += stock.level;
+      cur.expSum += stock.exp;
+      if (stock.level > cur.maxLevel || (stock.level === cur.maxLevel && master.version > cur.bestMaster.version)) {
+        cur.maxLevel = stock.level;
+        cur.bestMaster = master;
+      }
+      if (stock.releaseExpand) cur.exCount += 1;
+      cur.effectiveLuck += effLuck;
+      cur.hpSum += stock.improvement.hp;
+      cur.aswSum += stock.improvement.asw;
+      if (isHighAsw) cur.highAswCount += 1;
+      cur.ribbonCount += ribbon;
+      cur.tasukiCount += tasuki;
+    }
+  }
+  return myByOrig;
 }
 
 /** 偏愛度スコア。ランキングと称号の最終拾い上げで同じ式を使う */
@@ -157,9 +251,9 @@ function calcFavoriteScore(entry: FavoriteScoreInput, stat: { av: number; dv: nu
   const marryBonus = entry.maxLevel >= 100 ? 8 + Math.max(0, (entry.maxLevel - 100) * 0.25) : 0;
   const luckBonus = entry.effectiveLuck * 0.65;
   const hpBonus = entry.hpSum * 5;
-  const aswBonus = entry.aswSum * 1.2;
-  const exBonus = entry.exCount * 6;
-  const spBonus = entry.ribbonCount * 15 + entry.tasukiCount * 22;
+  const aswBonus = entry.aswSum * 1.2 + entry.highAswCount * 15;
+  const exBonus = entry.exCount * 2.5;
+  const spBonus = entry.ribbonCount * 25 + entry.tasukiCount * 20;
   const multiBonus = Math.min(4, Math.max(0, entry.count - 1)) * 7;
   return Math.round((lvBonus + marryBonus + luckBonus + hpBonus + aswBonus + exBonus + spBonus + multiBonus) * 10) / 10;
 }
@@ -177,50 +271,7 @@ function pickTopFavoriteShip(
   shipMasterMap: ReadonlyMap<number, ShipMaster>,
   origStatMap: ReadonlyMap<number, { av: number; dv: number }>,
 ): TopFavoriteShip | null {
-  const myByOrig = new Map<number, FavoriteScoreInput & { origId: number; bestMaster: ShipMaster }>();
-  for (let i = 0; i < shipStock.length; i += 1) {
-    const stock = shipStock[i];
-    const master = shipMasterMap.get(stock.id);
-    if (!master) continue;
-    const origId = master.originalId || master.id;
-    const isMarried = stock.level > 99;
-    const effLuck = isMarried ? Math.max(0, stock.improvement.luck - 4.5) : stock.improvement.luck;
-    let ribbon = 0;
-    let tasuki = 0;
-    if (stock.spEffectItems) {
-      for (let k = 0; k < stock.spEffectItems.length; k += 1) {
-        if (stock.spEffectItems[k].kind === 1) ribbon += 1;
-        else if (stock.spEffectItems[k].kind === 2) tasuki += 1;
-      }
-    }
-    const cur = myByOrig.get(origId);
-    if (!cur) {
-      myByOrig.set(origId, {
-        origId,
-        bestMaster: master,
-        maxLevel: stock.level,
-        count: 1,
-        effectiveLuck: effLuck,
-        hpSum: stock.improvement.hp,
-        aswSum: stock.improvement.asw,
-        exCount: stock.releaseExpand ? 1 : 0,
-        ribbonCount: ribbon,
-        tasukiCount: tasuki,
-      });
-    } else {
-      cur.count += 1;
-      if (stock.level > cur.maxLevel || (stock.level === cur.maxLevel && master.version > cur.bestMaster.version)) {
-        cur.maxLevel = stock.level;
-        cur.bestMaster = master;
-      }
-      if (stock.releaseExpand) cur.exCount += 1;
-      cur.effectiveLuck += effLuck;
-      cur.hpSum += stock.improvement.hp;
-      cur.aswSum += stock.improvement.asw;
-      cur.ribbonCount += ribbon;
-      cur.tasukiCount += tasuki;
-    }
-  }
+  const myByOrig = aggregateMyShipsByOrig(shipStock, shipMasterMap);
 
   let top: TopFavoriteShip | null = null;
   myByOrig.forEach((entry) => {
@@ -1344,13 +1395,14 @@ export function computeAdmiralProfile(
     metricByKey.set(def.key, row);
   }
 
+  const hasItems = hasAnyOwnedItem(itemStock);
   const getP = (key: string): number => metricByKey.get(key)?.percentile ?? 50;
   const modPercentile = Math.round(((getP('improveLuck') + getP('improveHp') + getP('improveAsw')) / 3) * 10) / 10;
-  const equipPercentile = itemStock.length
+  const equipPercentile = hasItems
     ? Math.round(((getP('itemRemodelStars') + getP('itemMaxRemodels')) / 2) * 10) / 10
-    : 0;
+    : null;
 
-  const radarSixUser = [
+  const radarSixUser: (number | null)[] = [
     getP('totalExp'),
     metricByKey.has('lv99PlusCount') ? getP('lv99PlusCount') : getP('marriageTotal'),
     modPercentile,
@@ -1452,7 +1504,7 @@ export function computeAdmiralProfile(
     lv100Count,
     lv100Rate,
     maruyu,
-    hasItems: itemStock.length > 0,
+    hasItems,
     origExpMap,
     classExpMap,
     masterOrigsByClass,
@@ -1472,6 +1524,7 @@ export function computeAdmiralProfile(
     radarSixUser,
     radarSixMedian,
     radarSixTop10,
+    hasItemData: hasItems,
     shipTypeUserShares,
     shipTypeServerShares,
     titles,
@@ -1480,7 +1533,7 @@ export function computeAdmiralProfile(
   };
 }
 
-/** 艦娘の自分比較（Lv偏差値・偏愛度・レア着任・未着任定番） */
+/** 艦娘の自分比較（Lv偏差値・総EXP偏差値・偏愛度・レア着任・未着任定番） */
 export function computeShipComparisons(
   shipStock: readonly ShipStock[],
   shipMasterMap: ReadonlyMap<number, ShipMaster>,
@@ -1494,6 +1547,7 @@ export function computeShipComparisons(
   },
 ): {
   deviations: ShipDeviationRow[];
+  expDeviations: ShipExpDeviationRow[];
   favorites: FavoriteShipRow[];
   expRanking: ShipExpRankingRow[];
   rareOwned: RareOrMissingShipRow[];
@@ -1504,75 +1558,13 @@ export function computeShipComparisons(
   for (let i = 0; i < v2.origShips.length; i += 1) {
     origStatMap.set(v2.origShips[i].o, v2.origShips[i]);
   }
-  const shipStatMap = new Map<number, { av: number; dv: number }>();
+  const shipStatMap = new Map<number, AnalyzeShipV2>();
   for (let i = 0; i < v2.ships.length; i += 1) {
     shipStatMap.set(v2.ships[i].i, v2.ships[i]);
   }
 
   // orig ごとの自分の保有集約
-  const myByOrig = new Map<number, {
-    origId: number;
-    bestMaster: ShipMaster;
-    maxLevel: number;
-    levelSum: number;
-    count: number;
-    expSum: number;
-    exCount: number;
-    effectiveLuck: number;
-    hpSum: number;
-    aswSum: number;
-    ribbonCount: number;
-    tasukiCount: number;
-  }>();
-
-  for (let i = 0; i < shipStock.length; i += 1) {
-    const stock = shipStock[i];
-    const master = shipMasterMap.get(stock.id);
-    if (!master) continue;
-    const origId = master.originalId || master.id;
-    const isMarried = stock.level > 99;
-    const effLuck = isMarried ? Math.max(0, stock.improvement.luck - 4.5) : stock.improvement.luck;
-    let ribbon = 0;
-    let tasuki = 0;
-    if (stock.spEffectItems) {
-      for (let k = 0; k < stock.spEffectItems.length; k += 1) {
-        if (stock.spEffectItems[k].kind === 1) ribbon += 1;
-        else if (stock.spEffectItems[k].kind === 2) tasuki += 1;
-      }
-    }
-
-    const cur = myByOrig.get(origId);
-    if (!cur) {
-      myByOrig.set(origId, {
-        origId,
-        bestMaster: master,
-        maxLevel: stock.level,
-        levelSum: stock.level,
-        count: 1,
-        expSum: stock.exp,
-        exCount: stock.releaseExpand ? 1 : 0,
-        effectiveLuck: effLuck,
-        hpSum: stock.improvement.hp,
-        aswSum: stock.improvement.asw,
-        ribbonCount: ribbon,
-        tasukiCount: tasuki,
-      });
-    } else {
-      cur.count += 1;
-      cur.levelSum += stock.level;
-      cur.expSum += stock.exp;
-      if (stock.level > cur.maxLevel || (stock.level === cur.maxLevel && master.version > cur.bestMaster.version)) {
-        cur.maxLevel = stock.level;
-        cur.bestMaster = master;
-      }
-      if (stock.releaseExpand) cur.exCount += 1;
-      cur.effectiveLuck += effLuck;
-      cur.hpSum += stock.improvement.hp;
-      cur.aswSum += stock.improvement.asw;
-      cur.ribbonCount += ribbon;
-      cur.tasukiCount += tasuki;
-    }
-  }
+  const myByOrig = aggregateMyShipsByOrig(shipStock, shipMasterMap);
 
   // 1) 艦娘Lv偏差値
   const deviations: ShipDeviationRow[] = [];
@@ -1629,6 +1621,79 @@ export function computeShipComparisons(
     }
   }
   deviations.sort((a, b) => b.deviation - a.deviation);
+
+  // 1.5) 艦娘総EXP偏差値（艦娘ごと統合 / 改装形態別）
+  const expDeviations: ShipExpDeviationRow[] = [];
+  if (options.useOrigMode) {
+    myByOrig.forEach((entry) => {
+      const stat = origStatMap.get(entry.origId);
+      if (!stat || stat.eav === undefined || stat.edv === undefined || stat.edv <= 0) return;
+      if (options.shipTypesFilter && !options.shipTypesFilter.includes(entry.bestMaster.type)) return;
+      const deviation = calcDeviation(entry.expSum, stat.eav, stat.edv);
+      expDeviations.push({
+        data: entry.bestMaster,
+        origId: entry.origId,
+        maxLevel: entry.maxLevel,
+        count: entry.count,
+        totalExp: entry.expSum,
+        deviation,
+        color: getChipColor(deviation),
+        isLight: deviation <= 55 && deviation > 38,
+        isDark: deviation > 55 || deviation <= 38,
+      });
+    });
+  } else {
+    const myByShipId = new Map<number, { master: ShipMaster; origId: number; maxLevel: number; count: number; expSum: number }>();
+    for (let i = 0; i < shipStock.length; i += 1) {
+      const stock = shipStock[i];
+      const master = shipMasterMap.get(stock.id);
+      if (!master) continue;
+      if (options.shipTypesFilter && !options.shipTypesFilter.includes(master.type)) continue;
+
+      const isInitial = master.version === 0 && !master.isFinal;
+      const isIntermediate = master.version > 0 && !master.isFinal;
+      const { isFinal } = master;
+      if (
+        (!options.includeInitial && isInitial)
+        || (!options.includeIntermediate && isIntermediate)
+        || (!options.includeFinal && isFinal)
+      ) {
+        continue;
+      }
+
+      const cur = myByShipId.get(stock.id);
+      if (!cur) {
+        myByShipId.set(stock.id, {
+          master,
+          origId: master.originalId || master.id,
+          maxLevel: stock.level,
+          count: 1,
+          expSum: stock.exp,
+        });
+      } else {
+        cur.count += 1;
+        cur.expSum += stock.exp;
+        if (stock.level > cur.maxLevel) cur.maxLevel = stock.level;
+      }
+    }
+    myByShipId.forEach((entry, shipId) => {
+      const stat = shipStatMap.get(shipId);
+      if (!stat || stat.eav === undefined || stat.edv === undefined || stat.edv <= 0) return;
+      const deviation = calcDeviation(entry.expSum, stat.eav, stat.edv);
+      expDeviations.push({
+        data: entry.master,
+        origId: entry.origId,
+        maxLevel: entry.maxLevel,
+        count: entry.count,
+        totalExp: entry.expSum,
+        deviation,
+        color: getChipColor(deviation),
+        isLight: deviation <= 55 && deviation > 38,
+        isDark: deviation > 55 || deviation <= 38,
+      });
+    });
+  }
+  expDeviations.sort((a, b) => (b.deviation !== a.deviation ? b.deviation - a.deviation : b.totalExp - a.totalExp));
 
   // 2) 偏愛度（ガチ投資）ランキング（orig 単位）
   const favorites: FavoriteShipRow[] = [];
@@ -1718,6 +1783,7 @@ export function computeShipComparisons(
 
   return {
     deviations,
+    expDeviations,
     favorites,
     expRanking,
     rareOwned,
@@ -1768,25 +1834,27 @@ export function computeItemComparisons(
     const master = itemMasterMap.get(stat.i);
     if (!master || master.isEnemyItem) continue;
 
+    const hasRemodelStat = !!(stat.rm || stat.ro || stat.ar !== undefined);
     const serverRate = Math.round((1000 * stat.oc) / baseCount) / 10;
-    const serverMaxStarRate = stat.ro ? Math.round((1000 * stat.ro[2]) / baseCount) / 10 : 0;
-    const serverAvgRemodel = stat.ar ?? 0;
+    const serverMaxStarRate = stat.ro !== undefined ? Math.round((1000 * stat.ro[2]) / baseCount) / 10 : null;
+    const serverAvgRemodel = stat.ar !== undefined ? stat.ar : null;
     const cohort = v2.topCohort.items[String(stat.i)];
-    const topCohortRate = cohort ? cohort[0] : 0;
-    const topCohortMaxStarRate = cohort ? cohort[1] : 0;
-    const topCohortAvgRemodel = cohort ? cohort[2] : 0;
+    const hasTopCohort = v2.topCohort.itemCount > 0 && cohort !== undefined;
+    const topCohortRate = hasTopCohort ? cohort[0] : null;
+    const topCohortMaxStarRate = hasTopCohort && hasRemodelStat ? cohort[1] : null;
+    const topCohortAvgRemodel = hasTopCohort && hasRemodelStat ? cohort[2] : null;
 
     const mine = myItemMap.get(stat.i);
     let rareScore = 0;
     if (mine) {
-      const refRate = useTopCohortBase && topCohortRate > 0 ? topCohortRate : serverRate;
+      const refRate = useTopCohortBase && topCohortRate !== null ? topCohortRate : serverRate;
       const rarityBase = Math.log2(100 / Math.max(refRate, 0.2)) * 12;
 
       let starBonus = 0;
       if (mine.maxStar > 0) {
         let starTierRate = refRate;
         if (mine.maxStar === 10) {
-          if (useTopCohortBase && topCohortMaxStarRate > 0) {
+          if (useTopCohortBase && topCohortMaxStarRate !== null) {
             starTierRate = topCohortMaxStarRate;
           } else if (stat.ro && stat.ro[2] > 0) {
             starTierRate = (100 * stat.ro[2]) / baseCount;
@@ -1797,9 +1865,12 @@ export function computeItemComparisons(
           starTierRate = (100 * stat.ro[0]) / baseCount;
         }
         const starRarityBonus = Math.log2(100 / Math.max(starTierRate, 0.2)) * 10 * (mine.maxStar / 10);
+        const refAvgForEffort = useTopCohortBase && topCohortAvgRemodel !== null
+          ? topCohortAvgRemodel
+          : (serverAvgRemodel ?? 0);
         const starEffortBonus = mine.maxStar * 2.2
           + Math.min(Math.max(0, mine.maxStarCount - 1), 5) * 6
-          + Math.max(0, mine.maxStar - serverAvgRemodel) * 1.8;
+          + Math.max(0, mine.maxStar - refAvgForEffort) * 1.8;
         starBonus = starRarityBonus + starEffortBonus;
       }
 
@@ -1813,7 +1884,7 @@ export function computeItemComparisons(
       }
 
       let practicalFactor = 1;
-      if (v2.topCohort.itemCount > 0) {
+      if (topCohortRate !== null) {
         const demandRatio = topCohortRate / Math.max(serverRate, 0.5);
         practicalFactor = Math.min(1.3, Math.max(0.55, 0.55 + 0.3 * Math.min(demandRatio, 2.5)));
       }
@@ -1837,24 +1908,50 @@ export function computeItemComparisons(
 
     if (mine) {
       rareOwned.push(row);
-      if (mine.maxStarCount > 0 && stat.ro && stat.ro[2] > 0) {
-        rareMaxStar.push(row);
+      if (mine.maxStarCount > 0) {
+        if (useTopCohortBase) {
+          if (topCohortMaxStarRate !== null) {
+            rareMaxStar.push(row);
+          }
+        } else if (serverMaxStarRate !== null && stat.ro !== undefined && stat.ro[2] > 0) {
+          rareMaxStar.push(row);
+        }
       }
       const refAvg = useTopCohortBase ? topCohortAvgRemodel : serverAvgRemodel;
       const refRate = useTopCohortBase ? topCohortRate : serverRate;
-      if (master.canRemodel && refRate >= 25 && refAvg >= 2.5 && mine.maxStar < refAvg - 1.2) {
+      if (master.canRemodel && refRate !== null && refAvg !== null && refRate >= 25 && refAvg >= 2.5 && mine.maxStar < refAvg - 1.2) {
         underRemodeled.push({ ...row, gap: Math.round((refAvg - mine.maxStar) * 100) / 100 });
       }
     } else {
       const refRate = useTopCohortBase ? topCohortRate : serverRate;
-      if (refRate >= 10) {
+      if (refRate !== null && refRate >= 10) {
         missingPopular.push({ ...row, gap: refRate });
       }
     }
   }
 
-  rareOwned.sort((a, b) => (b.rareScore !== a.rareScore ? b.rareScore - a.rareScore : a.serverRate - b.serverRate));
-  rareMaxStar.sort((a, b) => (a.serverMaxStarRate !== b.serverMaxStarRate ? a.serverMaxStarRate - b.serverMaxStarRate : b.ownedMaxStarCount - a.ownedMaxStarCount));
+  rareOwned.sort((a, b) => {
+    if (b.rareScore !== a.rareScore) return b.rareScore - a.rareScore;
+    if (useTopCohortBase) {
+      const aTop = a.topCohortRate ?? Infinity;
+      const bTop = b.topCohortRate ?? Infinity;
+      if (aTop !== bTop) return aTop - bTop;
+    }
+    return a.serverRate - b.serverRate;
+  });
+  rareMaxStar.sort((a, b) => {
+    if (useTopCohortBase) {
+      const aTop = a.topCohortMaxStarRate ?? Infinity;
+      const bTop = b.topCohortMaxStarRate ?? Infinity;
+      if (aTop !== bTop) return aTop - bTop;
+      if (b.ownedMaxStarCount !== a.ownedMaxStarCount) return b.ownedMaxStarCount - a.ownedMaxStarCount;
+      return (a.serverMaxStarRate ?? Infinity) - (b.serverMaxStarRate ?? Infinity);
+    }
+    const aSrv = a.serverMaxStarRate ?? Infinity;
+    const bSrv = b.serverMaxStarRate ?? Infinity;
+    if (aSrv !== bSrv) return aSrv - bSrv;
+    return b.ownedMaxStarCount - a.ownedMaxStarCount;
+  });
   missingPopular.sort((a, b) => b.gap - a.gap);
   underRemodeled.sort((a, b) => b.gap - a.gap);
 

@@ -950,4 +950,191 @@ describe('fleetStaticsHelper', () => {
     // 6. 非有限値ガード
     equal(calcPercentileFromDist(Number.NaN, midFlat, PCTS).percentile, 50);
   });
+
+  it('偏愛度はリボン*25・たすき*20・増設*2.5・初期対潜1以上の対潜+8以上ボーナス(+15)で算出される', () => {
+    const masters: ShipMaster[] = [
+      makeShipMaster({ id: 1, name: 'リボン艦', orig: 1, type: 2, ver: 0, final: 1, min_asw: 20 }),
+      makeShipMaster({ id: 2, name: 'たすき艦', orig: 2, type: 2, ver: 0, final: 1, min_asw: 20 }),
+      makeShipMaster({ id: 3, name: '対潜対象艦', orig: 3, type: 2, ver: 0, final: 1, min_asw: 1 }),
+      makeShipMaster({ id: 4, name: '初期対潜0艦', orig: 4, type: 2, ver: 0, final: 1, min_asw: 0 }),
+      makeShipMaster({ id: 5, name: '合算8分散艦', orig: 5, type: 2, ver: 0, final: 1, min_asw: 10 }),
+      makeShipMaster({ id: 6, name: '増設艦', orig: 6, type: 2, ver: 0, final: 1, min_asw: 10 }),
+    ];
+    const shipMap = buildShipMasterMap(masters);
+    const v2 = makeSampleV2();
+    const baseOrig = v2.origShips[0];
+    // 全艦 Lv90 で Lv偏差値=50（lvBonus=0）・未婚（marryBonus=0）にして投資差のみ比較
+    v2.origShips = masters.map((m) => ({ ...baseOrig, o: m.id, av: 90, md: 90, dv: 10 }));
+
+    const mk = (id: number, opt?: { ex?: boolean; asw?: number; ribbon?: boolean; tasuki?: boolean }): ShipStock => {
+      const s = new ShipStock();
+      s.id = id;
+      s.level = 90;
+      s.exp = 500_000;
+      s.releaseExpand = !!opt?.ex;
+      s.improvement.asw = opt?.asw ?? 0;
+      if (opt?.ribbon) s.spEffectItems.push({ kind: 1 });
+      if (opt?.tasuki) s.spEffectItems.push({ kind: 2 });
+      return s;
+    };
+
+    const fleet: ShipStock[] = [
+      mk(1, { ribbon: true }), // 25.0
+      mk(2, { tasuki: true }), // 20.0
+      mk(3, { asw: 8 }), // 8*1.2 + 15 = 24.6
+      mk(4, { asw: 8 }), // 初期対潜0なのでボーナスなし: 8*1.2 = 9.6
+      mk(5, { asw: 4 }),
+      mk(5, { asw: 4 }), // 複数隻4+4=8は単体+8未満なのでボーナスなし: 8*1.2 + 7 = 16.6
+      mk(6, { ex: true }), // 2.5
+    ];
+
+    const comp = computeShipComparisons(fleet, shipMap, v2, {
+      useOrigMode: true,
+      shipTypesFilter: null,
+      includeInitial: true,
+      includeIntermediate: true,
+      includeFinal: true,
+    });
+    const scoreOf = (origId: number) => comp.favorites.find((f) => f.origId === origId)?.score;
+    equal(scoreOf(1), 25);
+    equal(scoreOf(2), 20);
+    equal(scoreOf(3), 24.6);
+    equal(scoreOf(4), 9.6);
+    equal(scoreOf(5), 16.6);
+    equal(scoreOf(6), 2.5);
+  });
+
+  it('上位20%基準時は★10ランキングも上位20%基準でソート・抽出され、0%とデータなし(null)が区別される', () => {
+    const itemMasters = [
+      makeItemMaster({ id: 1, name: '全体では希少だが上位では普及砲', type: 1, canRemodel: 1 }),
+      makeItemMaster({ id: 2, name: '全体そこそこだが上位0%砲', type: 1, canRemodel: 1 }),
+      makeItemMaster({ id: 3, name: '改修統計なし装備', type: 1, canRemodel: 0 }),
+    ];
+    const itemMap = buildItemMasterMap(itemMasters);
+    const v2 = makeSampleV2();
+    v2.items = [
+      { i: 1, oc: 100, tc: 150, mx: 4, cd: [60, 20, 10, 10], ro: [80, 60, 10], ar: 4.0 }, // 全体★10: 1.0%, 上位20%★10: 25.0%
+      { i: 2, oc: 200, tc: 250, mx: 4, cd: [150, 40, 10, 0], ro: [100, 80, 50], ar: 3.5 }, // 全体★10: 5.0%, 上位20%★10: 0.0%
+      { i: 3, oc: 300, tc: 400, mx: 4, cd: [200, 80, 20, 0] }, // ro/rm/ar なし → データなし
+    ];
+    v2.topCohort.items = {
+      1: [40.0, 25.0, 8.0],
+      2: [10.0, 0.0, 2.0],
+      3: [50.0, 0.0, 0.0],
+    };
+
+    const st1 = new ItemStock(1, 0);
+    st1.num[10] = 1;
+    const st2 = new ItemStock(2, 0);
+    st2.num[10] = 1;
+    const st3 = new ItemStock(3, 0);
+    st3.num[10] = 1;
+
+    const allBase = computeItemComparisons([st1, st2, st3], itemMap, v2, false);
+    // 全体基準: ID1 (1.0%) < ID2 (5.0%)、ID3は統計データなしのため除外
+    equal(allBase.rareMaxStar.map((r) => r.data.id).join(','), '1,2');
+    equal(allBase.rareOwned.find((r) => r.data.id === 3)?.serverMaxStarRate, null);
+    equal(allBase.rareOwned.find((r) => r.data.id === 3)?.topCohortMaxStarRate, null);
+
+    const topBase = computeItemComparisons([st1, st2, st3], itemMap, v2, true);
+    // 上位20%基準: ID2 (0.0%) < ID1 (25.0%)。0.0% は null でなく 0 として残り先頭に来る
+    equal(topBase.rareMaxStar.map((r) => r.data.id).join(','), '2,1');
+    equal(topBase.rareMaxStar[0].topCohortMaxStarRate, 0);
+  });
+
+  it('装備未登録時（空配列・全0所持）は装備改修力レーダーが null（データなし）になる', () => {
+    const masters = [makeShipMaster({ id: 1, name: '吹雪', orig: 1, type: 2, ver: 0, final: 1 })];
+    const shipMap = buildShipMasterMap(masters);
+    const origGroups = buildOrigShipGroups(masters);
+    const v2 = makeSampleV2();
+    const ship = new ShipStock();
+    ship.id = 1;
+    ship.level = 90;
+    ship.exp = 500_000;
+
+    const emptyProfile = computeAdmiralProfile([ship], [], shipMap, origGroups, v2);
+    equal(emptyProfile.hasItemData, false);
+    equal(emptyProfile.radarSixUser[4], null);
+
+    const zeroStock = new ItemStock(10);
+    const zeroProfile = computeAdmiralProfile([ship], [zeroStock], shipMap, origGroups, v2);
+    equal(zeroProfile.hasItemData, false);
+    equal(zeroProfile.radarSixUser[4], null);
+
+    const ownedStock = new ItemStock(10, 1);
+    const ownedProfile = computeAdmiralProfile([ship], [ownedStock], shipMap, origGroups, v2);
+    equal(ownedProfile.hasItemData, true);
+    ok(typeof ownedProfile.radarSixUser[4] === 'number');
+  });
+
+  it('computeShipComparisons の expDeviations は艦娘単位・改装形態別両方で線形偏差値を算出する', () => {
+    const masters = [
+      makeShipMaster({ id: 1, name: '矢矧', orig: 1, type: 3, ver: 0 }),
+      makeShipMaster({ id: 101, name: '矢矧改二', orig: 1, type: 3, ver: 2, final: 1 }),
+      makeShipMaster({ id: 2, name: '時雨', orig: 2, type: 2, ver: 0, final: 1 }),
+    ];
+    const shipMap = buildShipMasterMap(masters);
+    const v2 = makeSampleV2();
+    v2.origShips = [
+      { ...v2.origShips[0], o: 1, eav: 2_000_000, edv: 1_000_000 },
+      { ...v2.origShips[0], o: 2, eav: 1_000_000, edv: 500_000 },
+    ];
+    v2.ships = [
+      { ...v2.ships[0], i: 1, eav: 200_000, edv: 100_000 },
+      { ...v2.ships[1], i: 101, eav: 2_000_000, edv: 500_000 },
+      { ...v2.ships[0], i: 2, eav: 1_000_000, edv: 500_000 },
+    ];
+
+    const mk = (id: number, lv: number, exp: number): ShipStock => {
+      const s = new ShipStock();
+      s.id = id;
+      s.level = lv;
+      s.exp = exp;
+      return s;
+    };
+    const fleet = [
+      mk(101, 150, 2_500_000),
+      mk(1, 50, 1_500_000), // orig1 合算 = 4,000,000 → (4M - 2M)/1M * 10 + 50 = 70
+      mk(2, 120, 1_500_000), // orig2 合算 = 1,500,000 → (1.5M - 1M)/0.5M * 10 + 50 = 60
+    ];
+
+    const origComp = computeShipComparisons(fleet, shipMap, v2, {
+      useOrigMode: true,
+      shipTypesFilter: null,
+      includeInitial: true,
+      includeIntermediate: true,
+      includeFinal: true,
+    });
+    equal(origComp.expDeviations.length, 2);
+    equal(origComp.expDeviations[0].origId, 1);
+    equal(origComp.expDeviations[0].totalExp, 4_000_000);
+    equal(origComp.expDeviations[0].deviation, 70);
+    equal(origComp.expDeviations[1].origId, 2);
+    equal(origComp.expDeviations[1].deviation, 60);
+
+    // 改装形態別（未改造除外で id:1 が落ち、id:101 と id:2 が残る）
+    const idComp = computeShipComparisons(fleet, shipMap, v2, {
+      useOrigMode: false,
+      shipTypesFilter: null,
+      includeInitial: false,
+      includeIntermediate: true,
+      includeFinal: true,
+    });
+    equal(idComp.expDeviations.length, 2);
+    // id:101: (2.5M - 2M)/0.5M * 10 + 50 = 60, id:2: (1.5M - 1M)/0.5M * 10 + 50 = 60 → totalExp 降順で 101 が先
+    equal(idComp.expDeviations[0].data.id, 101);
+    equal(idComp.expDeviations[0].deviation, 60);
+    equal(idComp.expDeviations[1].data.id, 2);
+
+    // サーバー未拡張(eav/edv なし)時は空配列
+    const v2WithoutExp = makeSampleV2();
+    const noExpComp = computeShipComparisons(fleet, shipMap, v2WithoutExp, {
+      useOrigMode: true,
+      shipTypesFilter: null,
+      includeInitial: true,
+      includeIntermediate: true,
+      includeFinal: true,
+    });
+    equal(noExpComp.expDeviations.length, 0);
+  });
 });

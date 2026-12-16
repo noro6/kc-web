@@ -13,7 +13,7 @@ Chart.register(ChartDataLabels, ...registerables);
 
 export interface StaticsRadarDataset {
   label: string;
-  data: number[];
+  data: (number | null)[];
   borderColor: string;
   backgroundColor: string;
   borderDash?: number[];
@@ -96,6 +96,7 @@ export default Vue.use(vueCompositionApi).extend({
           borderWidth: 2,
           borderDash: ds.borderDash || [],
           pointRadius: ds.pointRadius ?? 2.5,
+          spanGaps: true,
           fill: true,
         })),
       };
@@ -143,7 +144,13 @@ export default Vue.use(vueCompositionApi).extend({
           },
           tooltip: {
             callbacks: {
-              label: (ctx: { dataset: { label: string }; parsed: { r: number } }) => `${ctx.dataset.label}: ${ctx.parsed.r}${unit}`,
+              label: (ctx: { dataset: { label: string }; parsed: { r: number | null } }) => {
+                const val = ctx.parsed.r;
+                if (val === null || val === undefined || !Number.isFinite(val)) {
+                  return `${ctx.dataset.label}: -`;
+                }
+                return `${ctx.dataset.label}: ${val}${unit}`;
+              },
             },
           },
         },

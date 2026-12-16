@@ -213,6 +213,7 @@
       v-model="detailDialog"
       :mode="detailMode"
       :target-id="detailTargetId"
+      :initial-level="detailLevel"
       :analyze-result="analyzeResult"
       :ship-master-map="shipMasterMap"
       :item-master-map="itemMasterMap"
@@ -316,6 +317,7 @@ export default Vue.extend({
     detailDialog: false,
     detailMode: 'orig' as 'orig' | 'ship' | 'item',
     detailTargetId: 0,
+    detailLevel: 0,
     loading: false,
     submitting: false,
     confirmDialog: false,
@@ -597,14 +599,15 @@ export default Vue.extend({
         this.submitting = false;
       }
     },
-    openDetail(mode: 'orig' | 'ship' | 'item', id: number) {
+    openDetail(mode: 'orig' | 'ship' | 'item', id: number, level = 0) {
       this.isMobile = window.innerWidth < 600;
       this.detailMode = mode;
       this.detailTargetId = id;
+      this.detailLevel = level;
       this.detailDialog = true;
     },
-    onOpenDetailFromChild(payload: { mode: 'orig' | 'ship' | 'item'; id: number }) {
-      this.openDetail(payload.mode, payload.id);
+    onOpenDetailFromChild(payload: { mode: 'orig' | 'ship' | 'item'; id: number; level?: number }) {
+      this.openDetail(payload.mode, payload.id, payload.level ?? 0);
     },
   },
 });
