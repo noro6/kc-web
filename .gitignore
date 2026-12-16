@@ -2,6 +2,7 @@
 node_modules
 /dist
 /public/master_bk
+/docs/tasks
 
 
 # local env files

@@ -830,6 +830,12 @@ import ShipStockDiff from './classes/fleet/shipStockDiff';
 import Airbase from './classes/airbase/airbase';
 import AirbaseInfo from './classes/airbase/airbaseInfo';
 import TabSync from './classes/tabSync';
+import {
+  applyManualBackupMetaToItems,
+  applyManualBackupMetaToShips,
+  BackupManualMeta,
+  buildBackupPayload,
+} from './classes/saveData/backupHelper';
 
 /** バックアップ通知の間隔 (1ヵ月) */
 const BACKUP_PROMPT_INTERVAL = 1000 * 60 * 60 * 24 * 30;
@@ -1512,7 +1518,7 @@ export default Vue.extend({
         this.$router.push('aircalc');
       }
     },
-    setShipStock(data: string): boolean {
+    setShipStock(data: string, manualMeta?: BackupManualMeta): boolean {
       // 在籍艦娘情報を更新
       try {
         const shipList = Convert.readShipStockJson(data);
@@ -1520,6 +1526,7 @@ export default Vue.extend({
           // 何もない在籍データは無意味なので返す
           return false;
         }
+        applyManualBackupMetaToShips(shipList, manualMeta);
         // 設定書き換え
         if (!this.loading) {
           this.setting.isStockOnlyForShipList = true;
@@ -1571,10 +1578,11 @@ export default Vue.extend({
         this.inform('在籍艦娘データの更新が完了しました。');
       }
     },
-    setItemStock(data: string): boolean {
+    setItemStock(data: string, manualMeta?: BackupManualMeta): boolean {
       // 所持装備情報を更新
       try {
         const itemList = Convert.readItemStockJson(data);
+        applyManualBackupMetaToItems(itemList, manualMeta);
         if (itemList.length === 0) {
           // 何もない所持装備データは無意味なので返す
           return false;
@@ -1927,15 +1935,13 @@ export default Vue.extend({
     },
     downloadBackupFile(fileName?: string) {
       const now = Date.now();
-      const backUpData = {
+      const backUpData = buildBackupPayload({
         savedata: this.saveData.getMinifyData(),
-        shipStock: ShipStock.createFleetAnalyticsCode(this.$store.state.shipStock as ShipStock[]),
-        itemStock: ItemStock.createFleetAnalyticsCode(this.$store.state.itemStock as ItemStock[]),
+        shipStock: this.$store.state.shipStock as ShipStock[],
+        itemStock: this.$store.state.itemStock as ItemStock[],
         outputHistories: this.$store.state.outputHistories,
         quests: this.$store.state.quests,
-        userId: this.setting.userId,
-        ver: 4,
-      };
+      });
       const minify = LZString.compressToUTF16(JSON.stringify(backUpData));
       const blob = new Blob([minify], { type: 'application/octet-stream' });
       const resolvedName = typeof fileName === 'string' ? this.resolveBackupFileName(fileName) : this.createDefaultBackupFileName();
@@ -2000,23 +2006,22 @@ export default Vue.extend({
             saveData = SaveData.getInstance(backUpData.savedata as SaveData);
           }
           if (backUpData.shipStock && this.isImportShipData) {
-            this.setShipStock(backUpData.shipStock);
+            this.setShipStock(backUpData.shipStock, {
+              shipStockHasManual: backUpData.shipStockHasManual,
+              manualShipUniqueIds: backUpData.manualShipUniqueIds,
+            });
           }
           if (backUpData.itemStock && this.isImportItemData) {
-            this.setItemStock(backUpData.itemStock);
+            this.setItemStock(backUpData.itemStock, {
+              itemStockHasManual: backUpData.itemStockHasManual,
+              manualItemIds: backUpData.manualItemIds,
+            });
           }
           if (backUpData.outputHistories && this.isImportURLData) {
             this.$store.dispatch('updateOutputHistories', backUpData.outputHistories);
           }
           if (backUpData.quests) {
             this.$store.dispatch('updateQuests', backUpData.quests);
-          }
-          if (
-            typeof backUpData.userId === 'string'
-            && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(backUpData.userId.trim())
-          ) {
-            this.setting.userId = backUpData.userId.trim().toLowerCase();
-            this.$store.dispatch('updateSetting', this.setting);
           }
         } else if (this.isImportSaveData) {
           saveData = SaveData.getInstance(backUpData as SaveData);

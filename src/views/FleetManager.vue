@@ -523,6 +523,7 @@ export default Vue.extend({
     yearTab: 0,
     tempURL: '',
     allowDataUse: true,
+    staticsSubmitQueue: Promise.resolve() as Promise<void>,
   }),
   mounted() {
     const saveData = this.$store.state.saveData as SaveData;
@@ -773,10 +774,19 @@ export default Vue.extend({
       }
     },
     async requestURLKey() {
+      if (this.loadingURL) {
+        return;
+      }
       this.loadingURL = true;
-      const shipStock = this.$store.state.shipStock as ShipStock[];
-      const itemStock = this.$store.state.itemStock as ItemStock[];
-      const stockData = FirebaseManager.createFirebaseStockObject(shipStock, itemStock);
+
+      // 最初の await の前に所持データ・手動フラグ・許可設定・userId をスナップショット確定する
+      const shipStockSnapshot = (this.$store.state.shipStock as ShipStock[]).slice();
+      const itemStockSnapshot = (this.$store.state.itemStock as ItemStock[]).slice();
+      const isReadOnlySnapshot = this.readOnlyMode || this.$store.getters.getExistsTempStock;
+      const hasManualSnapshot = shipStockSnapshot.some((v) => v.isManualInput) || itemStockSnapshot.some((v) => v.isManualInput);
+      const hasBothSnapshot = shipStockSnapshot.length > 0 && itemStockSnapshot.length > 0;
+      const shouldSubmitStatics = this.allowDataUse && !isReadOnlySnapshot && hasBothSnapshot && !hasManualSnapshot;
+      const stockData = FirebaseManager.createFirebaseStockObject(shipStockSnapshot, itemStockSnapshot);
 
       if (!stockData.ships && !stockData.items) {
         this.loadingURL = false;
@@ -784,17 +794,31 @@ export default Vue.extend({
         return;
       }
 
-      const result = await StockShare.create({
-        ships: stockData.ships,
-        items: stockData.items,
-      });
-      this.loadingURL = false;
+      let userIdSnapshot = '';
+      if (shouldSubmitStatics && stockData.ships && stockData.items) {
+        const setting = this.$store.state.siteSetting as SiteSetting;
+        if (!setting.userId) {
+          setting.userId = uuidv4();
+          this.$store.dispatch('updateSetting', setting);
+        }
+        userIdSnapshot = setting.userId;
+      }
+
+      let result;
+      try {
+        result = await StockShare.create({
+          ships: stockData.ships,
+          items: stockData.items,
+        });
+      } finally {
+        this.loadingURL = false;
+      }
 
       if (result.ok) {
         this.createdURL = result.data.url;
         this.createHistory(result.data.code);
-        if (this.allowDataUse && this.canShareToStatics && stockData.ships && stockData.items) {
-          this.submitStaticsInBackground(stockData.ships, stockData.items);
+        if (shouldSubmitStatics && stockData.ships && stockData.items && userIdSnapshot) {
+          this.submitStaticsInBackground(userIdSnapshot, stockData.ships, stockData.items);
         }
       } else if (result.status === 429) {
         this.$emit('inform', 'しばらく待ってから再度お試しください。', true);
@@ -993,21 +1017,18 @@ export default Vue.extend({
       setting.allowDataUse = this.allowDataUse;
       this.$store.dispatch('updateSetting', setting);
     },
-    async submitStaticsInBackground(ships: string, items: string) {
-      const setting = this.$store.state.siteSetting as SiteSetting;
-      if (!setting.userId) {
-        setting.userId = uuidv4();
-        this.$store.dispatch('updateSetting', setting);
-      }
-      try {
-        await UserStockShare.submit({
-          userId: setting.userId,
-          ships,
-          items,
-        });
-      } catch (error) {
-        console.error(error);
-      }
+    submitStaticsInBackground(userId: string, ships: string, items: string) {
+      this.staticsSubmitQueue = this.staticsSubmitQueue.then(async () => {
+        try {
+          await UserStockShare.submit({
+            userId,
+            ships,
+            items,
+          });
+        } catch (error) {
+          console.error(error);
+        }
+      });
     },
   },
 });

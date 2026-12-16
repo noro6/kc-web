@@ -247,48 +247,56 @@ export function calcPercentileFromDist(
   percentiles: readonly number[],
 ): { percentile: number; topPercent: number } {
   const pts = dist.p;
-  if (!pts || !pts.length || pts.length !== percentiles.length) {
+  if (!Number.isFinite(value) || !pts || !pts.length || pts.length !== percentiles.length) {
     return { percentile: 50, topPercent: 50 };
   }
 
   const lastIdx = pts.length - 1;
   let percentile = 50;
 
-  if (value <= pts[0]) {
-    if (pts[0] > 0 && value >= 0) {
-      percentile = percentiles[0] * (value / pts[0]);
-    } else if (value === 0) {
-      // 0 が連続している区間の中央値を取る（全員0に近い指標で不自然に最下位扱いしない）
-      let lastZeroIdx = 0;
-      while (lastZeroIdx + 1 <= lastIdx && pts[lastZeroIdx + 1] <= 0) {
-        lastZeroIdx += 1;
-      }
-      percentile = percentiles[lastZeroIdx] * 0.5;
-    } else {
+  if (pts[0] === pts[lastIdx] && dist.max <= pts[lastIdx]) {
+    // 対象データの全員が同値の場合、同値なら P50 とする
+    if (value < pts[0]) {
       percentile = 0.1;
-    }
-  } else if (value >= pts[lastIdx]) {
-    if (dist.max > pts[lastIdx]) {
-      const ratio = Math.min(1, (value - pts[lastIdx]) / (dist.max - pts[lastIdx]));
-      percentile = percentiles[lastIdx] + (99.9 - percentiles[lastIdx]) * ratio;
+    } else if (value > pts[0]) {
+      percentile = 99.9;
     } else {
-      percentile = 99.5;
+      percentile = 50;
     }
   } else {
-    // 同じ値が連続するフラット区間を考慮して線形補間
-    let low = 0;
-    while (low < lastIdx && pts[low + 1] < value) {
-      low += 1;
-    }
-    const high = low + 1;
-    if (pts[high] === value) {
-      let end = high;
-      while (end + 1 <= lastIdx && pts[end + 1] === value) {
-        end += 1;
+    let matchStart = -1;
+    let matchEnd = -1;
+    for (let i = 0; i <= lastIdx; i += 1) {
+      if (pts[i] === value) {
+        if (matchStart === -1) matchStart = i;
+        matchEnd = i;
       }
-      const start = pts[low] === value ? low : high;
-      percentile = (percentiles[start] + percentiles[end]) / 2;
+    }
+
+    if (matchStart !== -1) {
+      // 同値区間はその区間の中央パーセンタイルを採用する
+      const pLow = matchStart === 0 && (matchEnd > 0 || value === 0) ? 0 : percentiles[matchStart];
+      const pHigh = matchEnd === lastIdx && dist.max <= value ? 100 : percentiles[matchEnd];
+      percentile = (pLow + pHigh) / 2;
+    } else if (value < pts[0]) {
+      if (pts[0] > 0 && value >= 0) {
+        percentile = percentiles[0] * (value / pts[0]);
+      } else {
+        percentile = 0.1;
+      }
+    } else if (value > pts[lastIdx]) {
+      if (dist.max > pts[lastIdx]) {
+        const ratio = Math.min(1, (value - pts[lastIdx]) / (dist.max - pts[lastIdx]));
+        percentile = percentiles[lastIdx] + (99.9 - percentiles[lastIdx]) * ratio;
+      } else {
+        percentile = 99.9;
+      }
     } else {
+      let low = 0;
+      while (low < lastIdx && pts[low + 1] < value) {
+        low += 1;
+      }
+      const high = low + 1;
       const span = pts[high] - pts[low];
       const frac = span > 0 ? (value - pts[low]) / span : 0.5;
       percentile = percentiles[low] + (percentiles[high] - percentiles[low]) * frac;

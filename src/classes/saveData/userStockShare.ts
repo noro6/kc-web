@@ -2,6 +2,15 @@ import axios from 'axios';
 
 export type AnalyzePeriod = 'all' | '365d' | '180d';
 
+export type ForeignNatCode = 'USA' | 'GBR' | 'ITA' | 'DEU' | 'FRA' | 'RUS';
+
+export interface AnalyzeTitleStatV2 {
+  id: string;
+  eligibleCount: number;
+  earnedCount: number;
+  earnedRate: number;
+}
+
 export interface AnalyzeResultResponse {
   v: number;
   /** LZString.compressToEncodedURIComponent の出力文字列 */
@@ -15,6 +24,11 @@ export interface DistStatV2 {
   div: number;
   max: number;
   p: number[];
+}
+
+export interface NationalityDistStatV2 {
+  exp: DistStatV2;
+  expShare: DistStatV2;
 }
 
 export interface ShipTypeOverallStatV2 {
@@ -166,18 +180,258 @@ export interface AnalyzeResultV2 {
     itemRemodelStars: DistStatV2;
     itemMaxRemodels: DistStatV2;
     itemUniqueCount?: DistStatV2;
+    itemRemodeledUniqueCount?: DistStatV2;
+    itemTotalCount?: DistStatV2;
     byShipType: ShipTypeOverallStatV2[];
     byShipClass?: Record<number, number>;
+    byNationality?: Partial<Record<ForeignNatCode, NationalityDistStatV2>>;
   };
   origShips: AnalyzeOrigShipV2[];
   converts: AnalyzeConvertV2[];
   ships: AnalyzeShipV2[];
   items: AnalyzeItemV2[];
   topCohort: AnalyzeTopCohortV2;
+  titles?: AnalyzeTitleStatV2[];
 }
 
 /** 失敗時の status は HTTP ステータスで、通信エラー（CORS で止められた場合を含む）は 0 */
-export type UserStockShareResult<T> = { ok: true; data: T } | { ok: false; status: number };
+export type UserStockShareResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; status: number; errorCode?: string; isTimeout?: boolean };
+
+function isRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+function isFiniteNumber(val: unknown): val is number {
+  return typeof val === 'number' && Number.isFinite(val);
+}
+
+function isNonNegativeNumber(val: unknown): val is number {
+  return isFiniteNumber(val) && val >= 0;
+}
+
+function isValidDistStat(val: unknown, expectedPctLen: number): val is DistStatV2 {
+  if (!isRecord(val)) return false;
+  if (!isFiniteNumber(val.avg) || !isFiniteNumber(val.med) || !isFiniteNumber(val.div) || !isFiniteNumber(val.max)) {
+    return false;
+  }
+  if (!Array.isArray(val.p) || val.p.length !== expectedPctLen) {
+    return false;
+  }
+  for (let i = 0; i < val.p.length; i += 1) {
+    if (!isFiniteNumber(val.p[i])) return false;
+  }
+  return true;
+}
+
+function isValidNumberArray(val: unknown, minLen?: number): val is number[] {
+  if (!Array.isArray(val)) return false;
+  if (minLen !== undefined && val.length < minLen) return false;
+  for (let i = 0; i < val.length; i += 1) {
+    if (!isFiniteNumber(val[i])) return false;
+  }
+  return true;
+}
+
+/**
+ * 統計 API v2 レスポンスのスキーマを検証し、不正・欠損データによる描画クラッシュを防ぐ
+ */
+export function validateAnalyzeResultV2(raw: unknown): raw is AnalyzeResultV2 {
+  if (!isRecord(raw) || raw.v !== 2) return false;
+  if (typeof raw.updatedAt !== 'string') return false;
+  if (raw.period !== 'all' && raw.period !== '365d' && raw.period !== '180d') return false;
+
+  if (!isRecord(raw.meta)) return false;
+  const { meta } = raw;
+  if (
+    !isNonNegativeNumber(meta.allKeys)
+    || !isNonNegativeNumber(meta.dedupedKeys)
+    || !isNonNegativeNumber(meta.ignoredDuplicates)
+    || !isNonNegativeNumber(meta.shipCount)
+    || !isNonNegativeNumber(meta.itemCount)
+  ) {
+    return false;
+  }
+  if (meta.activeDays !== null && !isNonNegativeNumber(meta.activeDays)) return false;
+  if (!Array.isArray(meta.percentiles) || meta.percentiles.length === 0) return false;
+  for (let i = 0; i < meta.percentiles.length; i += 1) {
+    if (!isFiniteNumber(meta.percentiles[i])) return false;
+  }
+  if (!Array.isArray(meta.levelBins)) return false;
+  for (let i = 0; i < meta.levelBins.length; i += 1) {
+    if (typeof meta.levelBins[i] !== 'string') return false;
+  }
+
+  const pctLen = meta.percentiles.length;
+  if (!isRecord(raw.overall)) return false;
+  const { overall } = raw;
+
+  const requiredDistKeys = [
+    'totalExp',
+    'improveLuck',
+    'improveHp',
+    'improveAsw',
+    'maruyu',
+    'shipTotal',
+    'marriageTotal',
+    'exSlotTotal',
+    'blueprints',
+    'actionReports',
+    'catapults',
+    'itemRemodelStars',
+    'itemMaxRemodels',
+  ];
+  for (let i = 0; i < requiredDistKeys.length; i += 1) {
+    if (!isValidDistStat(overall[requiredDistKeys[i]], pctLen)) return false;
+  }
+
+  const optionalDistKeys = [
+    'lv99PlusCount',
+    'lv99Rate',
+    'avgLevel',
+    'uniqueOrigCount',
+    'multiOrigCount',
+    'itemUniqueCount',
+    'itemRemodeledUniqueCount',
+    'itemTotalCount',
+  ];
+  for (let i = 0; i < optionalDistKeys.length; i += 1) {
+    const val = overall[optionalDistKeys[i]];
+    if (val !== undefined && !isValidDistStat(val, pctLen)) return false;
+  }
+
+  if (!Array.isArray(overall.byShipType)) return false;
+  for (let i = 0; i < overall.byShipType.length; i += 1) {
+    const st = overall.byShipType[i];
+    if (
+      !isRecord(st)
+      || !isFiniteNumber(st.idx)
+      || !isFiniteNumber(st.avgCount)
+      || !isFiniteNumber(st.avgLevel)
+      || !isFiniteNumber(st.medLevel)
+      || !isFiniteNumber(st.avgExp)
+      || !isFiniteNumber(st.expShare)
+    ) {
+      return false;
+    }
+  }
+
+  if (overall.byShipClass !== undefined) {
+    if (!isRecord(overall.byShipClass)) return false;
+    const classKeys = Object.keys(overall.byShipClass);
+    for (let i = 0; i < classKeys.length; i += 1) {
+      if (!isFiniteNumber(overall.byShipClass[classKeys[i]])) return false;
+    }
+  }
+
+  if (overall.byNationality !== undefined) {
+    if (!isRecord(overall.byNationality)) return false;
+    const natKeys = Object.keys(overall.byNationality);
+    for (let i = 0; i < natKeys.length; i += 1) {
+      const natEntry = overall.byNationality[natKeys[i]];
+      if (!isRecord(natEntry) || !isValidDistStat(natEntry.exp, pctLen) || !isValidDistStat(natEntry.expShare, pctLen)) {
+        return false;
+      }
+    }
+  }
+
+  if (!Array.isArray(raw.origShips)) return false;
+  for (let i = 0; i < raw.origShips.length; i += 1) {
+    const o = raw.origShips[i];
+    if (
+      !isRecord(o)
+      || !isFiniteNumber(o.o)
+      || !isNonNegativeNumber(o.oc)
+      || !isNonNegativeNumber(o.tc)
+      || !isValidNumberArray(o.cd, 4)
+      || !isFiniteNumber(o.av)
+      || !isFiniteNumber(o.md)
+      || !isFiniteNumber(o.dv)
+      || !isValidNumberArray(o.lh)
+    ) {
+      return false;
+    }
+  }
+
+  if (!Array.isArray(raw.converts)) return false;
+  for (let i = 0; i < raw.converts.length; i += 1) {
+    const c = raw.converts[i];
+    if (
+      !isRecord(c)
+      || !isFiniteNumber(c.o)
+      || !isValidNumberArray(c.ids)
+      || !isNonNegativeNumber(c.owners)
+      || !isValidNumberArray(c.only)
+      || !isNonNegativeNumber(c.multi)
+      || !isValidNumberArray(c.byIdOwners)
+      || !isValidNumberArray(c.byIdTotal)
+    ) {
+      return false;
+    }
+  }
+
+  if (!Array.isArray(raw.ships)) return false;
+  for (let i = 0; i < raw.ships.length; i += 1) {
+    const s = raw.ships[i];
+    if (
+      !isRecord(s)
+      || !isFiniteNumber(s.i)
+      || !isNonNegativeNumber(s.oc)
+      || !isNonNegativeNumber(s.tc)
+      || !isFiniteNumber(s.av)
+      || !isFiniteNumber(s.md)
+      || !isFiniteNumber(s.dv)
+    ) {
+      return false;
+    }
+  }
+
+  if (!Array.isArray(raw.items)) return false;
+  for (let i = 0; i < raw.items.length; i += 1) {
+    const it = raw.items[i];
+    if (
+      !isRecord(it)
+      || !isFiniteNumber(it.i)
+      || !isNonNegativeNumber(it.oc)
+      || !isNonNegativeNumber(it.tc)
+      || !isValidNumberArray(it.cd, 4)
+    ) {
+      return false;
+    }
+  }
+
+  if (!isRecord(raw.topCohort)) return false;
+  const { topCohort } = raw;
+  if (
+    !isFiniteNumber(topCohort.ratio)
+    || !isFiniteNumber(topCohort.thresholdExp)
+    || !isNonNegativeNumber(topCohort.shipCount)
+    || !isNonNegativeNumber(topCohort.itemCount)
+    || !isRecord(topCohort.origShips)
+    || !isRecord(topCohort.items)
+  ) {
+    return false;
+  }
+
+  if (raw.titles !== undefined) {
+    if (!Array.isArray(raw.titles)) return false;
+    for (let i = 0; i < raw.titles.length; i += 1) {
+      const t = raw.titles[i];
+      if (
+        !isRecord(t)
+        || typeof t.id !== 'string'
+        || !isNonNegativeNumber(t.eligibleCount)
+        || !isNonNegativeNumber(t.earnedCount)
+        || !isFiniteNumber(t.earnedRate)
+      ) {
+        return false;
+      }
+    }
+  }
+
+  return true;
+}
 
 /**
  * 提督データ統計 API（POST /api/user-stocks, GET /api/analyze-result）クライアント
@@ -189,9 +443,21 @@ export default class UserStockShare {
     return (process.env.VUE_APP_SHORTENER_BASE_URL || '').replace(/\/$/, '');
   }
 
-  private static failed(error: unknown): { ok: false; status: number } {
+  private static failed(error: unknown): { ok: false; status: number; errorCode?: string; isTimeout?: boolean } {
     console.error(error);
-    return { ok: false, status: axios.isAxiosError(error) ? error.response?.status ?? 0 : 0 };
+    if (axios.isAxiosError(error)) {
+      const status = error.response?.status ?? 0;
+      const respData = error.response?.data as { error?: unknown } | undefined;
+      const errorCode = respData && typeof respData.error === 'string' ? respData.error : undefined;
+      const isTimeout = error.code === 'ECONNABORTED';
+      return {
+        ok: false,
+        status,
+        errorCode,
+        isTimeout,
+      };
+    }
+    return { ok: false, status: 0 };
   }
 
   /**
@@ -256,11 +522,11 @@ export default class UserStockShare {
         params: { v: 2, period },
         timeout: UserStockShare.TIMEOUT,
       });
-      const data = response?.data as Partial<AnalyzeResultV2> | undefined;
-      if (data && data.v === 2 && data.meta && Array.isArray(data.origShips) && Array.isArray(data.items)) {
+      const data = response?.data;
+      if (validateAnalyzeResultV2(data)) {
         return {
           ok: true,
-          data: data as AnalyzeResultV2,
+          data,
         };
       }
       return UserStockShare.failed(data);
