@@ -1482,7 +1482,7 @@ function diagnoseAdmiralTitles(params: {
         color: 'brown darken-1',
       });
     }
-    if (rareItemOwnedCount >= 3) {
+    if (rareItemOwnedCount >= 5) {
       titles.push({
         id: 'item_rare_collector',
         key: '称号_希少装備蒐集家',
@@ -1598,7 +1598,7 @@ function diagnoseAdmiralTitles(params: {
       color: 'amber darken-2',
     });
   }
-  if (k2WaitingCount >= 30) {
+  if (k2WaitingCount >= 80) {
     titles.push({
       id: 'fun_k2_waiting',
       key: '称号_改二待機勢',

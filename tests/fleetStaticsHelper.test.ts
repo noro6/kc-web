@@ -1417,7 +1417,7 @@ describe('fleetStaticsHelper', () => {
       return s;
     };
 
-    // 1. 全艦精鋭主義 + Lv上限解放はよ(40隻) + 七色の艦隊(全9艦種Lv175+) + 未改造の美学(未改造3隻+大鯨+宗谷=5隻) + 母港が足りない(上位1%) + まるゆ20隻 + 指輪の在庫切れ(Lv99=200隻) + 改二待機勢(30種+) + 全員嫁(別系統) + 運も実力のうち(運85+15=100を5隻)
+    // 1. 全艦精鋭主義 + Lv上限解放はよ(40隻) + 七色の艦隊(全9艦種Lv175+) + 未改造の美学(無印3隻+大鯨+宗谷=5隻) + 母港が足りない(上位1%) + まるゆ20隻 + 指輪の在庫切れ(Lv99=200隻) + 改二待機勢(300種) + 全員嫁(別系統) + 運も実力のうち(運85+15=100を5隻)
     const v2 = makeSampleV2();
     v2.overall.shipTotal = makeDist(100, 1000); // P95=190, P99=198 -> 550隻は上位1%以内
     const bigFleet: ShipStock[] = [
@@ -1427,7 +1427,7 @@ describe('fleetStaticsHelper', () => {
         if (i < 240) return mk(2000 + i, 99, 1_000_000);
         return mk(2000 + i, 100, 1_000_000);
       }),
-      // 未改造の美学: 無印3隻 + 大鯨 + 宗谷 = 5隻
+      // 未改造の美学: 無印3隻 + 大鯨 + 宗谷 = 5隻（5隻以上の境界）
       mk(1001, 99, 1_000_000),
       mk(1002, 99, 1_000_000),
       mk(1003, 99, 1_000_000),
@@ -1470,6 +1470,19 @@ describe('fleetStaticsHelper', () => {
     ];
     const profAlmost = computeAdmiralProfile(almost100Fleet, [], shipMap, origGroups, v2Port);
     ok(!profAlmost.titles.some((t) => t.id === 'fleet_small_elite'));
+
+    // 未改造の美学: 4隻では未達（5隻が境界）
+    const fleetUnremodeled4 = bigFleet.filter((s) => s.id !== 1003);
+    const profUnremodeled4 = computeAdmiralProfile(fleetUnremodeled4, [], shipMap, origGroups, v2);
+    ok(!profUnremodeled4.titles.some((t) => t.id === 'fleet_unremodeled'));
+
+    // 改二待機勢: 79種では未達、80種で達成（ver1止まりの系統をLv99）
+    const k2Fleet79 = Array.from({ length: 79 }, (_, i) => mk(2000 + i, 99, 1_000_000));
+    const profK2_79 = computeAdmiralProfile(k2Fleet79, [], shipMap, origGroups, v2);
+    ok(!profK2_79.titles.some((t) => t.id === 'fun_k2_waiting'));
+    const k2Fleet80 = Array.from({ length: 80 }, (_, i) => mk(2000 + i, 99, 1_000_000));
+    const profK2_80 = computeAdmiralProfile(k2Fleet80, [], shipMap, origGroups, v2);
+    ok(profK2_80.titles.some((t) => t.id === 'fun_k2_waiting'));
   });
 
   it('Phase 4: 艦娘こだわり系7種（コンバート・博物館・〇〇提督複数/Lv98混在・姉妹艦・初期艦・単婚カンスト並存・リボン）が正しく判定される', () => {
@@ -1596,8 +1609,8 @@ describe('fleetStaticsHelper', () => {
       { i: 183, oc: 50, tc: 60, mx: 3, cd: [40, 10, 0, 0], ro: [40, 20, 5] }, // 所持5%<25%, ★10 0.5%<1%
       { i: 390, oc: 100, tc: 120, mx: 3, cd: [80, 20, 0, 0], ro: [80, 40, 8] }, // 所持10%<25%, ★10 0.8%<1%
       { i: 165, oc: 200, tc: 250, mx: 3, cd: [150, 50, 0, 0], ro: [150, 80, 9] }, // 所持20%<25%, ★10 0.9%<1%
-      { i: 324, oc: 300, tc: 350, mx: 3, cd: [200, 100, 0, 0], ro: [100, 50, 9] }, // ★10 0.9%<1%
-      { i: 549, oc: 300, tc: 350, mx: 3, cd: [200, 100, 0, 0], ro: [100, 50, 9] }, // ★10 0.9%<1%
+      { i: 324, oc: 220, tc: 350, mx: 3, cd: [200, 100, 0, 0], ro: [100, 50, 9] }, // 所持22%<25%, ★10 0.9%<1%
+      { i: 549, oc: 240, tc: 350, mx: 3, cd: [200, 100, 0, 0], ro: [100, 50, 9] }, // 所持24%<25%, ★10 0.9%<1%
       { i: 193, oc: 300, tc: 350, mx: 3, cd: [200, 100, 0, 0] }, // ro undefined → 常識を疑う者に誤カウントしない！
       { i: 21, oc: 800, tc: 1000, mx: 10, cd: [400, 200, 100, 100], ro: [600, 400, 300] },
     ];
@@ -1634,6 +1647,7 @@ describe('fleetStaticsHelper', () => {
     // - 対潜の鬼: ソナー12 + 爆雷44(★10=8) = 20個（288/346の★10=100は除外されるので、もし44を7にすると19になり未達になることも別途確認）
     // - 時代はヘリ: 324(★10=1,★0=9) + 549(★10=1,★0=9) = 20機（69はasw9で除外）
     // - 遠征効率派: 193(★10=10)
+    // - 希少装備蒐集家: 所持率<25% は 183, 390, 165, 324, 549 の5種（193は30%のため除外）
     // - 常識を疑う者: ro有かつ<1% は 183, 390, 165, 324, 549 の5種（193はro undefinedのため除外）
     // - ★MAX以外は落ち着かぬ: ★10計 = 10+15+8+10+2+8+100+100+1+1+10 = 265, ★0のみの装備もあり、★1+はすべて★10なので率100%>=70%
     // - ただし ★10合計>=400 用に明石さん休んで確認用のアイテムも足せるよう確認
@@ -1694,6 +1708,11 @@ describe('fleetStaticsHelper', () => {
     const items4RareMax = items.filter((st) => st.id !== 549);
     const profNoDefy = computeAdmiralProfile(fleet, items4RareMax, shipMap, origGroups, v2, itemMap);
     ok(!profNoDefy.titles.some((t) => t.id === 'stat_defy_common_sense'));
+
+    // 希少装備蒐集家: 183を外すと4種になり未達（193は所持率30%のためカウントされない）
+    const items4RareOwned = items.filter((st) => st.id !== 183);
+    const profNoRare = computeAdmiralProfile(fleet, items4RareOwned, shipMap, origGroups, v2, itemMap);
+    ok(!profNoRare.titles.some((t) => t.id === 'item_rare_collector'));
 
     // 実は希少な平均的提督: 主要6指標すべて P40〜P60、かつ装備未登録時は対象外
     const avgV2 = makeSampleV2();
