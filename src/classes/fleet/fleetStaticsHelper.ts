@@ -1598,7 +1598,7 @@ function diagnoseAdmiralTitles(params: {
       color: 'amber darken-2',
     });
   }
-  if (k2WaitingCount >= 80) {
+  if (k2WaitingCount >= 100) {
     titles.push({
       id: 'fun_k2_waiting',
       key: '称号_改二待機勢',

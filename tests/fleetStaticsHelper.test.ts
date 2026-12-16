@@ -1476,13 +1476,13 @@ describe('fleetStaticsHelper', () => {
     const profUnremodeled4 = computeAdmiralProfile(fleetUnremodeled4, [], shipMap, origGroups, v2);
     ok(!profUnremodeled4.titles.some((t) => t.id === 'fleet_unremodeled'));
 
-    // 改二待機勢: 79種では未達、80種で達成（ver1止まりの系統をLv99）
-    const k2Fleet79 = Array.from({ length: 79 }, (_, i) => mk(2000 + i, 99, 1_000_000));
-    const profK2_79 = computeAdmiralProfile(k2Fleet79, [], shipMap, origGroups, v2);
-    ok(!profK2_79.titles.some((t) => t.id === 'fun_k2_waiting'));
-    const k2Fleet80 = Array.from({ length: 80 }, (_, i) => mk(2000 + i, 99, 1_000_000));
-    const profK2_80 = computeAdmiralProfile(k2Fleet80, [], shipMap, origGroups, v2);
-    ok(profK2_80.titles.some((t) => t.id === 'fun_k2_waiting'));
+    // 改二待機勢: 99種では未達、100種で達成（ver1止まりの系統をLv99）
+    const k2Fleet99 = Array.from({ length: 99 }, (_, i) => mk(2000 + i, 99, 1_000_000));
+    const profK2_99 = computeAdmiralProfile(k2Fleet99, [], shipMap, origGroups, v2);
+    ok(!profK2_99.titles.some((t) => t.id === 'fun_k2_waiting'));
+    const k2Fleet100 = Array.from({ length: 100 }, (_, i) => mk(2000 + i, 99, 1_000_000));
+    const profK2_100 = computeAdmiralProfile(k2Fleet100, [], shipMap, origGroups, v2);
+    ok(profK2_100.titles.some((t) => t.id === 'fun_k2_waiting'));
   });
 
   it('Phase 4: 艦娘こだわり系7種（コンバート・博物館・〇〇提督複数/Lv98混在・姉妹艦・初期艦・単婚カンスト並存・リボン）が正しく判定される', () => {
