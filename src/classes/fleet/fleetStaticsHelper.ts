@@ -10,6 +10,7 @@ import {
   AnalyzeResultV2,
   AnalyzeShipV2,
   DistStatV2,
+  NationalityDistStatV2,
 } from '../saveData/userStockShare';
 
 export interface OverallMetricComparison {
@@ -35,6 +36,7 @@ export interface AdmiralTitleBadge {
   paramShipId?: number;
   reasonKey: string;
   reasonParams?: Record<string, string | number>;
+  reasonDetailKeys?: string[];
   reasonNatKey?: string;
   reasonTypeIdx?: number;
   icon: string;
@@ -451,16 +453,48 @@ const NAT_DEFS: readonly {
   icon: string;
   color: string;
   minCount: number;
-  minShare: number;
-  minDiff: number;
+  fallbackRatio: number;
 }[] = [
-  { nat: 'USA', classIds: Const.USA, icon: 'mdi-star-circle', color: 'indigo darken-1', minCount: 3, minShare: 10, minDiff: 5 },
-  { nat: 'GBR', classIds: Const.GBR, icon: 'mdi-crown-outline', color: 'blue darken-3', minCount: 3, minShare: 6, minDiff: 4 },
-  { nat: 'ITA', classIds: Const.ITA, icon: 'mdi-glass-wine', color: 'green darken-2', minCount: 3, minShare: 6, minDiff: 4 },
-  { nat: 'DEU', classIds: Const.DEU, icon: 'mdi-shield-outline', color: 'blue-grey darken-2', minCount: 3, minShare: 6, minDiff: 4 },
-  { nat: 'FRA', classIds: Const.FRA, icon: 'mdi-fleur-de-lis', color: 'light-blue darken-2', minCount: 3, minShare: 6, minDiff: 4 },
-  { nat: 'RUS', classIds: Const.RUS, icon: 'mdi-snowflake', color: 'red darken-3', minCount: 2, minShare: 6, minDiff: 4 },
+  { nat: 'USA', classIds: Const.USA, icon: 'mdi-star-circle', color: 'indigo darken-1', minCount: 3, fallbackRatio: 2.0 },
+  { nat: 'GBR', classIds: Const.GBR, icon: 'mdi-crown-outline', color: 'blue darken-3', minCount: 3, fallbackRatio: 2.0 },
+  { nat: 'ITA', classIds: Const.ITA, icon: 'mdi-glass-wine', color: 'green darken-2', minCount: 3, fallbackRatio: 2.0 },
+  { nat: 'DEU', classIds: Const.DEU, icon: 'mdi-shield-outline', color: 'blue-grey darken-2', minCount: 3, fallbackRatio: 2.5 },
+  { nat: 'FRA', classIds: Const.FRA, icon: 'mdi-fleur-de-lis', color: 'light-blue darken-2', minCount: 3, fallbackRatio: 2.5 },
+  { nat: 'RUS', classIds: Const.RUS, icon: 'mdi-snowflake', color: 'red darken-3', minCount: 2, fallbackRatio: 2.5 },
 ];
+
+interface OrigTitleSummary {
+  exp: number;
+  count: number;
+  maxLevel: number;
+  bestExpMaster: ShipMaster;
+  bestExpVal: number;
+  investLevel: number;
+  investExp: number;
+  investDetailKeys: string[];
+}
+
+const SINGLE_GACHI_MIN_EXP = 50_000_000;
+
+/** Lvカンスト個体の積極投資4カテゴリのうち2つ以上を満たす場合に詳細キー配列を返す */
+function evalMaxLevelInvestKeys(stock: ShipStock, master: ShipMaster): string[] {
+  if (stock.level < Const.MAX_LEVEL) return [];
+  const keys: string[] = [];
+  const hasLuckMax = master.maxLuck > master.luck && master.luck + stock.improvement.luck >= master.maxLuck;
+  if (hasLuckMax || stock.improvement.luck >= 30) {
+    keys.push('称号投資_運改修');
+  }
+  if (master.minAsw >= 1 && stock.improvement.asw >= 8) {
+    keys.push('称号投資_対潜改修');
+  }
+  if (stock.spEffectItems && stock.spEffectItems.some((sp) => sp.kind === 1)) {
+    keys.push('称号投資_海色リボン');
+  }
+  if (stock.spEffectItems && stock.spEffectItems.some((sp) => sp.kind === 2)) {
+    keys.push('称号投資_白たすき');
+  }
+  return keys.length >= 2 ? keys : [];
+}
 
 /** 改装で艦型IDが変わる系統を最終形態側の代表艦型IDへ正規化 */
 function normalizeShipClassId(type2: number): number {
@@ -500,6 +534,7 @@ function resolveSingleShipBaseName(
 /** 指標・艦種・艦型・単艦・国籍から鎮守府の全獲得称号を算出（カード表示は呼び出し側で最大4件選択） */
 function diagnoseAdmiralTitles(params: {
   metricByKey: ReadonlyMap<string, OverallMetricComparison>;
+  percentiles: readonly number[];
   shipTypeUserShares: readonly number[];
   shipTypeServerShares: readonly number[];
   shipTotal: number;
@@ -517,7 +552,7 @@ function diagnoseAdmiralTitles(params: {
   lv100Rate: number;
   maruyu: number;
   hasItems: boolean;
-  origExpMap: ReadonlyMap<number, { exp: number; count: number; maxLevel: number; bestExpMaster: ShipMaster; bestExpVal: number }>;
+  origExpMap: ReadonlyMap<number, OrigTitleSummary>;
   classExpMap: ReadonlyMap<number, { exp: number; origMaxLv: Map<number, number> }>;
   masterOrigsByClass: ReadonlyMap<number, number>;
   classServerShares: ReadonlyMap<number, number>;
@@ -526,12 +561,14 @@ function diagnoseAdmiralTitles(params: {
   shipMasterMap: ReadonlyMap<number, ShipMaster>;
   natUserStats: ReadonlyMap<ForeignNatCode, { exp: number; grownOrigIds: Set<number> }>;
   natServerShares: ReadonlyMap<ForeignNatCode, number>;
+  byNationality?: Partial<Record<ForeignNatCode, NationalityDistStatV2>>;
   foreignUserExp: number;
   foreignServerShare: number;
   topFavorite: TopFavoriteShip | null;
 }): AdmiralTitleBadge[] {
   const {
     metricByKey,
+    percentiles,
     shipTypeUserShares,
     shipTypeServerShares,
     shipTotal,
@@ -558,6 +595,7 @@ function diagnoseAdmiralTitles(params: {
     shipMasterMap,
     natUserStats,
     natServerShares,
+    byNationality,
     foreignUserExp,
     foreignServerShare,
     topFavorite,
@@ -599,44 +637,82 @@ function diagnoseAdmiralTitles(params: {
     });
   }
 
-  // 2. 単艦極振り（1艦娘合算EXPが総EXPの10%以上・最大の1隻）& 艦娘推し（常に生成・最高Lvタイ全艦対応）
-  if (totalExp > 0) {
-    let gachiOrigId = -1;
-    let bestSingle: { origId: number; share: number; count: number; maxLevel: number; bestExpMaster: ShipMaster } | null = null;
+  // 2. 単艦極振り（合計5,000万EXP以上 / 艦隊EXP比10%以上 / Lvカンスト積極投資2条件以上・複数獲得可）& 艦娘推し
+  if (origExpMap.size > 0) {
+    const gachiOrigIds = new Set<number>();
+    const gachiCandidates: {
+      origId: number;
+      exp: number;
+      share: number;
+      count: number;
+      maxLevel: number;
+      bestExpMaster: ShipMaster;
+      hasShareCond: boolean;
+      hasExpCond: boolean;
+      investLevel: number;
+      investDetailKeys: string[];
+    }[] = [];
+
     origExpMap.forEach((entry, origId) => {
-      const share = (100 * entry.exp) / totalExp;
-      if (share >= 10 && (!bestSingle || share > bestSingle.share)) {
-        bestSingle = {
+      const share = totalExp > 0 ? (100 * entry.exp) / totalExp : 0;
+      const hasShareCond = totalExp > 0 && share >= 10;
+      const hasExpCond = entry.exp >= SINGLE_GACHI_MIN_EXP;
+      const hasInvestCond = entry.investDetailKeys.length >= 2;
+      if (hasShareCond || hasExpCond || hasInvestCond) {
+        gachiCandidates.push({
           origId,
+          exp: entry.exp,
           share,
           count: entry.count,
           maxLevel: entry.maxLevel,
           bestExpMaster: entry.bestExpMaster,
-        };
+          hasShareCond,
+          hasExpCond,
+          investLevel: entry.investLevel,
+          investDetailKeys: entry.investDetailKeys,
+        });
       }
     });
-    if (bestSingle !== null) {
-      const chosen: {
-        origId: number;
-        share: number;
-        count: number;
-        maxLevel: number;
-        bestExpMaster: ShipMaster;
-      } = bestSingle;
-      gachiOrigId = chosen.origId;
+
+    gachiCandidates.sort((a, b) => (b.exp - a.exp) || (b.share - a.share) || (a.origId - b.origId));
+    for (let i = 0; i < gachiCandidates.length; i += 1) {
+      const chosen = gachiCandidates[i];
+      gachiOrigIds.add(chosen.origId);
       const baseInfo = resolveSingleShipBaseName(chosen.origId, chosen.bestExpMaster, origGroups, shipMasterMap);
+      let reasonKey = '称号理由_単艦ガチ勢_積極投資';
+      let reasonParams: Record<string, string | number> = {
+        name: baseInfo.name,
+        lv: chosen.investLevel || chosen.maxLevel,
+        details: '',
+      };
+      let reasonDetailKeys: string[] | undefined = chosen.investDetailKeys;
+      if (chosen.hasShareCond) {
+        reasonKey = '称号理由_単艦ガチ勢';
+        reasonParams = {
+          name: baseInfo.name,
+          share: chosen.share.toFixed(1),
+          count: chosen.count,
+          lv: chosen.maxLevel,
+        };
+        reasonDetailKeys = undefined;
+      } else if (chosen.hasExpCond) {
+        reasonKey = '称号理由_単艦ガチ勢_累計EXP';
+        reasonParams = {
+          name: baseInfo.name,
+          exp: Math.floor(chosen.exp).toLocaleString(),
+          count: chosen.count,
+          lv: chosen.maxLevel,
+        };
+        reasonDetailKeys = undefined;
+      }
       titles.push({
         id: `single_${chosen.origId}`,
         key: '称号_単艦ガチ勢',
         param: baseInfo.name,
         paramShipId: baseInfo.shipId,
-        reasonKey: '称号理由_単艦ガチ勢',
-        reasonParams: {
-          name: baseInfo.name,
-          share: chosen.share.toFixed(1),
-          count: chosen.count,
-          lv: chosen.maxLevel,
-        },
+        reasonKey,
+        reasonParams,
+        reasonDetailKeys,
         icon: 'mdi-heart-flash',
         color: 'pink accent-2',
       });
@@ -683,7 +759,7 @@ function diagnoseAdmiralTitles(params: {
 
     const MAX_TOP_LV_OSHI = 6;
     const topLvCandidates = marriedCandidates
-      .filter((c) => c.maxLevel === fleetMaxLv && c.origId !== gachiOrigId)
+      .filter((c) => c.maxLevel === fleetMaxLv && !gachiOrigIds.has(c.origId))
       .sort((a, b) => (b.exp - a.exp) || (b.dev - a.dev) || (a.origId - b.origId))
       .slice(0, MAX_TOP_LV_OSHI);
 
@@ -717,7 +793,7 @@ function diagnoseAdmiralTitles(params: {
       });
     }
 
-    if (bestDev !== null && bestDev.origId !== gachiOrigId && !emittedOrigIds.has(bestDev.origId)) {
+    if (bestDev !== null && !gachiOrigIds.has(bestDev.origId) && !emittedOrigIds.has(bestDev.origId)) {
       const devBase = resolveSingleShipBaseName(bestDev.origId, bestDev.bestExpMaster, origGroups, shipMasterMap);
       titles.push({
         id: `single_fav_${bestDev.origId}`,
@@ -849,8 +925,10 @@ function diagnoseAdmiralTitles(params: {
     }
   }
 
-  // 4. 婚姻・育成・編成スタイル系（単婚・Lv100放置・Lv99止め精鋭・母港100・一隻教）
-  const isBigamist = top('marriageTotal') <= 10 || marriageRate >= 25;
+  // 4. 婚姻・育成・編成スタイル系（単婚・重婚・Lv100放置・Lv99止め精鋭・母港100・一隻教）
+  const isTopMarriage = marriageTotal >= 2 && top('marriageTotal') <= 10;
+  const isRateMarriage = marriageTotal >= 2 && marriageRate >= 25;
+  const isBigamist = isTopMarriage || isRateMarriage;
   if (marriageTotal === 1 && marriedMaxLevel >= 130) {
     titles.push({
       id: 'marriage_single',
@@ -864,8 +942,10 @@ function diagnoseAdmiralTitles(params: {
     titles.push({
       id: 'marriage_multi',
       key: '称号_重婚提督',
-      reasonKey: '称号理由_重婚提督',
-      reasonParams: { count: marriageTotal, rate: marriageRate.toFixed(1) },
+      reasonKey: isTopMarriage ? '称号理由_重婚提督_上位' : '称号理由_重婚提督',
+      reasonParams: isTopMarriage
+        ? { count: marriageTotal, top: top('marriageTotal').toFixed(1), rate: marriageRate.toFixed(1) }
+        : { count: marriageTotal, rate: marriageRate.toFixed(1) },
       icon: 'mdi-ring',
       color: 'pink',
     });
@@ -972,12 +1052,21 @@ function diagnoseAdmiralTitles(params: {
   }
 
   // 6. 投資・コレクション系
-  if (hasItems && (top('itemMaxRemodels') <= 10 || pct('itemRemodelStars') - basePct >= 15)) {
+  const isTopMaxRemodels = top('itemMaxRemodels') <= 10;
+  const starDiff = pct('itemRemodelStars') - basePct;
+  const isStarSpecialized = starDiff >= 15;
+  if (hasItems && (isTopMaxRemodels || isStarSpecialized)) {
     titles.push({
       id: 'mod_equip',
       key: '称号_改修工廠の鬼',
-      reasonKey: '称号理由_改修工廠の鬼',
-      reasonParams: { maxCount: valOf('itemMaxRemodels'), top: top('itemMaxRemodels').toFixed(1) },
+      reasonKey: isTopMaxRemodels ? '称号理由_改修工廠の鬼' : '称号理由_改修工廠の鬼_練度比',
+      reasonParams: isTopMaxRemodels
+        ? { maxCount: valOf('itemMaxRemodels'), top: top('itemMaxRemodels').toFixed(1) }
+        : {
+          stars: valOf('itemRemodelStars').toLocaleString(),
+          starsTop: top('itemRemodelStars').toFixed(1),
+          diff: Math.round(starDiff),
+        },
       icon: 'mdi-wrench',
       color: 'teal',
     });
@@ -1033,49 +1122,83 @@ function diagnoseAdmiralTitles(params: {
     });
   }
 
-  // 7. 国籍（海外艦）系（サーバー比）
+  // 7. 国籍（海外艦）系（各国総EXPまたはEXP比の上位3%以内・複数獲得可）
   if (totalExp > 0) {
-    let bestNat: {
+    const natCandidates: {
       def: (typeof NAT_DEFS)[number];
-      userShare: number;
-      serverShare: number;
-      ownedCount: number;
-      ratio: number;
-    } | null = null;
+      orderIdx: number;
+      sortScore: number;
+      reasonKey: string;
+      reasonParams: Record<string, string | number>;
+    }[] = [];
     for (let i = 0; i < NAT_DEFS.length; i += 1) {
       const def = NAT_DEFS[i];
       const uStat = natUserStats.get(def.nat);
-      if (!uStat || uStat.grownOrigIds.size < def.minCount) continue;
-      const userShare = (100 * uStat.exp) / totalExp;
+      if (!uStat || uStat.exp <= 0 || uStat.grownOrigIds.size < def.minCount) continue;
+      const userShare = Math.round((10000 * uStat.exp) / totalExp) / 100;
       const serverShare = natServerShares.get(def.nat) ?? 0;
-      const effServer = Math.max(serverShare, 0.2);
-      if (userShare >= def.minShare && userShare >= effServer * 2 && userShare - serverShare >= def.minDiff) {
-        const ratio = userShare / effServer;
-        if (!bestNat || ratio > bestNat.ratio) {
-          bestNat = {
+      const natDist = byNationality?.[def.nat];
+      if (
+        natDist
+        && percentiles.length > 0
+        && natDist.exp.p.length === percentiles.length
+        && natDist.expShare.p.length === percentiles.length
+      ) {
+        const expTop = calcPercentileFromDist(uStat.exp, natDist.exp, percentiles).topPercent;
+        const shareTop = calcPercentileFromDist(userShare, natDist.expShare, percentiles).topPercent;
+        if (expTop <= 3 || shareTop <= 3) {
+          const isExpTop = expTop <= 3;
+          natCandidates.push({
             def,
-            userShare,
-            serverShare,
-            ownedCount: uStat.grownOrigIds.size,
-            ratio,
-          };
+            orderIdx: i,
+            sortScore: Math.min(expTop, shareTop),
+            reasonKey: isExpTop ? '称号理由_国籍別_総EXP' : '称号理由_国籍別_比率',
+            reasonParams: isExpTop
+              ? {
+                nat: def.nat,
+                count: uStat.grownOrigIds.size,
+                expTop: expTop.toFixed(1),
+                share: userShare.toFixed(1),
+              }
+              : {
+                nat: def.nat,
+                count: uStat.grownOrigIds.size,
+                share: userShare.toFixed(1),
+                shareTop: shareTop.toFixed(1),
+                serverShare: serverShare.toFixed(1),
+              },
+          });
+        }
+      } else {
+        const effServer = Math.max(serverShare, 0.2);
+        const ratio = userShare / effServer;
+        if (ratio >= def.fallbackRatio) {
+          natCandidates.push({
+            def,
+            orderIdx: i,
+            sortScore: -ratio,
+            reasonKey: '称号理由_国籍別',
+            reasonParams: {
+              nat: def.nat,
+              count: uStat.grownOrigIds.size,
+              share: userShare.toFixed(1),
+              serverShare: serverShare.toFixed(1),
+            },
+          });
         }
       }
     }
-    if (bestNat) {
+    natCandidates.sort((a, b) => (a.sortScore !== b.sortScore ? a.sortScore - b.sortScore : a.orderIdx - b.orderIdx));
+    for (let i = 0; i < natCandidates.length; i += 1) {
+      const c = natCandidates[i];
       titles.push({
-        id: `nat_${bestNat.def.nat}`,
-        key: `称号_国籍_${bestNat.def.nat}`,
-        reasonKey: '称号理由_国籍別',
-        reasonNatKey: `国籍名_${bestNat.def.nat}`,
-        reasonParams: {
-          nat: bestNat.def.nat,
-          count: bestNat.ownedCount,
-          share: bestNat.userShare.toFixed(1),
-          serverShare: bestNat.serverShare.toFixed(1),
-        },
-        icon: bestNat.def.icon,
-        color: bestNat.def.color,
+        id: `nat_${c.def.nat}`,
+        key: `称号_国籍_${c.def.nat}`,
+        reasonKey: c.reasonKey,
+        reasonNatKey: `国籍名_${c.def.nat}`,
+        reasonParams: c.reasonParams,
+        icon: c.def.icon,
+        color: c.def.color,
       });
     }
 
@@ -1135,26 +1258,47 @@ function diagnoseAdmiralTitles(params: {
     });
   }
 
-  // 9. フォールバック
-  if (!titles.length) {
-    if (top('totalExp') <= 55 || (hasM('avgLevel') && top('avgLevel') <= 55)) {
+  // 8.5 バランス型鎮守府（全9艦種EXP>0 かつ サーバー平均との最大乖離 <= 3.0pt ＆ 全変動距離 <= 8.0pt）
+  const typeGroupCount = Const.SHIP_TYPES_ALT2.length;
+  const hasAllTypes = totalExp > 0
+    && shipTypeUserShares.length === typeGroupCount
+    && shipTypeServerShares.length === typeGroupCount
+    && shipTypeServerShares.some((s) => s > 0)
+    && shipTypeUserShares.every((s) => s > 0);
+  if (hasAllTypes) {
+    let maxAbsDiff = 0;
+    let absSum = 0;
+    for (let i = 0; i < typeGroupCount; i += 1) {
+      const absDiff = Math.abs(shipTypeUserShares[i] - (shipTypeServerShares[i] || 0));
+      if (absDiff > maxAbsDiff) maxAbsDiff = absDiff;
+      absSum += absDiff;
+    }
+    const tv = 0.5 * absSum;
+    if (maxAbsDiff <= 3.0 && tv <= 8.0) {
       titles.push({
         id: 'fallback_balance',
         key: '称号_バランス型鎮守府',
         reasonKey: '称号理由_バランス型鎮守府',
-        reasonParams: { top: top('totalExp').toFixed(1) },
+        reasonParams: {
+          maxDiff: maxAbsDiff.toFixed(1),
+          tv: tv.toFixed(1),
+        },
         icon: 'mdi-scale-balance',
         color: 'primary',
       });
-    } else {
-      titles.push({
-        id: 'fallback_rising',
-        key: '称号_新進気鋭の提督',
-        reasonKey: '称号理由_新進気鋭の提督',
-        icon: 'mdi-compass',
-        color: 'light-blue',
-      });
     }
+  }
+
+  // 9. フォールバック（〇〇推し・〇〇ガチ勢以外の称号が無い場合）
+  const hasNonSingleTitle = titles.some((t) => t.key !== '称号_艦娘推し' && t.key !== '称号_単艦ガチ勢');
+  if (!hasNonSingleTitle) {
+    titles.push({
+      id: 'fallback_rising',
+      key: '称号_新進気鋭の提督',
+      reasonKey: '称号理由_新進気鋭の提督',
+      icon: 'mdi-compass',
+      color: 'light-blue',
+    });
   }
 
   return titles;
@@ -1196,13 +1340,7 @@ export function computeAdmiralProfile(
   const typeExps = new Array<number>(Const.SHIP_TYPES_ALT2.length).fill(0);
   const origCounts = new Map<number, number>();
   const activeOrigCounts = new Map<number, number>();
-  const origExpMap = new Map<number, {
-    exp: number;
-    count: number;
-    maxLevel: number;
-    bestExpMaster: ShipMaster;
-    bestExpVal: number;
-  }>();
+  const origExpMap = new Map<number, OrigTitleSummary>();
   const classExpMap = new Map<number, { exp: number; origMaxLv: Map<number, number> }>();
 
   const natByRawClass = new Map<number, ForeignNatCode>();
@@ -1242,6 +1380,7 @@ export function computeAdmiralProfile(
         activeOrigCounts.set(orig, (activeOrigCounts.get(orig) || 0) + 1);
       }
 
+      const investKeys = evalMaxLevelInvestKeys(stock, master);
       const oe = origExpMap.get(orig);
       if (!oe) {
         origExpMap.set(orig, {
@@ -1250,6 +1389,9 @@ export function computeAdmiralProfile(
           maxLevel: stock.level,
           bestExpMaster: master,
           bestExpVal: stock.exp,
+          investLevel: investKeys.length >= 2 ? stock.level : 0,
+          investExp: investKeys.length >= 2 ? stock.exp : -1,
+          investDetailKeys: investKeys,
         });
       } else {
         oe.exp += stock.exp;
@@ -1258,6 +1400,15 @@ export function computeAdmiralProfile(
         if (stock.exp > oe.bestExpVal || (stock.exp === oe.bestExpVal && master.version > oe.bestExpMaster.version)) {
           oe.bestExpVal = stock.exp;
           oe.bestExpMaster = master;
+        }
+        if (
+          investKeys.length >= 2
+          && (investKeys.length > oe.investDetailKeys.length
+            || (investKeys.length === oe.investDetailKeys.length && stock.exp > oe.investExp))
+        ) {
+          oe.investLevel = stock.level;
+          oe.investExp = stock.exp;
+          oe.investDetailKeys = investKeys;
         }
       }
 
@@ -1488,6 +1639,7 @@ export function computeAdmiralProfile(
   const marriageRate = shipStock.length > 0 ? Math.round((1000 * marriageTotal) / shipStock.length) / 10 : 0;
   const titles = diagnoseAdmiralTitles({
     metricByKey,
+    percentiles: pcts,
     shipTypeUserShares,
     shipTypeServerShares,
     shipTotal: shipStock.length,
@@ -1514,6 +1666,7 @@ export function computeAdmiralProfile(
     shipMasterMap,
     natUserStats,
     natServerShares,
+    byNationality: v2.overall.byNationality,
     foreignUserExp,
     foreignServerShare,
     topFavorite: pickTopFavoriteShip(shipStock, shipMasterMap, origStatMap),

@@ -1137,4 +1137,246 @@ describe('fleetStaticsHelper', () => {
     });
     equal(noExpComp.expDeviations.length, 0);
   });
+
+  it('Phase 3: 重婚提督（上位10%経路・比率経路・単婚ガード）と改修工廠の鬼の理由文言出し分け', () => {
+    const masters = [
+      makeShipMaster({ id: 1, name: '艦1', orig: 1, type: 2, ver: 0, final: 1 }),
+      makeShipMaster({ id: 2, name: '艦2', orig: 2, type: 2, ver: 0, final: 1 }),
+    ];
+    const shipMap = buildShipMasterMap(masters);
+    const origGroups = buildOrigShipGroups(masters);
+
+    const mk = (id: number, lv: number, exp = 100_000): ShipStock => {
+      const s = new ShipStock();
+      s.id = id;
+      s.level = lv;
+      s.exp = exp;
+      return s;
+    };
+
+    // 1. ケッコン艦上位10%経路（比率25%未満: 20/100=20%、marriageTotal P90=90 に対し 100隻で上位10%以内）
+    const v2TopMarriage = makeSampleV2();
+    v2TopMarriage.overall.marriageTotal = makeDist(50, 200); // P90 = 90
+    const fleetTopMarriage: ShipStock[] = [
+      ...Array.from({ length: 100 }, () => mk(1, 120, 2_000_000)),
+      ...Array.from({ length: 400 }, () => mk(2, 80, 350_000)),
+    ]; // marriageTotal=100 (20% < 25%, 上位 <= 10%)
+    const profTopM = computeAdmiralProfile(fleetTopMarriage, [], shipMap, origGroups, v2TopMarriage);
+    const badgeTopM = profTopM.titles.find((t) => t.key === '称号_重婚提督');
+    ok(badgeTopM);
+    equal(badgeTopM.reasonKey, '称号理由_重婚提督_上位');
+    ok(Number(badgeTopM.reasonParams?.top) <= 10);
+
+    // 2. 比率25%以上のみ経路（marriageTotal=10, P90=90未満、10/20=50% >= 25%）
+    const fleetRateMarriage: ShipStock[] = [
+      ...Array.from({ length: 10 }, () => mk(1, 120, 2_000_000)),
+      ...Array.from({ length: 10 }, () => mk(2, 80, 350_000)),
+    ];
+    const profRateM = computeAdmiralProfile(fleetRateMarriage, [], shipMap, origGroups, v2TopMarriage);
+    const badgeRateM = profRateM.titles.find((t) => t.key === '称号_重婚提督');
+    ok(badgeRateM);
+    equal(badgeRateM.reasonKey, '称号理由_重婚提督');
+
+    // 3. 単婚（marriageTotal=1, Lv110 < 130, 比率 1/3=33.3% >= 25%）は重婚提督に誤爆しない
+    const fleetSingleLowLv = [mk(1, 110, 1_500_000), mk(2, 80), mk(2, 80)];
+    const profSingleLowLv = computeAdmiralProfile(fleetSingleLowLv, [], shipMap, origGroups, v2TopMarriage);
+    ok(!profSingleLowLv.titles.some((t) => t.key === '称号_重婚提督'));
+
+    // 4. 改修工廠の鬼: ★10上位10%経路 vs 練度比+15pt単独経路 vs 装備未登録除外
+    const v2Equip = makeSampleV2();
+    v2Equip.overall.totalExp = makeDist(100_000_000, 1_000_000_000);
+    v2Equip.overall.avgLevel = makeDist(80, 150);
+    v2Equip.overall.itemMaxRemodels = makeDist(20, 200); // P90=36
+    v2Equip.overall.itemRemodelStars = makeDist(200, 2000); // P50=200, P75=300, P90=360
+
+    const lowFleet = [mk(1, 50, 100_000), mk(2, 50, 100_000)]; // totalExp/avgLv とも非常に低い (basePct < 10)
+    const maxRemodelItem = new ItemStock(10, 0);
+    maxRemodelItem.num[10] = 50; // ★10=50個 (上位10%以内)
+    const profMaxEquip = computeAdmiralProfile(lowFleet, [maxRemodelItem], shipMap, origGroups, v2Equip);
+    const badgeMaxEquip = profMaxEquip.titles.find((t) => t.key === '称号_改修工廠の鬼');
+    ok(badgeMaxEquip);
+    equal(badgeMaxEquip.reasonKey, '称号理由_改修工廠の鬼');
+
+    const starOnlyItem = new ItemStock(10, 0);
+    starOnlyItem.num[6] = 45; // ★合計=270 (P67.5)、★10=0個（下位）だが basePct に対して +15pt 以上
+    const profStarEquip = computeAdmiralProfile(lowFleet, [starOnlyItem], shipMap, origGroups, v2Equip);
+    const badgeStarEquip = profStarEquip.titles.find((t) => t.key === '称号_改修工廠の鬼');
+    ok(badgeStarEquip);
+    equal(badgeStarEquip.reasonKey, '称号理由_改修工廠の鬼_練度比');
+    equal(badgeStarEquip.reasonParams?.stars, '270');
+
+    // 全0所持 ItemStock のみでは 改修工廠の鬼 が付かない
+    const zeroItem = new ItemStock(10);
+    const profZeroEquip = computeAdmiralProfile(lowFleet, [zeroItem], shipMap, origGroups, v2Equip);
+    ok(!profZeroEquip.titles.some((t) => t.key === '称号_改修工廠の鬼'));
+  });
+
+  it('Phase 3: ○○ガチ勢（5,000万EXP・積極投資救済・運重複なし・複数獲得）と○○推し重複除外', () => {
+    const masters = [
+      makeShipMaster({ id: 1, name: '艦1', orig: 1, type: 2, ver: 0, final: 1, luck: 15, max_luck: 69, min_asw: 20 }),
+      makeShipMaster({ id: 2, name: '艦2', orig: 2, type: 2, ver: 0, final: 1, luck: 20, max_luck: 49, min_asw: 1 }),
+      makeShipMaster({ id: 3, name: '艦3', orig: 3, type: 2, ver: 0, final: 1, luck: 20, max_luck: 49, min_asw: 0 }),
+      makeShipMaster({ id: 4, name: '艦4', orig: 4, type: 2, ver: 0, final: 1, luck: 15, max_luck: 79, min_asw: 20 }),
+      makeShipMaster({ id: 5, name: '艦5', orig: 5, type: 2, ver: 0, final: 1, luck: 15, max_luck: 79, min_asw: 20 }),
+      makeShipMaster({ id: 6, name: '母艦', orig: 6, type: 2, ver: 0, final: 1 }),
+    ];
+    const shipMap = buildShipMasterMap(masters);
+    const origGroups = buildOrigShipGroups(masters);
+    const v2 = makeSampleV2();
+
+    const mk = (
+      id: number,
+      lv: number,
+      exp: number,
+      opt?: { luck?: number; asw?: number; ribbon?: boolean; tasuki?: boolean },
+    ): ShipStock => {
+      const s = new ShipStock();
+      s.id = id;
+      s.level = lv;
+      s.exp = exp;
+      s.improvement.luck = opt?.luck ?? 0;
+      s.improvement.asw = opt?.asw ?? 0;
+      if (opt?.ribbon) s.spEffectItems.push({ kind: 1 });
+      if (opt?.tasuki) s.spEffectItems.push({ kind: 2 });
+      return s;
+    };
+
+    const fleet: ShipStock[] = [
+      // orig 1: 累計EXP 50,000,000（艦隊全体 1,000M の 5% < 10% だが 5,000万達成）
+      mk(1, 188, 50_000_000),
+      // orig 2: Lv188 かつ 運上限到達(20+29=49) + 対潜+8(minAsw=1>=1) → 2条件達成で救済獲得
+      mk(2, 188, 21_000_000, { luck: 29, asw: 8 }),
+      // orig 3: Lv188 かつ 運上限到達(20+30=50>=49)かつ運+30(1達成のみ！) + 初期対潜0で対潜+8(対象外) → 非該当
+      mk(3, 188, 21_000_000, { luck: 30, asw: 8 }),
+      // orig 4: Lv187(カンスト未満) かつ リボン + たすき → 非該当
+      mk(4, 187, 19_000_000, { ribbon: true, tasuki: true }),
+      // orig 5: Lv188 かつ リボン + たすき → 2条件達成で救済獲得
+      mk(5, 188, 20_500_000, { ribbon: true, tasuki: true }),
+      // orig 6: 母艦（艦隊総EXPを1,000M以上に引き上げ、かつ各ガチ勢は10%未満にする）
+      mk(6, 188, 900_000_000),
+    ];
+
+    const prof = computeAdmiralProfile(fleet, [], shipMap, origGroups, v2);
+    const gachis = prof.titles.filter((t) => t.key === '称号_単艦ガチ勢');
+    const gachiParams = gachis.map((t) => t.param);
+
+    // 複数獲得＆合算EXP降順: 母艦(900M), 艦1(50M), 艦2(21M), 艦5(20.5M)
+    equal(gachiParams.join(','), '母艦,艦1,艦2,艦5');
+    equal(gachis[0].reasonKey, '称号理由_単艦ガチ勢');
+    equal(gachis[1].reasonKey, '称号理由_単艦ガチ勢_累計EXP');
+    equal(gachis[2].reasonKey, '称号理由_単艦ガチ勢_積極投資');
+    equal(gachis[2].reasonDetailKeys?.join(','), '称号投資_運改修,称号投資_対潜改修');
+    equal(gachis[3].reasonKey, '称号理由_単艦ガチ勢_積極投資');
+    equal(gachis[3].reasonDetailKeys?.join(','), '称号投資_海色リボン,称号投資_白たすき');
+
+    // 艦3・艦4はガチ勢にならないので Lv188 タイの艦3は 〇〇推し 側に出る（艦1/2/5/母艦は推しから除外）
+    const favParams = prof.titles.filter((t) => t.key === '称号_艦娘推し').map((t) => t.param);
+    ok(!favParams.includes('艦1'));
+    ok(!favParams.includes('艦2'));
+    ok(!favParams.includes('艦5'));
+    ok(favParams.includes('艦3'));
+  });
+
+  it('Phase 3: バランス型鎮守府（独立判定）・新進気鋭の提督（推し/ガチ勢独立）・国籍別称号（上位3%・複数獲得）', () => {
+    // 全9艦種グループに対応するマスタ + 米国3種・英国3種
+    const typeReps = [11, 7, 8, 5, 3, 2, 1, 13, 15];
+    const masters: ShipMaster[] = typeReps.map((tp, idx) => makeShipMaster({
+      id: 100 + idx,
+      name: `艦種${idx}`,
+      orig: 100 + idx,
+      type: tp,
+      type2: 23,
+      ver: 0,
+      final: 1,
+    }));
+    // 米艦3種(91,84,93), 英艦3種(67,78,82)
+    masters.push(
+      makeShipMaster({ id: 601, name: '米1', orig: 601, type: 2, type2: 91, ver: 0, final: 1 }),
+      makeShipMaster({ id: 602, name: '米2', orig: 602, type: 11, type2: 84, ver: 0, final: 1 }),
+      makeShipMaster({ id: 603, name: '米3', orig: 603, type: 8, type2: 93, ver: 0, final: 1 }),
+      makeShipMaster({ id: 611, name: '英1', orig: 611, type: 8, type2: 67, ver: 0, final: 1 }),
+      makeShipMaster({ id: 612, name: '英2', orig: 612, type: 11, type2: 78, ver: 0, final: 1 }),
+      makeShipMaster({ id: 613, name: '英3', orig: 613, type: 3, type2: 82, ver: 0, final: 1 }),
+    );
+    const shipMap = buildShipMasterMap(masters);
+    const origGroups = buildOrigShipGroups(masters);
+    const mk = (id: number, lv: number, exp: number): ShipStock => {
+      const s = new ShipStock();
+      s.id = id;
+      s.level = lv;
+      s.exp = exp;
+      return s;
+    };
+
+    const serverShares = [12, 8, 14, 11, 12, 28, 4, 5, 6]; // 計 100%
+    const v2 = makeSampleV2();
+    v2.overall.byShipType = serverShares.map((expShare, idx) => ({
+      idx,
+      avgCount: 10,
+      avgLevel: 85,
+      medLevel: 85,
+      avgExp: 10_000_000,
+      expShare,
+    }));
+    v2.overall.byNationality = {
+      USA: { exp: makeDist(1_000_000, 10_000_000), expShare: makeDist(5, 20) }, // P95=9.5, P99=9.9 -> 10M/15% は上位3%
+      GBR: { exp: makeDist(5_000_000, 30_000_000), expShare: makeDist(2, 12) }, // exp P50=5M に対し 6M は上位3%未満、share 6% > P99=3.96 は上位3%
+      ITA: { exp: makeDist(1_000_000, 10_000_000), expShare: makeDist(2, 12) },
+      DEU: { exp: makeDist(1_000_000, 10_000_000), expShare: makeDist(2, 12) },
+      FRA: { exp: makeDist(1_000_000, 10_000_000), expShare: makeDist(2, 12) },
+      RUS: { exp: makeDist(1_000_000, 10_000_000), expShare: makeDist(2, 12) },
+    };
+
+    // 1. 全9艦種がサーバー平均 ±1pt 以内 (TV=1.0pt <= 8.0pt) + 米EXP上位3% + 英シェア上位3% → 他称号があってもバランス型＆複数国籍称号が取得できる
+    // 総EXP 100M とし、米艦合計 10M(10%・総EXP上位3%以内), 英艦合計 6M(6%・シェア上位3%以内)
+    const balancedFleet: ShipStock[] = [
+      mk(100, 150, 10_000_000), // 正空10 + 英2(2M) = 12%
+      mk(101, 90, 8_000_000), // 軽空 8%
+      mk(102, 130, 8_000_000), // 戦艦8 + 米3(4M) + 英1(2M) = 14%
+      mk(103, 90, 11_000_000), // 重巡 11%
+      mk(104, 90, 10_000_000), // 軽巡10 + 英3(2M) = 12%
+      mk(105, 90, 22_000_000), // 駆逐22 + 米1(6M) = 28%
+      mk(106, 80, 4_000_000), // 海防 4%
+      mk(107, 80, 5_000_000), // 潜水 5%
+      mk(108, 80, 6_000_000), // 補助 6%
+      mk(601, 80, 6_000_000), // 米 Lv50+ 1
+      mk(602, 80, 0), // 米 Lv50+ 2
+      mk(603, 80, 4_000_000), // 米 Lv50+ 3
+      mk(611, 80, 2_000_000), // 英 Lv50+ 1
+      mk(612, 80, 2_000_000), // 英 Lv50+ 2
+      mk(613, 80, 2_000_000), // 英 Lv50+ 3
+    ];
+    const profBal = computeAdmiralProfile(balancedFleet, [], shipMap, origGroups, v2);
+    ok(profBal.titles.some((t) => t.key === '称号_バランス型鎮守府'));
+    const usaTitle = profBal.titles.find((t) => t.key === '称号_国籍_USA');
+    const gbrTitle = profBal.titles.find((t) => t.key === '称号_国籍_GBR');
+    ok(usaTitle);
+    equal(usaTitle.reasonKey, '称号理由_国籍別_総EXP');
+    ok(gbrTitle);
+    equal(gbrTitle.reasonKey, '称号理由_国籍別_比率');
+
+    // 2. 1艦種でも欠け(0%)があるとバランス型鎮守府にならない
+    const missingTypeFleet = balancedFleet.filter((s) => s.id !== 106);
+    const profNoBal = computeAdmiralProfile(missingTypeFleet, [], shipMap, origGroups, v2);
+    ok(!profNoBal.titles.some((t) => t.key === '称号_バランス型鎮守府'));
+
+    // 3. 新進気鋭の提督の独立判定: 〇〇ガチ勢 / 〇〇推しのみを取得していても他の称号が無ければ付与される
+    const risingOnlyFleet: ShipStock[] = [
+      mk(105, 110, 1_500_000), // 駆逐100%なので艦種偏重が出ないように、サーバー平均を同じにして偏重を消す
+    ];
+    const v2NoBias = makeSampleV2();
+    v2NoBias.overall.byShipType = serverShares.map((_, idx) => ({
+      idx,
+      avgCount: 10,
+      avgLevel: 85,
+      medLevel: 85,
+      avgExp: 10_000_000,
+      expShare: idx === 5 ? 100 : 0,
+    }));
+    const profRising = computeAdmiralProfile(risingOnlyFleet, [], shipMap, origGroups, v2NoBias);
+    ok(profRising.titles.some((t) => t.key === '称号_単艦ガチ勢'));
+    ok(profRising.titles.some((t) => t.key === '称号_新進気鋭の提督'));
+    // バランス型が付いた profBal には新進気鋭が付かない
+    ok(!profBal.titles.some((t) => t.key === '称号_新進気鋭の提督'));
+  });
 });
