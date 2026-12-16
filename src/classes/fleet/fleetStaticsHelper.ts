@@ -199,7 +199,7 @@ function aggregateMyShipsByOrig(
     const origId = master.originalId || master.id;
     const isMarried = stock.level > 99;
     const effLuck = isMarried ? Math.max(0, stock.improvement.luck - 4.5) : stock.improvement.luck;
-    const isHighAsw = master.minAsw >= 1 && stock.improvement.asw >= 8;
+    const isHighAsw = master.minAsw >= 1 && stock.improvement.asw >= 9;
     let ribbon = 0;
     let tasuki = 0;
     if (stock.spEffectItems) {
@@ -475,6 +475,20 @@ interface OrigTitleSummary {
 }
 
 const SINGLE_GACHI_MIN_EXP = 50_000_000;
+const STARTER_ORIG_IDS = new Set<number>([9, 33, 37, 46, 94]);
+const EXCLUDED_ASW_DEMON_ITEM_IDS = new Set<number>([288, 346, 347]);
+const MAJOR_SIX_METRIC_KEYS = [
+  'totalExp',
+  'shipTotal',
+  'marriageTotal',
+  'exSlotTotal',
+  'itemRemodelStars',
+  'itemMaxRemodels',
+] as const;
+
+function isExcludedAswDemonItem(itemId: number, name: string): boolean {
+  return EXCLUDED_ASW_DEMON_ITEM_IDS.has(itemId) || name.includes('迫撃砲') || name.includes('噴進砲');
+}
 
 /** Lvカンスト個体の積極投資4カテゴリのうち2つ以上を満たす場合に詳細キー配列を返す */
 function evalMaxLevelInvestKeys(stock: ShipStock, master: ShipMaster): string[] {
@@ -484,7 +498,7 @@ function evalMaxLevelInvestKeys(stock: ShipStock, master: ShipMaster): string[] 
   if (hasLuckMax || stock.improvement.luck >= 30) {
     keys.push('称号投資_運改修');
   }
-  if (master.minAsw >= 1 && stock.improvement.asw >= 8) {
+  if (master.minAsw >= 1 && stock.improvement.asw >= 9) {
     keys.push('称号投資_対潜改修');
   }
   if (stock.spEffectItems && stock.spEffectItems.some((sp) => sp.kind === 1)) {
@@ -538,10 +552,14 @@ function diagnoseAdmiralTitles(params: {
   shipTypeUserShares: readonly number[];
   shipTypeServerShares: readonly number[];
   shipTotal: number;
+  levelSum: number;
+  avgLevel: number;
   totalExp: number;
   multiOrigCount: number;
   activeMultiOrigCount: number;
   uniqueOrigCount: number;
+  origLv99PlusCount: number;
+  origMarriedCount: number;
   totalMasterOrigCount: number;
   marriageTotal: number;
   marriedMaxLevel: number;
@@ -550,8 +568,33 @@ function diagnoseAdmiralTitles(params: {
   lv99ExactRate: number;
   lv100Count: number;
   lv100Rate: number;
+  maxLvCount: number;
+  unremodeledLv99Count: number;
+  typeGroupLv175Count: number;
+  natLv150Count: number;
+  ribbonShipCount: number;
+  maruyuUnremodeledCount: number;
+  luck100ShipCount: number;
+  convertCompleteCount: number;
+  museumCount: number;
+  k2WaitingCount: number;
+  sameShipAdmiralCandidates: { origId: number; lv99Count: number; exp: number; bestExpMaster: ShipMaster }[];
+  sistersAllMarried: { className: string; size: number } | null;
+  starterOshiShip: { origId: number; name: string; shipId: number; maxLv: number } | null;
+  fateChangerShip: { origId: number; name: string; shipId: number; rate: number; effLuck: number } | null;
   maruyu: number;
   hasItems: boolean;
+  itemMaxRemodels: number;
+  itemRemodeledCount: number;
+  supportGunCount: number;
+  fighterMaxCount: number;
+  seaplaneFighterMaxCount: number;
+  sonarMaxCount: number;
+  aswDemonMaxCount: number;
+  heliAsw10Count: number;
+  tokudaiMaxCount: number;
+  rareItemOwnedCount: number;
+  rareMaxStarItemCount: number;
   origExpMap: ReadonlyMap<number, OrigTitleSummary>;
   classExpMap: ReadonlyMap<number, { exp: number; origMaxLv: Map<number, number> }>;
   masterOrigsByClass: ReadonlyMap<number, number>;
@@ -572,10 +615,14 @@ function diagnoseAdmiralTitles(params: {
     shipTypeUserShares,
     shipTypeServerShares,
     shipTotal,
+    levelSum,
+    avgLevel,
     totalExp,
     multiOrigCount,
     activeMultiOrigCount,
     uniqueOrigCount,
+    origLv99PlusCount,
+    origMarriedCount,
     totalMasterOrigCount,
     marriageTotal,
     marriedMaxLevel,
@@ -584,8 +631,33 @@ function diagnoseAdmiralTitles(params: {
     lv99ExactRate,
     lv100Count,
     lv100Rate,
+    maxLvCount,
+    unremodeledLv99Count,
+    typeGroupLv175Count,
+    natLv150Count,
+    ribbonShipCount,
+    maruyuUnremodeledCount,
+    luck100ShipCount,
+    convertCompleteCount,
+    museumCount,
+    k2WaitingCount,
+    sameShipAdmiralCandidates,
+    sistersAllMarried,
+    starterOshiShip,
+    fateChangerShip,
     maruyu,
     hasItems,
+    itemMaxRemodels,
+    itemRemodeledCount,
+    supportGunCount,
+    fighterMaxCount,
+    seaplaneFighterMaxCount,
+    sonarMaxCount,
+    aswDemonMaxCount,
+    heliAsw10Count,
+    tokudaiMaxCount,
+    rareItemOwnedCount,
+    rareMaxStarItemCount,
     origExpMap,
     classExpMap,
     masterOrigsByClass,
@@ -1001,6 +1073,161 @@ function diagnoseAdmiralTitles(params: {
     });
   }
 
+  // 4.5 艦隊育成・こだわり系（Phase 4追加分）
+  if (uniqueOrigCount >= 300 && origLv99PlusCount / uniqueOrigCount >= 0.95) {
+    titles.push({
+      id: 'fleet_all_elite',
+      key: '称号_全艦精鋭主義',
+      reasonKey: '称号理由_全艦精鋭主義',
+      reasonParams: {
+        kinds: uniqueOrigCount,
+        rate: ((100 * origLv99PlusCount) / uniqueOrigCount).toFixed(1),
+      },
+      icon: 'mdi-star-shooting',
+      color: 'indigo darken-2',
+    });
+  }
+  if (shipTotal >= 50 && shipTotal <= 200 && levelSum >= shipTotal * 100) {
+    titles.push({
+      id: 'fleet_small_elite',
+      key: '称号_少数精鋭',
+      reasonKey: '称号理由_少数精鋭',
+      reasonParams: { count: shipTotal, avgLv: avgLevel.toFixed(1) },
+      icon: 'mdi-diamond-stone',
+      color: 'cyan darken-1',
+    });
+  }
+  if (maxLvCount >= 40) {
+    titles.push({
+      id: 'fleet_lv_cap_40',
+      key: '称号_Lv上限解放はよ',
+      reasonKey: '称号理由_Lv上限解放はよ',
+      reasonParams: { count: maxLvCount, maxLv: Const.MAX_LEVEL },
+      icon: 'mdi-arrow-up-bold-circle',
+      color: 'deep-purple darken-1',
+    });
+  }
+  if (typeGroupLv175Count >= Const.SHIP_TYPES_ALT2.length) {
+    titles.push({
+      id: 'fleet_seven_colors',
+      key: '称号_七色の艦隊',
+      reasonKey: '称号理由_七色の艦隊',
+      reasonParams: { count: Const.SHIP_TYPES_ALT2.length },
+      icon: 'mdi-palette',
+      color: 'purple',
+    });
+  }
+  if (unremodeledLv99Count >= 5) {
+    titles.push({
+      id: 'fleet_unremodeled',
+      key: '称号_未改造の美学',
+      reasonKey: '称号理由_未改造の美学',
+      reasonParams: { count: unremodeledLv99Count },
+      icon: 'mdi-sprout',
+      color: 'teal darken-1',
+    });
+  }
+  if (top('shipTotal') <= 1) {
+    titles.push({
+      id: 'fleet_port_shortage',
+      key: '称号_母港が足りない',
+      reasonKey: '称号理由_母港が足りない',
+      reasonParams: { count: shipTotal, top: top('shipTotal').toFixed(1) },
+      icon: 'mdi-home-alert',
+      color: 'deep-orange darken-2',
+    });
+  } else if (top('shipTotal') <= 5) {
+    titles.push({
+      id: 'fleet_large_port',
+      key: '称号_大所帯鎮守府',
+      reasonKey: '称号理由_大所帯鎮守府',
+      reasonParams: { count: shipTotal, top: top('shipTotal').toFixed(1) },
+      icon: 'mdi-home-group',
+      color: 'blue darken-1',
+    });
+  }
+
+  if (convertCompleteCount >= 20) {
+    titles.push({
+      id: 'ship_no_convert',
+      key: '称号_コンバート不要論者',
+      reasonKey: '称号理由_コンバート不要論者',
+      reasonParams: { count: convertCompleteCount },
+      icon: 'mdi-source-branch',
+      color: 'indigo',
+    });
+  }
+  if (museumCount >= 20) {
+    titles.push({
+      id: 'ship_museum',
+      key: '称号_艦娘博物館',
+      reasonKey: '称号理由_艦娘博物館',
+      reasonParams: { count: museumCount },
+      icon: 'mdi-bank',
+      color: 'amber darken-2',
+    });
+  }
+  if (sameShipAdmiralCandidates.length > 0) {
+    const sortedSame = sameShipAdmiralCandidates.slice().sort(
+      (a, b) => (b.exp - a.exp) || (b.lv99Count - a.lv99Count) || (a.origId - b.origId),
+    );
+    for (let i = 0; i < sortedSame.length; i += 1) {
+      const cand = sortedSame[i];
+      const baseInfo = resolveSingleShipBaseName(cand.origId, cand.bestExpMaster, origGroups, shipMasterMap);
+      titles.push({
+        id: `same_admiral_${cand.origId}`,
+        key: '称号_同一艦提督',
+        param: baseInfo.name,
+        paramShipId: baseInfo.shipId,
+        reasonKey: '称号理由_同一艦提督',
+        reasonParams: { name: baseInfo.name, count: cand.lv99Count },
+        icon: 'mdi-account-multiple-check',
+        color: 'pink darken-1',
+      });
+    }
+  }
+  if (sistersAllMarried) {
+    titles.push({
+      id: 'ship_sisters_married',
+      key: '称号_姉妹艦は離さない',
+      reasonKey: '称号理由_姉妹艦は離さない',
+      reasonParams: { name: sistersAllMarried.className, total: sistersAllMarried.size },
+      icon: 'mdi-heart-multiple',
+      color: 'pink accent-2',
+    });
+  }
+  if (starterOshiShip) {
+    titles.push({
+      id: 'ship_starter_oshi',
+      key: '称号_初期艦組推し',
+      paramShipId: starterOshiShip.shipId,
+      reasonKey: '称号理由_初期艦組推し',
+      reasonParams: { name: starterOshiShip.name, lv: starterOshiShip.maxLv },
+      icon: 'mdi-flag-variant',
+      color: 'red lighten-1',
+    });
+  }
+  if (marriageTotal === 1 && marriedMaxLevel >= Const.MAX_LEVEL) {
+    titles.push({
+      id: 'ship_single_max',
+      key: '称号_単婚カンスト勢',
+      reasonKey: '称号理由_単婚カンスト勢',
+      reasonParams: { lv: marriedMaxLevel },
+      icon: 'mdi-heart-circle',
+      color: 'red darken-1',
+    });
+  }
+  if (ribbonShipCount >= 5) {
+    titles.push({
+      id: 'ship_ribbon_lover',
+      key: '称号_リボンがお好き',
+      reasonKey: '称号理由_リボンがお好き',
+      reasonParams: { count: ribbonShipCount },
+      icon: 'mdi-ribbon',
+      color: 'light-blue darken-1',
+    });
+  }
+
   // 5. 改装資材消費系（設計図・戦闘詳報・カタパルト 上位5%）
   const isTopBp = top('blueprints') <= 5 && valOf('blueprints') > 0;
   const isTopRep = top('actionReports') <= 5 && valOf('actionReports') > 0;
@@ -1071,7 +1298,9 @@ function diagnoseAdmiralTitles(params: {
       color: 'teal',
     });
   }
-  if (top('maruyu') <= 10 || (maruyu >= 15 && pct('maruyu') - basePct >= 18)) {
+  // 元々 `|| (maruyu >= 15 && pct('maruyu') - basePct >= 18)` の練度比特化条件があったが、
+  // 取りやす過ぎていた（上位33%程度でも付与されていた）ためいったん削除
+  if (top('maruyu') <= 10) {
     titles.push({
       id: 'mod_maruyu',
       key: '称号_まるゆブリーダー',
@@ -1119,6 +1348,284 @@ function diagnoseAdmiralTitles(params: {
       reasonParams: { count: multiOrigCount },
       icon: 'mdi-account-multiple',
       color: 'cyan darken-2',
+    });
+  }
+
+  // 6.5 装備・改修・統計・ネタ系（Phase 4追加分）
+  if (hasItems) {
+    if (hasM('itemUniqueCount') && top('itemUniqueCount') <= 5) {
+      titles.push({
+        id: 'item_encyclopedia',
+        key: '称号_装備図鑑の住人',
+        reasonKey: '称号理由_装備図鑑の住人',
+        reasonParams: { kinds: valOf('itemUniqueCount'), top: top('itemUniqueCount').toFixed(1) },
+        icon: 'mdi-book-open-variant',
+        color: 'teal darken-1',
+      });
+    }
+    if (top('itemRemodelStars') <= 1) {
+      titles.push({
+        id: 'item_akashi_bed',
+        key: '称号_明石の工廠が寝床',
+        reasonKey: '称号理由_明石の工廠が寝床',
+        reasonParams: { stars: valOf('itemRemodelStars').toLocaleString(), top: top('itemRemodelStars').toFixed(1) },
+        icon: 'mdi-anvil',
+        color: 'deep-purple',
+      });
+    }
+    if (itemMaxRemodels >= 100 && itemRemodeledCount > 0 && itemMaxRemodels / itemRemodeledCount >= 0.7) {
+      titles.push({
+        id: 'item_max_only',
+        key: '称号_★MAX以外は落ち着かぬ',
+        reasonKey: '称号理由_★MAX以外は落ち着かぬ',
+        reasonParams: {
+          maxCount: itemMaxRemodels,
+          rate: ((100 * itemMaxRemodels) / itemRemodeledCount).toFixed(1),
+        },
+        icon: 'mdi-star-box',
+        color: 'amber darken-3',
+      });
+    }
+    if (hasM('itemRemodeledUniqueCount') && top('itemRemodeledUniqueCount') <= 10) {
+      titles.push({
+        id: 'item_wide_remodel',
+        key: '称号_広く浅く改修派',
+        reasonKey: '称号理由_広く浅く改修派',
+        reasonParams: {
+          kinds: valOf('itemRemodeledUniqueCount'),
+          top: top('itemRemodeledUniqueCount').toFixed(1),
+        },
+        icon: 'mdi-tools',
+        color: 'green darken-2',
+      });
+    }
+    if (supportGunCount >= 20) {
+      titles.push({
+        id: 'item_support_pro',
+        key: '称号_支援は任せろ',
+        reasonKey: '称号理由_支援は任せろ',
+        reasonParams: { count: supportGunCount },
+        icon: 'mdi-bullseye-arrow',
+        color: 'red darken-1',
+      });
+    }
+    if (fighterMaxCount >= 15) {
+      titles.push({
+        id: 'item_fighter_pro',
+        key: '称号_艦戦職人',
+        reasonKey: '称号理由_艦戦職人',
+        reasonParams: { count: fighterMaxCount },
+        icon: 'mdi-airplane-shield',
+        color: 'green darken-1',
+      });
+    }
+    if (seaplaneFighterMaxCount >= 8) {
+      titles.push({
+        id: 'item_seaplane_fighter_pro',
+        key: '称号_水戦職人',
+        reasonKey: '称号理由_水戦職人',
+        reasonParams: { count: seaplaneFighterMaxCount },
+        icon: 'mdi-waves',
+        color: 'light-blue darken-2',
+      });
+    }
+    if (sonarMaxCount >= 12) {
+      titles.push({
+        id: 'item_anti_torpedo',
+        key: '称号_雷撃断固反対',
+        reasonKey: '称号理由_雷撃断固反対',
+        reasonParams: { count: sonarMaxCount },
+        icon: 'mdi-radar',
+        color: 'blue darken-2',
+      });
+    }
+    if (aswDemonMaxCount >= 20) {
+      titles.push({
+        id: 'item_asw_demon',
+        key: '称号_対潜の鬼',
+        reasonKey: '称号理由_対潜の鬼',
+        reasonParams: { count: aswDemonMaxCount },
+        icon: 'mdi-sonar',
+        color: 'indigo darken-1',
+      });
+    }
+    if (heliAsw10Count >= 20) {
+      titles.push({
+        id: 'item_heli_era',
+        key: '称号_時代はヘリ',
+        reasonKey: '称号理由_時代はヘリ',
+        reasonParams: { count: heliAsw10Count },
+        icon: 'mdi-helicopter',
+        color: 'teal',
+      });
+    }
+    if (tokudaiMaxCount >= 10) {
+      titles.push({
+        id: 'item_expedition_pro',
+        key: '称号_遠征効率派',
+        reasonKey: '称号理由_遠征効率派',
+        reasonParams: { count: tokudaiMaxCount },
+        icon: 'mdi-ferry',
+        color: 'lime darken-3',
+      });
+    }
+    if (hasM('itemTotalCount') && top('itemTotalCount') <= 5) {
+      titles.push({
+        id: 'item_warehouse',
+        key: '称号_倉庫番',
+        reasonKey: '称号理由_倉庫番',
+        reasonParams: {
+          count: valOf('itemTotalCount').toLocaleString(),
+          top: top('itemTotalCount').toFixed(1),
+        },
+        icon: 'mdi-warehouse',
+        color: 'brown darken-1',
+      });
+    }
+    if (rareItemOwnedCount >= 3) {
+      titles.push({
+        id: 'item_rare_collector',
+        key: '称号_希少装備蒐集家',
+        reasonKey: '称号理由_希少装備蒐集家',
+        reasonParams: { count: rareItemOwnedCount },
+        icon: 'mdi-treasure-chest',
+        color: 'purple darken-2',
+      });
+    }
+    if (rareMaxStarItemCount >= 5) {
+      titles.push({
+        id: 'stat_defy_common_sense',
+        key: '称号_常識を疑う者',
+        reasonKey: '称号理由_常識を疑う者',
+        reasonParams: { count: rareMaxStarItemCount },
+        icon: 'mdi-help-rhombus',
+        color: 'deep-purple accent-2',
+      });
+    }
+    if (itemMaxRemodels >= 400) {
+      titles.push({
+        id: 'fun_akashi_rest',
+        key: '称号_明石さん休んで',
+        reasonKey: '称号理由_明石さん休んで',
+        reasonParams: { count: itemMaxRemodels },
+        icon: 'mdi-sleep',
+        color: 'deep-orange',
+      });
+    }
+
+    // 主要6指標系（装備未登録時は対象外）
+    const hasAllMajorSix = MAJOR_SIX_METRIC_KEYS.every((k) => hasM(k));
+    if (hasAllMajorSix) {
+      const majorPcts = MAJOR_SIX_METRIC_KEYS.map((k) => pct(k));
+      const allAverage = majorPcts.every((p) => p >= 40 && p <= 60);
+      if (allAverage) {
+        titles.push({
+          id: 'stat_rare_average',
+          key: '称号_実は希少な平均的提督',
+          reasonKey: '称号理由_実は希少な平均的提督',
+          icon: 'mdi-chart-bell-curve-cumulative',
+          color: 'cyan darken-2',
+        });
+      }
+      const hasMaxMetric = MAJOR_SIX_METRIC_KEYS.some((k) => {
+        const m = metricByKey.get(k);
+        return !!m && m.max > 0 && m.value >= m.max;
+      });
+      if (hasMaxMetric) {
+        titles.push({
+          id: 'stat_chosen_one',
+          key: '称号_選ばれし提督',
+          reasonKey: '称号理由_選ばれし提督',
+          icon: 'mdi-crown-outline',
+          color: 'amber darken-3',
+        });
+      }
+      const pctDiff = Math.max(...majorPcts) - Math.min(...majorPcts);
+      if (pctDiff >= 90) {
+        titles.push({
+          id: 'stat_my_own_way',
+          key: '称号_我が道を往く',
+          reasonKey: '称号理由_我が道を往く',
+          reasonParams: { diff: Math.round(pctDiff) },
+          icon: 'mdi-compass-rose',
+          color: 'deep-orange darken-1',
+        });
+      }
+    }
+  }
+
+  if (natLv150Count >= NAT_DEFS.length) {
+    titles.push({
+      id: 'stat_borderless_love',
+      key: '称号_愛に国境なし',
+      reasonKey: '称号理由_愛に国境なし',
+      icon: 'mdi-earth-plus',
+      color: 'indigo darken-1',
+    });
+  }
+  if (fateChangerShip) {
+    titles.push({
+      id: 'stat_fate_changer',
+      key: '称号_運命を変える者',
+      paramShipId: fateChangerShip.shipId,
+      reasonKey: '称号理由_運命を変える者',
+      reasonParams: {
+        name: fateChangerShip.name,
+        rate: fateChangerShip.rate.toFixed(2),
+        luck: Math.floor(fateChangerShip.effLuck),
+      },
+      icon: 'mdi-clover',
+      color: 'purple darken-1',
+    });
+  }
+  if (maruyuUnremodeledCount >= 20) {
+    titles.push({
+      id: 'fun_maruyu',
+      key: '称号_まるゆ',
+      reasonKey: '称号理由_まるゆ',
+      reasonParams: { count: maruyuUnremodeledCount },
+      icon: 'mdi-fish',
+      color: 'green darken-3',
+    });
+  }
+  if (lv99ExactCount >= 200) {
+    titles.push({
+      id: 'fun_out_of_rings',
+      key: '称号_指輪の在庫切れ',
+      reasonKey: '称号理由_指輪の在庫切れ',
+      reasonParams: { count: lv99ExactCount },
+      icon: 'mdi-ring',
+      color: 'amber darken-2',
+    });
+  }
+  if (k2WaitingCount >= 30) {
+    titles.push({
+      id: 'fun_k2_waiting',
+      key: '称号_改二待機勢',
+      reasonKey: '称号理由_改二待機勢',
+      reasonParams: { count: k2WaitingCount },
+      icon: 'mdi-timer-sand',
+      color: 'blue-grey darken-1',
+    });
+  }
+  if (uniqueOrigCount >= 100 && origMarriedCount >= uniqueOrigCount) {
+    titles.push({
+      id: 'fun_all_wives',
+      key: '称号_全員嫁',
+      reasonKey: '称号理由_全員嫁',
+      reasonParams: { kinds: uniqueOrigCount },
+      icon: 'mdi-heart-box',
+      color: 'pink accent-3',
+    });
+  }
+  if (luck100ShipCount >= 5) {
+    titles.push({
+      id: 'fun_luck_is_skill',
+      key: '称号_運も実力のうち',
+      reasonKey: '称号理由_運も実力のうち',
+      reasonParams: { count: luck100ShipCount },
+      icon: 'mdi-dice-multiple',
+      color: 'amber darken-1',
     });
   }
 
@@ -1311,6 +1818,7 @@ export function computeAdmiralProfile(
   shipMasterMap: ReadonlyMap<number, ShipMaster>,
   origGroups: ReadonlyMap<number, ShipMaster[]>,
   v2: AnalyzeResultV2,
+  itemMasterMap?: ReadonlyMap<number, ItemMaster>,
 ): AdmiralProfileResult {
   const matMap = buildConsumedMaterialsMap(origGroups);
   const shipTypeGroupIdx = new Map<number, number>();
@@ -1336,11 +1844,23 @@ export function computeAdmiralProfile(
   let blueprints = 0;
   let actionReports = 0;
   let catapults = 0;
+  let maxLvCount = 0;
+  let unremodeledLv99Count = 0;
+  let ribbonShipCount = 0;
+  let maruyuUnremodeledCount = 0;
+  let luck100ShipCount = 0;
+  let fleetMaxLv = 0;
 
   const typeExps = new Array<number>(Const.SHIP_TYPES_ALT2.length).fill(0);
+  const typeGroupLv175Set = new Set<number>();
+  const natLv150Set = new Set<ForeignNatCode>();
   const origCounts = new Map<number, number>();
   const activeOrigCounts = new Map<number, number>();
   const origExpMap = new Map<number, OrigTitleSummary>();
+  const origLv99CountMap = new Map<number, number>();
+  const origMaxEffLuckMap = new Map<number, number>();
+  const ownedFormIdsByOrig = new Map<number, Set<number>>();
+  const ownedConvertFormIdsByOrig = new Map<number, Set<number>>();
   const classExpMap = new Map<number, { exp: number; origMaxLv: Map<number, number> }>();
 
   const natByRawClass = new Map<number, ForeignNatCode>();
@@ -1359,9 +1879,11 @@ export function computeAdmiralProfile(
     const master = shipMasterMap.get(stock.id);
     totalExp += stock.exp;
     levelSum += stock.level;
+    if (stock.level > fleetMaxLv) fleetMaxLv = stock.level;
     if (stock.level >= 99) lv99PlusCount += 1;
     if (stock.level === 99) lv99ExactCount += 1;
     if (stock.level === 100) lv100Count += 1;
+    if (stock.level >= Const.MAX_LEVEL) maxLvCount += 1;
     improveLuck += stock.improvement.luck;
     improveHp += stock.improvement.hp;
     improveAsw += stock.improvement.asw;
@@ -1371,10 +1893,35 @@ export function computeAdmiralProfile(
     }
     if (stock.releaseExpand) exSlotTotal += 1;
     if (stock.id === 163 || stock.id === 402) maruyuCount += 1;
+    if (stock.id === 163) maruyuUnremodeledCount += 1;
+    if (stock.spEffectItems && stock.spEffectItems.some((sp) => sp.kind === 1)) ribbonShipCount += 1;
 
     if (master) {
       const orig = master.originalId || master.id;
       origCounts.set(orig, (origCounts.get(orig) || 0) + 1);
+      if (master.version === 0 && stock.level >= 99) unremodeledLv99Count += 1;
+      if (master.luck + stock.improvement.luck >= 100) luck100ShipCount += 1;
+      if (stock.level >= 99) {
+        origLv99CountMap.set(orig, (origLv99CountMap.get(orig) || 0) + 1);
+      }
+      const effLuck = stock.level > 99 ? Math.max(0, stock.improvement.luck - 4.5) : stock.improvement.luck;
+      if (effLuck > (origMaxEffLuckMap.get(orig) ?? -1)) {
+        origMaxEffLuckMap.set(orig, effLuck);
+      }
+      let formSet = ownedFormIdsByOrig.get(orig);
+      if (!formSet) {
+        formSet = new Set<number>();
+        ownedFormIdsByOrig.set(orig, formSet);
+      }
+      formSet.add(master.id);
+      if (!(stock.id === 699 && stock.level <= 1)) {
+        let convSet = ownedConvertFormIdsByOrig.get(orig);
+        if (!convSet) {
+          convSet = new Set<number>();
+          ownedConvertFormIdsByOrig.set(orig, convSet);
+        }
+        convSet.add(master.id);
+      }
       // 一隻教判定用: Lv1解体待ち・まるゆ(orig=163)を除いた育成艦の重複のみカウント
       if (stock.level >= 2 && orig !== 163) {
         activeOrigCounts.set(orig, (activeOrigCounts.get(orig) || 0) + 1);
@@ -1432,6 +1979,7 @@ export function computeAdmiralProfile(
           }
           ns.exp += stock.exp;
           if (stock.level >= 50) ns.grownOrigIds.add(orig);
+          if (stock.level >= 150) natLv150Set.add(nat);
         }
         if (!jpnClassSet.has(master.type2)) {
           foreignUserExp += stock.exp;
@@ -1447,6 +1995,7 @@ export function computeAdmiralProfile(
       const stIdx = shipTypeGroupIdx.get(master.type);
       if (stIdx !== undefined) {
         typeExps[stIdx] += stock.exp;
+        if (stock.level >= 175) typeGroupLv175Set.add(stIdx);
       }
     }
   }
@@ -1471,20 +2020,67 @@ export function computeAdmiralProfile(
   let itemRemodelStars = 0;
   let itemMaxRemodels = 0;
   let itemUniqueCount = 0;
+  let itemRemodeledUniqueCount = 0;
+  let itemTotalCount = 0;
+  let itemRemodeledCount = 0;
+  let supportGunCount = 0;
+  let fighterMaxCount = 0;
+  let seaplaneFighterMaxCount = 0;
+  let sonarMaxCount = 0;
+  let aswDemonMaxCount = 0;
+  let heliAsw10Count = 0;
+  let tokudaiMaxCount = 0;
+  const myItemOwnedMap = new Map<number, number>();
+  const myItemMaxStarMap = new Map<number, number>();
+
   for (let i = 0; i < itemStock.length; i += 1) {
     const it = itemStock[i];
     let itemSum = 0;
+    let hasRemodeled = false;
     for (let r = 0; r <= 10; r += 1) {
       const cnt = it.num[r] || 0;
       if (cnt > 0) {
         itemSum += cnt;
         if (r >= 1) {
+          hasRemodeled = true;
+          itemRemodeledCount += cnt;
           itemRemodelStars += r * cnt;
           if (r === 10) itemMaxRemodels += cnt;
         }
       }
     }
-    if (itemSum > 0) itemUniqueCount += 1;
+    if (itemSum > 0) {
+      itemUniqueCount += 1;
+      itemTotalCount += itemSum;
+      if (hasRemodeled) itemRemodeledUniqueCount += 1;
+      myItemOwnedMap.set(it.id, (myItemOwnedMap.get(it.id) || 0) + itemSum);
+      const maxStarCnt = it.num[10] || 0;
+      if (maxStarCnt > 0) {
+        myItemMaxStarMap.set(it.id, (myItemMaxStarMap.get(it.id) || 0) + maxStarCnt);
+      }
+      if (it.id === 193) tokudaiMaxCount += maxStarCnt;
+      const iMaster = itemMasterMap?.get(it.id);
+      if (iMaster && !iMaster.isEnemyItem) {
+        if (iMaster.apiTypeId === 3 && iMaster.accuracy >= 6) {
+          supportGunCount += itemSum;
+        }
+        if (iMaster.apiTypeId === 6 && iMaster.canRemodel) {
+          fighterMaxCount += maxStarCnt;
+        }
+        if (iMaster.apiTypeId === 45 && iMaster.canRemodel) {
+          seaplaneFighterMaxCount += maxStarCnt;
+        }
+        if (iMaster.apiTypeId === 14 || iMaster.apiTypeId === 40) {
+          sonarMaxCount += maxStarCnt;
+          aswDemonMaxCount += maxStarCnt;
+        } else if (iMaster.apiTypeId === 15 && !isExcludedAswDemonItem(iMaster.id, iMaster.name)) {
+          aswDemonMaxCount += maxStarCnt;
+        }
+        if ((iMaster.apiTypeId === 25 || iMaster.apiTypeId === 26) && iMaster.asw >= 10) {
+          heliAsw10Count += itemSum;
+        }
+      }
+    }
   }
 
   const pcts = v2.meta.percentiles;
@@ -1522,6 +2118,17 @@ export function computeAdmiralProfile(
   );
   if (v2.overall.itemUniqueCount) {
     metricDefs.push({ key: 'itemUniqueCount', titleKey: '所持装備種類数', value: itemUniqueCount, stat: v2.overall.itemUniqueCount });
+  }
+  if (v2.overall.itemRemodeledUniqueCount) {
+    metricDefs.push({
+      key: 'itemRemodeledUniqueCount',
+      titleKey: '改修済み装備種類数',
+      value: itemRemodeledUniqueCount,
+      stat: v2.overall.itemRemodeledUniqueCount,
+    });
+  }
+  if (v2.overall.itemTotalCount) {
+    metricDefs.push({ key: 'itemTotalCount', titleKey: '総装備保有数', value: itemTotalCount, stat: v2.overall.itemTotalCount });
   }
 
   const metrics: OverallMetricComparison[] = [];
@@ -1575,11 +2182,15 @@ export function computeAdmiralProfile(
     origStatMap.set(v2.origShips[i].o, v2.origShips[i]);
   }
 
-  // 全実装艦の艦型別 orig 数・国籍別 orig 数を算出（フォールバック期待比用）
+  // 全実装艦の艦型別 orig 数・国籍別 orig 数を算出（フォールバック期待比用）＋新規称号用系統集計
   const masterOrigsByClass = new Map<number, number>();
+  const masterOrigIdsByClass = new Map<number, number[]>();
   const masterOrigsByNat = new Map<ForeignNatCode, number>();
   let masterForeignOrigTotal = 0;
-  origGroups.forEach((group) => {
+  let convertCompleteCount = 0;
+  let museumCount = 0;
+  let k2WaitingCount = 0;
+  origGroups.forEach((group, origId) => {
     if (!group.length) return;
     let latest = group[0];
     for (let i = 1; i < group.length; i += 1) {
@@ -1588,6 +2199,9 @@ export function computeAdmiralProfile(
     if (latest.type2 > 0) {
       const normT2 = normalizeShipClassId(latest.type2);
       masterOrigsByClass.set(normT2, (masterOrigsByClass.get(normT2) || 0) + 1);
+      const classOrigs = masterOrigIdsByClass.get(normT2);
+      if (classOrigs) classOrigs.push(origId);
+      else masterOrigIdsByClass.set(normT2, [origId]);
       const nat = natByRawClass.get(latest.type2);
       if (nat) {
         masterOrigsByNat.set(nat, (masterOrigsByNat.get(nat) || 0) + 1);
@@ -1596,7 +2210,130 @@ export function computeAdmiralProfile(
         masterForeignOrigTotal += 1;
       }
     }
+
+    const finals = group.filter((s) => s.isFinal && s.id !== 184);
+    if (finals.length >= 2) {
+      const ownedConv = ownedConvertFormIdsByOrig.get(origId);
+      if (ownedConv && finals.every((f) => ownedConv.has(f.id))) {
+        convertCompleteCount += 1;
+      }
+    }
+
+    const initForms = group.filter((s) => s.version === 0 && !s.isFinal);
+    const midForms = group.filter((s) => s.version > 0 && !s.isFinal);
+    const finalForms = group.filter((s) => s.isFinal);
+    if (initForms.length > 0 && midForms.length > 0 && finalForms.length > 0) {
+      const ownedForms = ownedFormIdsByOrig.get(origId);
+      if (
+        ownedForms
+        && initForms.some((s) => ownedForms.has(s.id))
+        && midForms.some((s) => ownedForms.has(s.id))
+        && finalForms.some((s) => ownedForms.has(s.id))
+      ) {
+        museumCount += 1;
+      }
+    }
+
+    if (latest.version <= 1 && (origExpMap.get(origId)?.maxLevel ?? 0) >= 99) {
+      k2WaitingCount += 1;
+    }
   });
+
+  let origLv99PlusCount = 0;
+  let origMarriedCount = 0;
+  origExpMap.forEach((entry) => {
+    if (entry.maxLevel >= 99) origLv99PlusCount += 1;
+    if (entry.maxLevel >= 100) origMarriedCount += 1;
+  });
+
+  const sameShipAdmiralCandidates: { origId: number; lv99Count: number; exp: number; bestExpMaster: ShipMaster }[] = [];
+  origLv99CountMap.forEach((lv99Cnt, origId) => {
+    if (lv99Cnt >= 10) {
+      const oe = origExpMap.get(origId);
+      if (oe) {
+        sameShipAdmiralCandidates.push({
+          origId,
+          lv99Count: lv99Cnt,
+          exp: oe.exp,
+          bestExpMaster: oe.bestExpMaster,
+        });
+      }
+    }
+  });
+
+  const classNameMap = new Map<number, string>();
+  for (let i = 0; i < Const.SHIP_TYPES_ALT_INFO.length; i += 1) {
+    classNameMap.set(Const.SHIP_TYPES_ALT_INFO[i].id, Const.SHIP_TYPES_ALT_INFO[i].name);
+  }
+  let sistersAllMarried: { className: string; size: number } | null = null;
+  masterOrigIdsByClass.forEach((origIds, normT2) => {
+    if (origIds.length < 5) return;
+    if (!origIds.every((oId) => (origExpMap.get(oId)?.maxLevel ?? 0) >= 100)) return;
+    const className = classNameMap.get(normT2) || String(normT2);
+    if (!sistersAllMarried || origIds.length > sistersAllMarried.size) {
+      sistersAllMarried = { className, size: origIds.length };
+    }
+  });
+
+  let starterOshiShip: { origId: number; name: string; shipId: number; maxLv: number } | null = null;
+  if (fleetMaxLv >= 180) {
+    let bestStarterExp = -1;
+    STARTER_ORIG_IDS.forEach((origId) => {
+      const oe = origExpMap.get(origId);
+      if (oe && oe.maxLevel === fleetMaxLv && oe.exp > bestStarterExp) {
+        bestStarterExp = oe.exp;
+        const baseInfo = resolveSingleShipBaseName(origId, oe.bestExpMaster, origGroups, shipMasterMap);
+        starterOshiShip = {
+          origId,
+          name: baseInfo.name,
+          shipId: baseInfo.shipId,
+          maxLv: oe.maxLevel,
+        };
+      }
+    });
+  }
+
+  let fateChangerShip: { origId: number; name: string; shipId: number; rate: number; effLuck: number } | null = null;
+  origMaxEffLuckMap.forEach((effLuck, origId) => {
+    if (effLuck < 20) return;
+    const stat = origStatMap.get(origId);
+    if (!stat || stat.oc <= 0 || stat.luoc === undefined) return;
+    const rate = (100 * stat.luoc) / stat.oc;
+    if (rate < 1) {
+      const oe = origExpMap.get(origId);
+      if (!oe) return;
+      if (
+        !fateChangerShip
+        || rate < fateChangerShip.rate
+        || (rate === fateChangerShip.rate && effLuck > fateChangerShip.effLuck)
+      ) {
+        const baseInfo = resolveSingleShipBaseName(origId, oe.bestExpMaster, origGroups, shipMasterMap);
+        fateChangerShip = {
+          origId,
+          name: baseInfo.name,
+          shipId: baseInfo.shipId,
+          rate,
+          effLuck,
+        };
+      }
+    }
+  });
+
+  let rareItemOwnedCount = 0;
+  let rareMaxStarItemCount = 0;
+  if (hasItems && v2.meta.itemCount > 0) {
+    for (let i = 0; i < v2.items.length; i += 1) {
+      const stat = v2.items[i];
+      if (stat.i > 1500) continue;
+      if (itemMasterMap && itemMasterMap.get(stat.i)?.isEnemyItem) continue;
+      if ((myItemOwnedMap.get(stat.i) || 0) > 0 && (100 * stat.oc) / v2.meta.itemCount < 25) {
+        rareItemOwnedCount += 1;
+      }
+      if (stat.ro !== undefined && (myItemMaxStarMap.get(stat.i) || 0) > 0 && (100 * stat.ro[2]) / v2.meta.itemCount < 1) {
+        rareMaxStarItemCount += 1;
+      }
+    }
+  }
 
   // サーバーの艦型別シェア・国籍別シェア構築（byShipClass 優先、未集計時は実装艦数比へフォールバック）
   const byShipClass = v2.overall.byShipClass || {};
@@ -1643,10 +2380,14 @@ export function computeAdmiralProfile(
     shipTypeUserShares,
     shipTypeServerShares,
     shipTotal: shipStock.length,
+    levelSum,
+    avgLevel,
     totalExp,
     multiOrigCount,
     activeMultiOrigCount,
     uniqueOrigCount,
+    origLv99PlusCount,
+    origMarriedCount,
     totalMasterOrigCount: origGroups.size,
     marriageTotal,
     marriedMaxLevel,
@@ -1655,8 +2396,33 @@ export function computeAdmiralProfile(
     lv99ExactRate,
     lv100Count,
     lv100Rate,
+    maxLvCount,
+    unremodeledLv99Count,
+    typeGroupLv175Count: typeGroupLv175Set.size,
+    natLv150Count: natLv150Set.size,
+    ribbonShipCount,
+    maruyuUnremodeledCount,
+    luck100ShipCount,
+    convertCompleteCount,
+    museumCount,
+    k2WaitingCount,
+    sameShipAdmiralCandidates,
+    sistersAllMarried,
+    starterOshiShip,
+    fateChangerShip,
     maruyu,
     hasItems,
+    itemMaxRemodels,
+    itemRemodeledCount,
+    supportGunCount,
+    fighterMaxCount,
+    seaplaneFighterMaxCount,
+    sonarMaxCount,
+    aswDemonMaxCount,
+    heliAsw10Count,
+    tokudaiMaxCount,
+    rareItemOwnedCount,
+    rareMaxStarItemCount,
     origExpMap,
     classExpMap,
     masterOrigsByClass,

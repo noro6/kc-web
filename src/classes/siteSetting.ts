@@ -239,6 +239,9 @@ export default class SiteSetting {
   /** 最後に既読にした機能通知 id。空文字は未読 */
   public seenFeatureNoticeId: string;
 
+  /** 最後に統計データ(艦隊・装備データ)を送信した日時 */
+  public lastStaticsSubmittedAt: number;
+
   constructor(setting?: SiteSetting) {
     if (setting) {
       this.id = setting.id;
@@ -294,6 +297,7 @@ export default class SiteSetting {
       this.lastBackupPromptAt = setting.lastBackupPromptAt ?? 0;
       this.firstVisitedAt = setting.firstVisitedAt ?? 0;
       this.seenFeatureNoticeId = setting.seenFeatureNoticeId ?? '';
+      this.lastStaticsSubmittedAt = setting.lastStaticsSubmittedAt ?? 0;
 
       if (!setting.planeInitialLevels || !setting.planeInitialLevels.length) {
         this.planeInitialLevels = [
@@ -406,6 +410,7 @@ export default class SiteSetting {
       this.lastBackupPromptAt = 0;
       this.firstVisitedAt = Date.now();
       this.seenFeatureNoticeId = FEATURE_NOTICE_ID;
+      this.lastStaticsSubmittedAt = 0;
     }
   }
 }
