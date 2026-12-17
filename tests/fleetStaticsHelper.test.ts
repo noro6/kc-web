@@ -1463,13 +1463,17 @@ describe('fleetStaticsHelper', () => {
     ok(profPort.titles.some((t) => t.id === 'fleet_small_elite'));
     ok(profPort.titles.some((t) => t.id === 'fun_all_wives'));
 
-    // 3. 少数精鋭は平均Lv99.95（切り捨てで100未満）なら対象外
-    const almost100Fleet: ShipStock[] = [
-      ...Array.from({ length: 99 }, (_, i) => mk(2000 + i, 100, 1_000_000)),
-      mk(2099, 99, 1_000_000), // 平均 99.99
+    // 3. 少数精鋭は平均Lv95以上が条件（94.99は対象外、95.0は達成）
+    const almost95Fleet: ShipStock[] = [
+      ...Array.from({ length: 99 }, (_, i) => mk(2000 + i, 95, 1_000_000)),
+      mk(2099, 94, 1_000_000), // 平均 94.99
     ];
-    const profAlmost = computeAdmiralProfile(almost100Fleet, [], shipMap, origGroups, v2Port);
+    const profAlmost = computeAdmiralProfile(almost95Fleet, [], shipMap, origGroups, v2Port);
     ok(!profAlmost.titles.some((t) => t.id === 'fleet_small_elite'));
+
+    const exact95Fleet: ShipStock[] = Array.from({ length: 100 }, (_, i) => mk(2000 + i, 95, 1_000_000));
+    const profExact95 = computeAdmiralProfile(exact95Fleet, [], shipMap, origGroups, v2Port);
+    ok(profExact95.titles.some((t) => t.id === 'fleet_small_elite'));
 
     // 未改造の美学: 4隻では未達（5隻が境界）
     const fleetUnremodeled4 = bigFleet.filter((s) => s.id !== 1003);
@@ -1497,13 +1501,22 @@ describe('fleetStaticsHelper', () => {
           makeShipMaster({ id: 300 + orig, name: `艦${orig}改二乙`, orig, type: 2, type2: 23, ver: 3, final: 1 }),
         ];
       }).flat(),
-      // 姉妹艦5種揃い (type2=30 陽炎型: orig 501..505)
-      ...Array.from({ length: 5 }, (_, i) => makeShipMaster({
+      // 姉妹艦7種揃い (type2=30 陽炎型: orig 501..507) と 6種艦型 (type2=38 夕雲型: orig 601..606, 7種未満なので対象外)
+      ...Array.from({ length: 7 }, (_, i) => makeShipMaster({
         id: 501 + i,
         name: `陽炎型${i + 1}`,
         orig: 501 + i,
         type: 2,
         type2: 30,
+        ver: 0,
+        final: 1,
+      })),
+      ...Array.from({ length: 6 }, (_, i) => makeShipMaster({
+        id: 601 + i,
+        name: `夕雲型${i + 1}`,
+        orig: 601 + i,
+        type: 2,
+        type2: 38,
         ver: 0,
         final: 1,
       })),
@@ -1538,8 +1551,8 @@ describe('fleetStaticsHelper', () => {
       ...Array.from({ length: 10 }, () => mk(201, 99, 1_000_000)),
       // 〇〇提督2: 艦2 (orig=2) を Lv99 で追加10隻（複数系統同時付与確認）
       ...Array.from({ length: 10 }, () => mk(202, 99, 1_000_000)),
-      // 姉妹艦5種すべてLv100以上でケッコン、さらにうち5隻にリボン
-      ...Array.from({ length: 5 }, (_, i) => mk(501 + i, 120, 2_000_000, true)),
+      // 姉妹艦7種すべてLv100以上でケッコン、さらにうち5隻以上にリボン
+      ...Array.from({ length: 7 }, (_, i) => mk(501 + i, 120, 2_000_000, true)),
       // 初期艦 吹雪改二が艦隊最高Lv=185 (>=180)
       mk(426, 185, 16_000_000),
     ];
@@ -1556,6 +1569,11 @@ describe('fleetStaticsHelper', () => {
     ok(hasTitle('ship_starter_oshi'));
     ok(hasTitle('ship_ribbon_lover'));
 
+    // 姉妹艦は離さない: 6種艦型全員ケッコンのみでは未達（7種以上が境界）
+    const sixSistersFleet = Array.from({ length: 6 }, (_, i) => mk(601 + i, 120, 2_000_000));
+    const profSixSisters = computeAdmiralProfile(sixSistersFleet, [], shipMap, origGroups, v2);
+    ok(!profSixSisters.titles.some((t) => t.id === 'ship_sisters_married'));
+
     // 単婚カンスト勢: 一途な提督と併存し、新進気鋭は付かない
     const singleMaxFleet = [mk(426, Const.MAX_LEVEL, 20_200_000)];
     const profSingleMax = computeAdmiralProfile(singleMaxFleet, [], shipMap, origGroups, v2);
@@ -1564,7 +1582,7 @@ describe('fleetStaticsHelper', () => {
     ok(!profSingleMax.titles.some((t) => t.id === 'fallback_rising'));
   });
 
-  it('Phase 4: 装備系13種・統計6種（未登録ガード・迫撃砲/噴進砲除外・水戦8・艦戦15・時代はヘリ・stat.ro/luoc欠損ガード）が正しく判定される', () => {
+  it('Phase 4: 装備系13種・統計6種（未登録ガード・迫撃砲/噴進砲除外・水戦10・艦戦15・時代はヘリ16・★MAX50%・希少装備期間制限）が正しく判定される', () => {
     const masters: ShipMaster[] = [
       makeShipMaster({ id: 1, name: '米艦', orig: 1, type: 2, type2: 91, ver: 0, final: 1, luck: 20 }),
       makeShipMaster({ id: 2, name: '英艦', orig: 2, type: 2, type2: 67, ver: 0, final: 1, luck: 20 }),
@@ -1595,6 +1613,7 @@ describe('fleetStaticsHelper', () => {
     const origGroups = buildOrigShipGroups(masters);
 
     const v2 = makeSampleV2();
+    v2.period = '180d';
     v2.meta.itemCount = 1000;
     v2.overall.itemUniqueCount = makeDist(8, 50);
     v2.overall.itemRemodeledUniqueCount = makeDist(5, 30);
@@ -1642,29 +1661,28 @@ describe('fleetStaticsHelper', () => {
     // 装備セット1:
     // - 支援砲: 183(★10=10) + 390(★0=10) = 20個 (290は命中5なので含めない)
     // - 艦戦: 21(★10=15), 56(★10=5 改修不可は含めない)
-    // - 水戦: 165(★10=8)
+    // - 水戦: 165(★10=10)
     // - ソナー: 47(★10=10) + 132(★10=2) = 12個
     // - 対潜の鬼: ソナー12 + 爆雷44(★10=8) = 20個（288/346の★10=100は除外されるので、もし44を7にすると19になり未達になることも別途確認）
-    // - 時代はヘリ: 324(★10=1,★0=9) + 549(★10=1,★0=9) = 20機（69はasw9で除外）
+    // - 時代はヘリ: 324(★10=1,★0=7) + 549(★10=1,★0=7) = 16機（69はasw9で除外）
     // - 遠征効率派: 193(★10=10)
-    // - 希少装備蒐集家: 所持率<25% は 183, 390, 165, 324, 549 の5種（193は30%のため除外）
+    // - 希少装備蒐集家: 所持率<25% は 183, 390, 165, 324, 549 の5種（193は30%のため除外、period='all' では未達）
     // - 常識を疑う者: ro有かつ<1% は 183, 390, 165, 324, 549 の5種（193はro undefinedのため除外）
-    // - ★MAX以外は落ち着かぬ: ★10計 = 10+15+8+10+2+8+100+100+1+1+10 = 265, ★0のみの装備もあり、★1+はすべて★10なので率100%>=70%
-    // - ただし ★10合計>=400 用に明石さん休んで確認用のアイテムも足せるよう確認
+    // - ★MAX以外は落ち着かぬ: ★10率 >= 50%
     const items: ItemStock[] = [
       mkItem(183, 0, 10),
       mkItem(390, 10, 1),
       mkItem(290, 20, 0),
       mkItem(21, 0, 15),
       mkItem(56, 0, 5),
-      mkItem(165, 0, 8),
+      mkItem(165, 0, 10),
       mkItem(47, 0, 10),
       mkItem(132, 0, 2),
       mkItem(44, 0, 8),
       mkItem(288, 0, 50),
       mkItem(346, 0, 50),
-      mkItem(324, 9, 1),
-      mkItem(549, 9, 1),
+      mkItem(324, 7, 1),
+      mkItem(549, 7, 1),
       mkItem(69, 20, 0),
       mkItem(193, 0, 10),
       // 明石さん休んで (400個以上) + 広く浅く改修派 (11種以上改修) + 装備図鑑 + 倉庫番 + 明石の工廠が寝床
@@ -1714,6 +1732,34 @@ describe('fleetStaticsHelper', () => {
     const profNoRare = computeAdmiralProfile(fleet, items4RareOwned, shipMap, origGroups, v2, itemMap);
     ok(!profNoRare.titles.some((t) => t.id === 'item_rare_collector'));
 
+    // 希少装備蒐集家: period='all' では対象外、'365d' では付与される
+    const profRareAll = computeAdmiralProfile(fleet, items, shipMap, origGroups, { ...v2, period: 'all' }, itemMap);
+    ok(!profRareAll.titles.some((t) => t.id === 'item_rare_collector'));
+    const profRare365 = computeAdmiralProfile(fleet, items, shipMap, origGroups, { ...v2, period: '365d' }, itemMap);
+    ok(profRare365.titles.some((t) => t.id === 'item_rare_collector'));
+
+    // 水戦職人: 9機は未達（10機以上が境界）
+    const items9Spf = items.map((st) => (st.id === 165 ? mkItem(165, 0, 9) : st));
+    const prof9Spf = computeAdmiralProfile(fleet, items9Spf, shipMap, origGroups, v2, itemMap);
+    ok(!prof9Spf.titles.some((t) => t.id === 'item_seaplane_fighter_pro'));
+
+    // 時代はヘリ: 15機は未達（16機以上が境界）
+    const items15Heli = items.map((st) => (st.id === 324 ? mkItem(324, 6, 1) : st));
+    const prof15Heli = computeAdmiralProfile(fleet, items15Heli, shipMap, origGroups, v2, itemMap);
+    ok(!prof15Heli.titles.some((t) => t.id === 'item_heli_era'));
+
+    // ★MAX以外は落ち着かぬ: 改修済みの 50% が ★10 で達成、49.8% で未達
+    const stHalfOk = new ItemStock(21);
+    stHalfOk.num[10] = 100;
+    stHalfOk.num[6] = 100; // 100/200 = 50.0%
+    const profMax50 = computeAdmiralProfile(fleet, [stHalfOk], shipMap, origGroups, v2, itemMap);
+    ok(profMax50.titles.some((t) => t.id === 'item_max_only'));
+    const stHalfNg = new ItemStock(21);
+    stHalfNg.num[10] = 100;
+    stHalfNg.num[6] = 101; // 100/201 = 49.75%
+    const profMax49 = computeAdmiralProfile(fleet, [stHalfNg], shipMap, origGroups, v2, itemMap);
+    ok(!profMax49.titles.some((t) => t.id === 'item_max_only'));
+
     // 実は希少な平均的提督: 主要6指標すべて P40〜P60、かつ装備未登録時は対象外
     const avgV2 = makeSampleV2();
     avgV2.overall = {
@@ -1740,5 +1786,190 @@ describe('fleetStaticsHelper', () => {
     ok(!profNoItems.titles.some((t) => t.id === 'stat_rare_average'));
     ok(!profNoItems.titles.some((t) => t.id === 'stat_chosen_one'));
     ok(!profNoItems.titles.some((t) => t.id === 'stat_my_own_way'));
+  });
+
+  it('見直し仕様: 艦型推し(2種/3種ケッコン偏差値)と艦種特化(個別閾値・達成倍率最大採用)が正しく動作する', () => {
+    // 3種艦型: 白露型(23) orig 42..44, 2種艦型: 大和型(37) orig 131..132, その他: 吹雪(12) orig 801
+    // 艦種特化用: 駆逐(type=2, idx=5) と 補助艦艇(type=15, idx=8)
+    const masters: ShipMaster[] = [
+      makeShipMaster({ id: 42, name: '白露', orig: 42, type: 2, type2: 23, ver: 0, final: 1 }),
+      makeShipMaster({ id: 43, name: '時雨', orig: 43, type: 2, type2: 23, ver: 0, final: 1 }),
+      makeShipMaster({ id: 44, name: '村雨', orig: 44, type: 2, type2: 23, ver: 0, final: 1 }),
+      makeShipMaster({ id: 131, name: '大和', orig: 131, type: 9, type2: 37, ver: 0, final: 1 }),
+      makeShipMaster({ id: 132, name: '武蔵', orig: 132, type: 9, type2: 37, ver: 0, final: 1 }),
+      makeShipMaster({ id: 801, name: '吹雪', orig: 801, type: 2, type2: 12, ver: 0, final: 1 }),
+      makeShipMaster({ id: 901, name: '明石', orig: 901, type: 19, type2: 49, ver: 0, final: 1 }),
+    ];
+    const shipMap = buildShipMasterMap(masters);
+    const origGroups = buildOrigShipGroups(masters);
+    const mk = (id: number, lv: number, exp: number): ShipStock => {
+      const s = new ShipStock();
+      s.id = id;
+      s.level = lv;
+      s.exp = exp;
+      return s;
+    };
+    const makeV2ForClass = (av3: number, av2: number): AnalyzeResultV2 => {
+      const v2 = makeSampleV2();
+      const baseOrig = v2.origShips[0];
+      v2.overall.byShipClass = { 23: 5.0, 37: 5.0, 12: 50.0 };
+      v2.origShips = [
+        ...[42, 43, 44].map((o) => ({ ...baseOrig, o, av: av3, md: av3, dv: 10 })),
+        ...[131, 132].map((o) => ({ ...baseOrig, o, av: av2, md: av2, dv: 10 })),
+        { ...baseOrig, o: 801, av: 80, md: 80, dv: 10 },
+      ];
+      return v2;
+    };
+    const fillers = Array.from({ length: 80 }, () => mk(801, 90, 1_000_000));
+
+    // 1. 3種艦型・全員ケッコン(Lv100): av=95 -> 偏差値55.0 で達成、av=95.1 -> 偏差値54.9 で未達
+    const married3Fleet = [mk(42, 100, 1_000_000), mk(43, 100, 1_000_000), mk(44, 100, 1_000_000), ...fillers];
+    const p3Ok = computeAdmiralProfile(married3Fleet, [], shipMap, origGroups, makeV2ForClass(95, 100));
+    ok(p3Ok.titles.some((t) => t.id === 'class_23'));
+    const p3Ng = computeAdmiralProfile(married3Fleet, [], shipMap, origGroups, makeV2ForClass(95.1, 100));
+    ok(!p3Ng.titles.some((t) => t.id === 'class_23'));
+
+    // 2. 2種艦型(大和型)・全員ケッコン(Lv100): av=92 -> 偏差値58.0 で達成、av=92.1 -> 57.9 で未達
+    const married2Fleet = [mk(131, 100, 1_000_000), mk(132, 100, 1_000_000), ...fillers];
+    const p2Ok = computeAdmiralProfile(married2Fleet, [], shipMap, origGroups, makeV2ForClass(100, 92));
+    ok(p2Ok.titles.some((t) => t.id === 'class_37'));
+    const p2Ng = computeAdmiralProfile(married2Fleet, [], shipMap, origGroups, makeV2ForClass(100, 92.1));
+    ok(!p2Ng.titles.some((t) => t.id === 'class_37'));
+
+    // 2種艦型・未婚(Lv99)は偏差値60以上でも箱推し未達
+    const unmarried2Fleet = [mk(131, 99, 1_000_000), mk(132, 99, 1_000_000), ...fillers];
+    const p2Unmarried = computeAdmiralProfile(unmarried2Fleet, [], shipMap, origGroups, makeV2ForClass(100, 80));
+    ok(!p2Unmarried.titles.some((t) => t.id === 'class_37'));
+
+    // 3. 艦種特化: 駆逐(閾値8.5pt)が +9.0pt (倍率 1.059)、補助艦艇(閾値3.0pt)が +4.5pt (倍率 1.500) → 達成倍率最大の補助艦艇が採用される
+    const v2Type = makeSampleV2();
+    v2Type.overall.byShipType = [
+      { idx: 5, avgCount: 100, avgLevel: 85, medLevel: 85, avgExp: 10_000_000, expShare: 80 },
+      { idx: 8, avgCount: 10, avgLevel: 80, medLevel: 80, avgExp: 1_000_000, expShare: 6.5 },
+    ];
+    // ユーザーシェア: 駆逐 89.0% (diff=+9.0, ratio=9/8.5=1.059), 補助艦艇 11.0% (diff=+4.5, ratio=4.5/3=1.50)
+    const ratioFleet = [mk(801, 90, 89_000_000), mk(901, 90, 11_000_000)];
+    const pRatio = computeAdmiralProfile(ratioFleet, [], shipMap, origGroups, v2Type);
+    ok(pRatio.titles.some((t) => t.id === 'stype_8' && t.key === '称号_特務艦隊司令'));
+    ok(!pRatio.titles.some((t) => t.id === 'stype_5'));
+
+    // 駆逐 +8.5pt ちょうど (ratio=1.0) は未達（> 閾値が必要）
+    const exactDiffFleet = [mk(801, 90, 88_500_000), mk(901, 90, 11_500_000)];
+    const v2Exact = makeSampleV2();
+    v2Exact.overall.byShipType = [
+      { idx: 5, avgCount: 100, avgLevel: 85, medLevel: 85, avgExp: 10_000_000, expShare: 80 },
+      { idx: 8, avgCount: 10, avgLevel: 80, medLevel: 80, avgExp: 1_000_000, expShare: 11.5 },
+    ];
+    const pExact = computeAdmiralProfile(exactDiffFleet, [], shipMap, origGroups, v2Exact);
+    ok(!pExact.titles.some((t) => t.id.startsWith('stype_')));
+  });
+
+  it('新規5称号（4n撲滅委員会・不幸だなんて言わせない・運命の限界・究極の嫁艦・改造ボタン恐怖症）が境界値含め正しく判定される', () => {
+    const masters: ShipMaster[] = [
+      // 1: 4n艦(未婚hp=32, 既婚hp2=36)
+      makeShipMaster({ id: 1, name: '四倍艦', orig: 1, type: 2, ver: 0, final: 1, hp: 32, hp2: 36, luck: 15, max_luck: 69 }),
+      // 2: 非4n艦(未婚hp=31, 既婚hp2=35)
+      makeShipMaster({ id: 2, name: '非四倍艦', orig: 2, type: 2, ver: 0, final: 1, hp: 31, hp2: 35, luck: 15, max_luck: 69 }),
+      // 3: 初期運10の不幸艦
+      makeShipMaster({ id: 3, name: '不幸艦', orig: 3, type: 8, ver: 0, final: 1, hp: 72, hp2: 80, luck: 10, max_luck: 79, min_asw: 0, asw: 0 }),
+      // 4: 初期運11（対象外）
+      makeShipMaster({ id: 4, name: '普通運艦', orig: 4, type: 8, ver: 0, final: 1, hp: 71, hp2: 79, luck: 11, max_luck: 79, min_asw: 0, asw: 0 }),
+      // 5: 対潜あり(min_asw=0 だが asw=40 の大淀型)の嫁艦候補
+      makeShipMaster({ id: 5, name: '大淀型嫁艦', orig: 5, type: 3, ver: 0, final: 1, hp: 31, hp2: 35, luck: 20, max_luck: 59, min_asw: 0, asw: 40 }),
+      // 6: 対潜なし(min_asw=0, asw=0)の戦艦嫁艦候補
+      makeShipMaster({ id: 6, name: '戦艦嫁艦', orig: 6, type: 9, ver: 0, final: 1, hp: 71, hp2: 79, luck: 12, max_luck: 59, min_asw: 0, asw: 0 }),
+      // 7: 未改造艦(final=0, next_lv=20 → Lv70以上で改造ボタン恐怖症カウント)
+      makeShipMaster({ id: 7, name: '未改造駆逐', orig: 7, type: 2, ver: 0, final: 0, next_lv: 20, hp: 32, hp2: 36 }),
+      // 184: 大鯨(final=1, next_lv=25 → 特別に含める、Lv75以上でカウント)
+      makeShipMaster({ id: 184, name: '大鯨', orig: 184, type: 20, ver: 0, final: 1, next_lv: 25, hp: 32, hp2: 36 }),
+      // 883: コンバート最終形態(final=1, next_lv=80 → 含めない)
+      makeShipMaster({ id: 883, name: '龍鳳改二戊', orig: 184, type: 7, ver: 3, final: 1, next_lv: 80, hp: 32, hp2: 36 }),
+    ];
+    const shipMap = buildShipMasterMap(masters);
+    const origGroups = buildOrigShipGroups(masters);
+    const v2 = makeSampleV2();
+
+    const mk = (
+      id: number,
+      lv: number,
+      opt?: { hp?: number; luck?: number; asw?: number; ex?: boolean; ribbon?: boolean; tasuki?: boolean; exp?: number },
+    ): ShipStock => {
+      const s = new ShipStock();
+      s.id = id;
+      s.level = lv;
+      s.exp = opt?.exp ?? 1_000_000;
+      s.improvement.hp = opt?.hp ?? 0;
+      s.improvement.luck = opt?.luck ?? 0;
+      s.improvement.asw = opt?.asw ?? 0;
+      s.releaseExpand = Boolean(opt?.ex);
+      if (opt?.ribbon) s.spEffectItems.push({ kind: 1 });
+      if (opt?.tasuki) s.spEffectItems.push({ kind: 2 });
+      return s;
+    };
+
+    // 1. 4n撲滅委員会: 4n脱出 9隻は未達、10隻で達成（ケッコン後hp2=36→+1で37も脱出扱い）
+    const escape9 = [
+      ...Array.from({ length: 9 }, () => mk(1, 120, { hp: 1 })),
+      mk(1, 90, { hp: 0 }), // 現在4nあり
+    ];
+    ok(!computeAdmiralProfile(escape9, [], shipMap, origGroups, v2).titles.some((t) => t.id === 'ship_anti_4n'));
+    const escape10 = [
+      ...Array.from({ length: 10 }, () => mk(1, 120, { hp: 1 })),
+      mk(1, 90, { hp: 0 }),
+    ];
+    const pEsc10 = computeAdmiralProfile(escape10, [], shipMap, origGroups, v2);
+    equal(pEsc10.titles.find((t) => t.id === 'ship_anti_4n')?.reasonKey, '称号理由_4n撲滅委員会');
+
+    // 4nゼロ経路: 49隻では未達、50隻すべて非4nで達成、1隻でも4nが混ざると未達
+    const zero49 = Array.from({ length: 49 }, () => mk(2, 90));
+    ok(!computeAdmiralProfile(zero49, [], shipMap, origGroups, v2).titles.some((t) => t.id === 'ship_anti_4n'));
+    const zero50 = Array.from({ length: 50 }, () => mk(2, 90));
+    const pZero50 = computeAdmiralProfile(zero50, [], shipMap, origGroups, v2);
+    equal(pZero50.titles.find((t) => t.id === 'ship_anti_4n')?.reasonKey, '称号理由_4n撲滅委員会_ゼロ');
+    const zero50WithOne4n = [...Array.from({ length: 49 }, () => mk(2, 90)), mk(1, 90)];
+    ok(!computeAdmiralProfile(zero50WithOne4n, [], shipMap, origGroups, v2).titles.some((t) => t.id === 'ship_anti_4n'));
+
+    // 2. 不幸だなんて言わせない: 初期運10で現在運50達成、49未達、初期運11は運50でも対象外
+    const unluckyOk = computeAdmiralProfile([mk(3, 120, { luck: 40 })], [], shipMap, origGroups, v2);
+    const unluckyBadge = unluckyOk.titles.find((t) => t.id === 'ship_defy_unlucky');
+    ok(unluckyBadge);
+    equal(unluckyBadge.paramShipId, 3);
+    equal(unluckyBadge.reasonParams?.luck, 50);
+    ok(!computeAdmiralProfile([mk(3, 120, { luck: 39 })], [], shipMap, origGroups, v2).titles.some((t) => t.id === 'ship_defy_unlucky'));
+    ok(!computeAdmiralProfile([mk(4, 120, { luck: 40 })], [], shipMap, origGroups, v2).titles.some((t) => t.id === 'ship_defy_unlucky'));
+
+    // 3. 運命の限界: 運上限到達 9隻未達・10隻達成
+    ok(!computeAdmiralProfile(Array.from({ length: 9 }, () => mk(5, 120, { luck: 39 })), [], shipMap, origGroups, v2).titles.some((t) => t.id === 'ship_luck_limit'));
+    ok(computeAdmiralProfile(Array.from({ length: 10 }, () => mk(5, 120, { luck: 39 })), [], shipMap, origGroups, v2).titles.some((t) => t.id === 'ship_luck_limit'));
+
+    // 4. 究極の嫁艦:
+    // 大淀型(min_asw=0, maxAsw=40): asw=8 では未達、asw=9 で達成
+    const oyodoNg = mk(5, Const.MAX_LEVEL, { ex: true, ribbon: true, luck: 39, asw: 8 });
+    ok(!computeAdmiralProfile([oyodoNg], [], shipMap, origGroups, v2).titles.some((t) => t.id === 'ship_ultimate_wife'));
+    const oyodoOk = mk(5, Const.MAX_LEVEL, { ex: true, ribbon: true, luck: 39, asw: 9 });
+    const pWife1 = computeAdmiralProfile([oyodoOk], [], shipMap, origGroups, v2);
+    equal(pWife1.titles.find((t) => t.id === 'ship_ultimate_wife')?.reasonKey, '称号理由_究極の嫁艦');
+    // 戦艦(maxAsw=0): asw=0 かつ たすき でも達成、2隻なら複数理由キー
+    const bbOk = mk(6, Const.MAX_LEVEL, { ex: true, tasuki: true, luck: 47, asw: 0 });
+    const pWife2 = computeAdmiralProfile([oyodoOk, bbOk], [], shipMap, origGroups, v2);
+    equal(pWife2.titles.find((t) => t.id === 'ship_ultimate_wife')?.reasonKey, '称号理由_究極の嫁艦_複数');
+    // 増設なし / リボンたすきなし / LvMAX未満 は未達
+    ok(!computeAdmiralProfile([mk(6, Const.MAX_LEVEL, { ex: false, tasuki: true, luck: 47 })], [], shipMap, origGroups, v2).titles.some((t) => t.id === 'ship_ultimate_wife'));
+    ok(!computeAdmiralProfile([mk(6, Const.MAX_LEVEL, { ex: true, luck: 47 })], [], shipMap, origGroups, v2).titles.some((t) => t.id === 'ship_ultimate_wife'));
+    ok(!computeAdmiralProfile([mk(6, Const.MAX_LEVEL - 1, { ex: true, ribbon: true, luck: 47 })], [], shipMap, origGroups, v2).titles.some((t) => t.id === 'ship_ultimate_wife'));
+
+    // 5. 改造ボタン恐怖症: 未改造9隻(Lv70) + 大鯨(id=184, Lv75) = 10隻で達成、大鯨Lv74やコンバート最終形態Lv150はカウントしない
+    const phobiaOkFleet = [
+      ...Array.from({ length: 9 }, () => mk(7, 70)),
+      mk(184, 75),
+    ];
+    ok(computeAdmiralProfile(phobiaOkFleet, [], shipMap, origGroups, v2).titles.some((t) => t.id === 'fun_remodel_phobia'));
+    const phobiaNgFleet = [
+      ...Array.from({ length: 9 }, () => mk(7, 70)),
+      mk(184, 74), // next_lv(25)+49 = 74 未達
+      mk(883, 150), // final=1 (非大鯨) は対象外
+      mk(7, 69), // next_lv(20)+49 = 69 未達
+    ];
+    ok(!computeAdmiralProfile(phobiaNgFleet, [], shipMap, origGroups, v2).titles.some((t) => t.id === 'fun_remodel_phobia'));
   });
 });

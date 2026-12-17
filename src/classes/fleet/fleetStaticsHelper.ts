@@ -477,6 +477,8 @@ interface OrigTitleSummary {
 const SINGLE_GACHI_MIN_EXP = 50_000_000;
 const STARTER_ORIG_IDS = new Set<number>([9, 33, 37, 46, 94]);
 const EXCLUDED_ASW_DEMON_ITEM_IDS = new Set<number>([288, 346, 347]);
+// 0:正規空母, 1:軽空母, 2:戦艦級, 3:重巡級, 4:軽巡級, 5:駆逐艦, 6:海防艦, 7:潜水艦, 8:補助艦艇
+const SHIP_TYPE_MIN_DIFFS: readonly number[] = [5, 5, 7, 4, 3.5, 8.5, 4, 5, 3];
 const MAJOR_SIX_METRIC_KEYS = [
   'totalExp',
   'shipTotal',
@@ -547,6 +549,7 @@ function resolveSingleShipBaseName(
 
 /** 指標・艦種・艦型・単艦・国籍から鎮守府の全獲得称号を算出（カード表示は呼び出し側で最大4件選択） */
 function diagnoseAdmiralTitles(params: {
+  period: AnalyzeResultV2['period'];
   metricByKey: ReadonlyMap<string, OverallMetricComparison>;
   percentiles: readonly number[];
   shipTypeUserShares: readonly number[];
@@ -575,6 +578,13 @@ function diagnoseAdmiralTitles(params: {
   ribbonShipCount: number;
   maruyuUnremodeledCount: number;
   luck100ShipCount: number;
+  escaped4nCount: number;
+  current4nCount: number;
+  validHpShipCount: number;
+  unluckyOver50Ship: { name: string; shipId: number; baseLuck: number; currentLuck: number } | null;
+  luckMaxShipCount: number;
+  ultimateWife: { name: string; shipId: number; level: number; count: number } | null;
+  remodelOver50Count: number;
   convertCompleteCount: number;
   museumCount: number;
   k2WaitingCount: number;
@@ -610,6 +620,7 @@ function diagnoseAdmiralTitles(params: {
   topFavorite: TopFavoriteShip | null;
 }): AdmiralTitleBadge[] {
   const {
+    period,
     metricByKey,
     percentiles,
     shipTypeUserShares,
@@ -638,6 +649,13 @@ function diagnoseAdmiralTitles(params: {
     ribbonShipCount,
     maruyuUnremodeledCount,
     luck100ShipCount,
+    escaped4nCount,
+    current4nCount,
+    validHpShipCount,
+    unluckyOver50Ship,
+    luckMaxShipCount,
+    ultimateWife,
+    remodelOver50Count,
     convertCompleteCount,
     museumCount,
     k2WaitingCount,
@@ -955,7 +973,8 @@ function diagnoseAdmiralTitles(params: {
 
       const effServer = Math.max(serverShare, 0.2);
       const isServerSpecialized = userShare >= 6 && userShare >= effServer * 2.5 && userShare - serverShare >= 4;
-      const isBoxCompElite = masterOrigCount >= 3 && allLv99 && (avgDev >= 60 || allMarried);
+      const isBoxCompElite = (masterOrigCount >= 3 && allLv99 && (avgDev >= 60 || (allMarried && avgDev >= 55)))
+        || (masterOrigCount === 2 && allMarried && avgDev >= 58);
 
       if (isServerSpecialized || isBoxCompElite) {
         const compFactor = ownedOrigCount === masterOrigCount ? 1.2 : 1;
@@ -1087,7 +1106,7 @@ function diagnoseAdmiralTitles(params: {
       color: 'indigo darken-2',
     });
   }
-  if (shipTotal >= 50 && shipTotal <= 200 && levelSum >= shipTotal * 100) {
+  if (shipTotal >= 50 && shipTotal <= 200 && levelSum >= shipTotal * 95) {
     titles.push({
       id: 'fleet_small_elite',
       key: '称号_少数精鋭',
@@ -1225,6 +1244,57 @@ function diagnoseAdmiralTitles(params: {
       reasonParams: { count: ribbonShipCount },
       icon: 'mdi-ribbon',
       color: 'light-blue darken-1',
+    });
+  }
+  if (escaped4nCount >= 10 || (validHpShipCount >= 50 && current4nCount === 0)) {
+    const byEscape = escaped4nCount >= 10;
+    titles.push({
+      id: 'ship_anti_4n',
+      key: '称号_4n撲滅委員会',
+      reasonKey: byEscape ? '称号理由_4n撲滅委員会' : '称号理由_4n撲滅委員会_ゼロ',
+      reasonParams: byEscape ? { count: escaped4nCount } : { total: validHpShipCount },
+      icon: 'mdi-shield-check',
+      color: 'teal darken-2',
+    });
+  }
+  if (unluckyOver50Ship) {
+    titles.push({
+      id: 'ship_defy_unlucky',
+      key: '称号_不幸だなんて言わせない',
+      paramShipId: unluckyOver50Ship.shipId,
+      reasonKey: '称号理由_不幸だなんて言わせない',
+      reasonParams: {
+        name: unluckyOver50Ship.name,
+        baseLuck: unluckyOver50Ship.baseLuck,
+        luck: unluckyOver50Ship.currentLuck,
+      },
+      icon: 'mdi-clover',
+      color: 'amber darken-2',
+    });
+  }
+  if (luckMaxShipCount >= 10) {
+    titles.push({
+      id: 'ship_luck_limit',
+      key: '称号_運命の限界',
+      reasonKey: '称号理由_運命の限界',
+      reasonParams: { count: luckMaxShipCount },
+      icon: 'mdi-star-four-points',
+      color: 'deep-purple darken-1',
+    });
+  }
+  if (ultimateWife) {
+    titles.push({
+      id: 'ship_ultimate_wife',
+      key: '称号_究極の嫁艦',
+      paramShipId: ultimateWife.shipId,
+      reasonKey: ultimateWife.count >= 2 ? '称号理由_究極の嫁艦_複数' : '称号理由_究極の嫁艦',
+      reasonParams: {
+        name: ultimateWife.name,
+        lv: ultimateWife.level,
+        count: ultimateWife.count,
+      },
+      icon: 'mdi-crown-circle',
+      color: 'pink accent-3',
     });
   }
 
@@ -1373,7 +1443,7 @@ function diagnoseAdmiralTitles(params: {
         color: 'deep-purple',
       });
     }
-    if (itemMaxRemodels >= 100 && itemRemodeledCount > 0 && itemMaxRemodels / itemRemodeledCount >= 0.7) {
+    if (itemMaxRemodels >= 100 && itemRemodeledCount > 0 && itemMaxRemodels / itemRemodeledCount >= 0.5) {
       titles.push({
         id: 'item_max_only',
         key: '称号_★MAX以外は落ち着かぬ',
@@ -1419,7 +1489,7 @@ function diagnoseAdmiralTitles(params: {
         color: 'green darken-1',
       });
     }
-    if (seaplaneFighterMaxCount >= 8) {
+    if (seaplaneFighterMaxCount >= 10) {
       titles.push({
         id: 'item_seaplane_fighter_pro',
         key: '称号_水戦職人',
@@ -1449,7 +1519,7 @@ function diagnoseAdmiralTitles(params: {
         color: 'indigo darken-1',
       });
     }
-    if (heliAsw10Count >= 20) {
+    if (heliAsw10Count >= 16) {
       titles.push({
         id: 'item_heli_era',
         key: '称号_時代はヘリ',
@@ -1482,7 +1552,7 @@ function diagnoseAdmiralTitles(params: {
         color: 'brown darken-1',
       });
     }
-    if (rareItemOwnedCount >= 5) {
+    if (period !== 'all' && rareItemOwnedCount >= 5) {
       titles.push({
         id: 'item_rare_collector',
         key: '称号_希少装備蒐集家',
@@ -1628,6 +1698,16 @@ function diagnoseAdmiralTitles(params: {
       color: 'amber darken-1',
     });
   }
+  if (remodelOver50Count >= 10) {
+    titles.push({
+      id: 'fun_remodel_phobia',
+      key: '称号_改造ボタン恐怖症',
+      reasonKey: '称号理由_改造ボタン恐怖症',
+      reasonParams: { count: remodelOver50Count },
+      icon: 'mdi-alert-octagon-outline',
+      color: 'orange darken-3',
+    });
+  }
 
   // 7. 国籍（海外艦）系（各国総EXPまたはEXP比の上位3%以内・複数獲得可）
   if (totalExp > 0) {
@@ -1739,12 +1819,15 @@ function diagnoseAdmiralTitles(params: {
     7: { key: '称号_潜水艦隊司令', icon: 'mdi-submarine', color: 'blue-grey darken-1' },
     8: { key: '称号_特務艦隊司令', icon: 'mdi-anchor', color: 'brown' },
   };
-  let bestDiff = 5;
+  let bestRatio = 1;
   let bestTypeIdx = -1;
   for (let i = 0; i < shipTypeUserShares.length; i += 1) {
+    const threshold = SHIP_TYPE_MIN_DIFFS[i] ?? 5;
+    if (threshold <= 0) continue;
     const diff = shipTypeUserShares[i] - (shipTypeServerShares[i] || 0);
-    if (diff > bestDiff) {
-      bestDiff = diff;
+    const ratio = diff / threshold;
+    if (ratio > bestRatio) {
+      bestRatio = ratio;
       bestTypeIdx = i;
     }
   }
@@ -1849,6 +1932,14 @@ export function computeAdmiralProfile(
   let ribbonShipCount = 0;
   let maruyuUnremodeledCount = 0;
   let luck100ShipCount = 0;
+  let escaped4nCount = 0;
+  let current4nCount = 0;
+  let validHpShipCount = 0;
+  let unluckyOver50Best: { master: ShipMaster; baseLuck: number; currentLuck: number; level: number; exp: number } | null = null;
+  let luckMaxShipCount = 0;
+  let ultimateWifeBest: { master: ShipMaster; level: number; exp: number } | null = null;
+  let ultimateWifeCount = 0;
+  let remodelOver50Count = 0;
   let fleetMaxLv = 0;
 
   const typeExps = new Array<number>(Const.SHIP_TYPES_ALT2.length).fill(0);
@@ -1900,7 +1991,56 @@ export function computeAdmiralProfile(
       const orig = master.originalId || master.id;
       origCounts.set(orig, (origCounts.get(orig) || 0) + 1);
       if (master.version === 0 && stock.level >= 99) unremodeledLv99Count += 1;
-      if (master.luck + stock.improvement.luck >= 100) luck100ShipCount += 1;
+      const currentLuck = master.luck + stock.improvement.luck;
+      if (currentLuck >= 100) luck100ShipCount += 1;
+      const baseHp = stock.level > 99 ? (master.hp2 || master.hp) : master.hp;
+      if (baseHp > 0) {
+        validHpShipCount += 1;
+        const currentHp = baseHp + stock.improvement.hp;
+        if (stock.improvement.hp > 0 && baseHp % 4 === 0 && currentHp % 4 !== 0) {
+          escaped4nCount += 1;
+        }
+        if (currentHp % 4 === 0) {
+          current4nCount += 1;
+        }
+      }
+      if (master.luck > 0 && master.luck <= 10 && currentLuck >= 50) {
+        if (
+          !unluckyOver50Best
+          || currentLuck > unluckyOver50Best.currentLuck
+          || (
+            currentLuck === unluckyOver50Best.currentLuck
+            && (stock.level > unluckyOver50Best.level || (stock.level === unluckyOver50Best.level && stock.exp > unluckyOver50Best.exp))
+          )
+        ) {
+          unluckyOver50Best = {
+            master,
+            baseLuck: master.luck,
+            currentLuck,
+            level: stock.level,
+            exp: stock.exp,
+          };
+        }
+      }
+      const isLuckMax = master.maxLuck > master.luck && currentLuck >= master.maxLuck;
+      if (isLuckMax) {
+        luckMaxShipCount += 1;
+      }
+      const hasRibbonOrTasuki = Boolean(stock.spEffectItems && stock.spEffectItems.some((sp) => sp.kind === 1 || sp.kind === 2));
+      const hasAswCond = master.maxAsw <= 0 || stock.improvement.asw >= 9;
+      if (stock.level >= Const.MAX_LEVEL && stock.releaseExpand && hasRibbonOrTasuki && hasAswCond && isLuckMax) {
+        ultimateWifeCount += 1;
+        if (
+          !ultimateWifeBest
+          || stock.exp > ultimateWifeBest.exp
+          || (stock.exp === ultimateWifeBest.exp && master.id < ultimateWifeBest.master.id)
+        ) {
+          ultimateWifeBest = { master, level: stock.level, exp: stock.exp };
+        }
+      }
+      if ((!master.isFinal || master.id === 184) && master.nextLv > 0 && stock.level >= master.nextLv + 50) {
+        remodelOver50Count += 1;
+      }
       if (stock.level >= 99) {
         origLv99CountMap.set(orig, (origLv99CountMap.get(orig) || 0) + 1);
       }
@@ -2267,7 +2407,7 @@ export function computeAdmiralProfile(
   }
   let sistersAllMarried: { className: string; size: number } | null = null;
   masterOrigIdsByClass.forEach((origIds, normT2) => {
-    if (origIds.length < 5) return;
+    if (origIds.length < 7) return;
     if (!origIds.every((oId) => (origExpMap.get(oId)?.maxLevel ?? 0) >= 100)) return;
     const className = classNameMap.get(normT2) || String(normT2);
     if (!sistersAllMarried || origIds.length > sistersAllMarried.size) {
@@ -2326,7 +2466,7 @@ export function computeAdmiralProfile(
       const stat = v2.items[i];
       if (stat.i > 1500) continue;
       if (itemMasterMap && itemMasterMap.get(stat.i)?.isEnemyItem) continue;
-      if ((myItemOwnedMap.get(stat.i) || 0) > 0 && (100 * stat.oc) / v2.meta.itemCount < 25) {
+      if (v2.period !== 'all' && (myItemOwnedMap.get(stat.i) || 0) > 0 && (100 * stat.oc) / v2.meta.itemCount < 25) {
         rareItemOwnedCount += 1;
       }
       if (stat.ro !== undefined && (myItemMaxStarMap.get(stat.i) || 0) > 0 && (100 * stat.ro[2]) / v2.meta.itemCount < 1) {
@@ -2374,7 +2514,24 @@ export function computeAdmiralProfile(
   }
 
   const marriageRate = shipStock.length > 0 ? Math.round((1000 * marriageTotal) / shipStock.length) / 10 : 0;
+  const unluckyOver50Ship = unluckyOver50Best
+    ? {
+      name: unluckyOver50Best.master.name,
+      shipId: unluckyOver50Best.master.id,
+      baseLuck: unluckyOver50Best.baseLuck,
+      currentLuck: unluckyOver50Best.currentLuck,
+    }
+    : null;
+  const ultimateWife = ultimateWifeBest
+    ? {
+      name: ultimateWifeBest.master.name,
+      shipId: ultimateWifeBest.master.id,
+      level: ultimateWifeBest.level,
+      count: ultimateWifeCount,
+    }
+    : null;
   const titles = diagnoseAdmiralTitles({
+    period: v2.period,
     metricByKey,
     percentiles: pcts,
     shipTypeUserShares,
@@ -2403,6 +2560,13 @@ export function computeAdmiralProfile(
     ribbonShipCount,
     maruyuUnremodeledCount,
     luck100ShipCount,
+    escaped4nCount,
+    current4nCount,
+    validHpShipCount,
+    unluckyOver50Ship,
+    luckMaxShipCount,
+    ultimateWife,
+    remodelOver50Count,
     convertCompleteCount,
     museumCount,
     k2WaitingCount,
