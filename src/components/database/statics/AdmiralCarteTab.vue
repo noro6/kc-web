@@ -34,22 +34,29 @@
               {{ $t('Database.統計カード出力') }}
             </v-btn>
           </div>
-          <div class="d-flex flex-wrap mt-2">
-            <v-tooltip v-for="badge in displayTitles" :key="badge.id" bottom color="black">
-              <template v-slot:activator="{ on, attrs }">
-                <span
-                  v-bind="attrs"
-                  v-on="on"
-                  class="hero-title-medal mr-2 mb-1"
-                  :style="getTitleMedalStyle(badge.color)"
-                >
-                  <span class="medal-dot" :style="{ backgroundColor: getTitleAccentHex(badge.color) }" />
-                  <v-icon x-small dark class="mr-1">{{ badge.icon }}</v-icon>
-                  <span>{{ getTitleText(badge) }}</span>
-                </span>
-              </template>
-              <span>{{ getTitleReason(badge) }}</span>
-            </v-tooltip>
+          <div class="mt-2">
+            <div
+              v-for="(titleRow, titleRowIdx) in heroTitleRows"
+              :key="`hero-title-row-${titleRowIdx}`"
+              class="d-flex flex-wrap"
+              :class="{ 'mt-1': titleRowIdx > 0 }"
+            >
+              <v-tooltip v-for="badge in titleRow" :key="badge.id" bottom color="black">
+                <template v-slot:activator="{ on, attrs }">
+                  <span
+                    v-bind="attrs"
+                    v-on="on"
+                    class="hero-title-medal mr-2 mb-1"
+                    :style="getTitleMedalStyle(badge.color)"
+                  >
+                    <span class="medal-dot" :style="{ backgroundColor: getTitleAccentHex(badge.color) }" />
+                    <v-icon x-small dark class="mr-1">{{ badge.icon }}</v-icon>
+                    <span>{{ getTitleText(badge) }}</span>
+                  </span>
+                </template>
+                <span>{{ getTitleReason(badge) }}</span>
+              </v-tooltip>
+            </div>
           </div>
 
           <v-divider class="my-3 hero-divider" />
@@ -714,29 +721,36 @@
             </div>
           </div>
           <!-- 3段目: カード表示称号選択 -->
-          <div v-if="profile.titles.length > 1" class="d-flex flex-wrap align-center share-title-selector pt-2 mt-2">
-            <span class="caption text--secondary mr-2 my-1">
-              {{ $t('Database.カード表示称号') }} ({{ cardBadges.length }}/4)
-            </span>
-            <v-tooltip v-for="badge in profile.titles" :key="`ctl_${badge.id}`" bottom color="black">
-              <template v-slot:activator="{ on, attrs }">
-                <v-chip
-                  v-bind="attrs"
-                  v-on="on"
-                  small
-                  class="share-title-chip mr-2 my-1"
-                  :outlined="!isCardTitleSelected(badge.id)"
-                  :color="isCardTitleSelected(badge.id) ? badge.color : undefined"
-                  :dark="isCardTitleSelected(badge.id)"
-                  :class="{ 'share-title-chip-dim': !isCardTitleSelected(badge.id) && cardBadges.length >= 4 }"
-                  @click="toggleCardTitle(badge.id)"
-                >
-                  <v-icon small left>{{ badge.icon }}</v-icon>
-                  {{ getTitleText(badge) }}
-                </v-chip>
-              </template>
-              <span>{{ getTitleReason(badge) }}</span>
-            </v-tooltip>
+          <div v-if="profile.titles.length > 1" class="share-title-selector pt-2 mt-2">
+            <div
+              v-for="(titleRow, titleRowIdx) in cardTitleRows"
+              :key="`card-title-row-${titleRowIdx}`"
+              class="d-flex flex-wrap align-center"
+              :class="{ 'mt-1': titleRowIdx > 0 }"
+            >
+              <span v-if="titleRowIdx === 0" class="caption text--secondary mr-2 my-1">
+                {{ $t('Database.カード表示称号') }} ({{ cardBadges.length }}/4)
+              </span>
+              <v-tooltip v-for="badge in titleRow" :key="`ctl_${badge.id}`" bottom color="black">
+                <template v-slot:activator="{ on, attrs }">
+                  <v-chip
+                    v-bind="attrs"
+                    v-on="on"
+                    small
+                    class="share-title-chip mr-2 my-1"
+                    :outlined="!isCardTitleSelected(badge.id)"
+                    :color="isCardTitleSelected(badge.id) ? badge.color : undefined"
+                    :dark="isCardTitleSelected(badge.id)"
+                    :class="{ 'share-title-chip-dim': !isCardTitleSelected(badge.id) && cardBadges.length >= 4 }"
+                    @click="toggleCardTitle(badge.id)"
+                  >
+                    <v-icon small left>{{ badge.icon }}</v-icon>
+                    {{ getTitleText(badge) }}
+                  </v-chip>
+                </template>
+                <span>{{ getTitleReason(badge) }}</span>
+              </v-tooltip>
+            </div>
           </div>
         </div>
         <v-divider />
@@ -1877,6 +1891,23 @@ import {
 } from '@/classes/fleet/fleetStaticsHelper';
 import StaticsRadarChart, { StaticsRadarDataset } from './StaticsRadarChart.vue';
 
+/** 艦娘名ガチ勢・艦娘名推し・艦型推し。他の称号とは別行に出す */
+const SHIP_FAN_TITLE_KEYS = new Set(['称号_単艦ガチ勢', '称号_艦娘推し', '称号_艦型推し']);
+
+function splitShipFanTitleRows(titles: AdmiralTitleBadge[]): AdmiralTitleBadge[][] {
+  const general: AdmiralTitleBadge[] = [];
+  const fan: AdmiralTitleBadge[] = [];
+  for (let i = 0; i < titles.length; i += 1) {
+    const title = titles[i];
+    if (SHIP_FAN_TITLE_KEYS.has(title.key)) fan.push(title);
+    else general.push(title);
+  }
+  const rows: AdmiralTitleBadge[][] = [];
+  if (general.length) rows.push(general);
+  if (fan.length) rows.push(fan);
+  return rows;
+}
+
 type FullListKind =
   | 'favorites'
   | 'expRanking'
@@ -2227,6 +2258,14 @@ export default Vue.extend({
         { id: 'preview-2', key: 'preview', reasonKey: 'preview', icon: 'mdi-medal', color: 'indigo' },
         { id: 'preview-3', key: 'preview', reasonKey: 'preview', icon: 'mdi-star', color: 'amber' },
       ];
+    },
+    /** 鎮守府カルテ欄。通常称号の次の行に、艦娘ガチ勢・推し・艦型推しを出す */
+    heroTitleRows(): AdmiralTitleBadge[][] {
+      return splitShipFanTitleRows(this.displayTitles);
+    },
+    /** 表示称号の選択チップ。カード画像側の並びは cardBadges のまま */
+    cardTitleRows(): AdmiralTitleBadge[][] {
+      return splitShipFanTitleRows(this.profile.titles);
     },
     hasMyItems(): boolean {
       return this.profile.hasItemData;

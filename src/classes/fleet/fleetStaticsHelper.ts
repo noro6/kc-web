@@ -1246,8 +1246,8 @@ function diagnoseAdmiralTitles(params: {
       color: 'light-blue darken-1',
     });
   }
-  if (escaped4nCount >= 10 || (validHpShipCount >= 50 && current4nCount === 0)) {
-    const byEscape = escaped4nCount >= 10;
+  if (escaped4nCount >= 30 || (validHpShipCount >= 50 && current4nCount === 0)) {
+    const byEscape = escaped4nCount >= 30;
     titles.push({
       id: 'ship_anti_4n',
       key: '称号_4n撲滅委員会',
@@ -1552,7 +1552,7 @@ function diagnoseAdmiralTitles(params: {
         color: 'brown darken-1',
       });
     }
-    if (period !== 'all' && rareItemOwnedCount >= 5) {
+    if (period !== 'all' && rareItemOwnedCount >= 6) {
       titles.push({
         id: 'item_rare_collector',
         key: '称号_希少装備蒐集家',
