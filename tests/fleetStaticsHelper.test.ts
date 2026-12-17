@@ -1607,6 +1607,7 @@ describe('fleetStaticsHelper', () => {
       makeItemMaster({ id: 549, name: '三式指揮連絡機改二', type: 26, asw: 10, canRemodel: 1 }),
       makeItemMaster({ id: 69, name: 'カ号観測機(asw9対象外)', type: 25, asw: 9, canRemodel: 1 }),
       makeItemMaster({ id: 193, name: '特大発動艇', type: 24, canRemodel: 1 }),
+      makeItemMaster({ id: 999, name: '希少装備', type: 1, canRemodel: 1 }),
     ];
     const shipMap = buildShipMasterMap(masters);
     const itemMap = buildItemMasterMap(itemMasters);
@@ -1630,6 +1631,7 @@ describe('fleetStaticsHelper', () => {
       { i: 165, oc: 200, tc: 250, mx: 3, cd: [150, 50, 0, 0], ro: [150, 80, 9] }, // 所持20%<25%, ★10 0.9%<1%
       { i: 324, oc: 220, tc: 350, mx: 3, cd: [200, 100, 0, 0], ro: [100, 50, 9] }, // 所持22%<25%, ★10 0.9%<1%
       { i: 549, oc: 240, tc: 350, mx: 3, cd: [200, 100, 0, 0], ro: [100, 50, 9] }, // 所持24%<25%, ★10 0.9%<1%
+      { i: 999, oc: 50, tc: 60, mx: 0, cd: [50, 0, 0, 0] }, // 所持5%<25%。★10なしなので常識を疑う者には入れない
       { i: 193, oc: 300, tc: 350, mx: 3, cd: [200, 100, 0, 0] }, // ro undefined → 常識を疑う者に誤カウントしない！
       { i: 21, oc: 800, tc: 1000, mx: 10, cd: [400, 200, 100, 100], ro: [600, 400, 300] },
     ];
@@ -1666,7 +1668,7 @@ describe('fleetStaticsHelper', () => {
     // - 対潜の鬼: ソナー12 + 爆雷44(★10=8) = 20個（288/346の★10=100は除外されるので、もし44を7にすると19になり未達になることも別途確認）
     // - 時代はヘリ: 324(★10=1,★0=7) + 549(★10=1,★0=7) = 16機（69はasw9で除外）
     // - 遠征効率派: 193(★10=10)
-    // - 希少装備蒐集家: 所持率<25% は 183, 390, 165, 324, 549 の5種（193は30%のため除外、period='all' では未達）
+    // - 希少装備蒐集家: 所持率<25% は 183, 390, 165, 324, 549, 999 の6種（193は30%のため除外、period='all' では未達）
     // - 常識を疑う者: ro有かつ<1% は 183, 390, 165, 324, 549 の5種（193はro undefinedのため除外）
     // - ★MAX以外は落ち着かぬ: ★10率 >= 50%
     const items: ItemStock[] = [
@@ -1685,7 +1687,8 @@ describe('fleetStaticsHelper', () => {
       mkItem(549, 7, 1),
       mkItem(69, 20, 0),
       mkItem(193, 0, 10),
-      // 明石さん休んで (400個以上) + 広く浅く改修派 (11種以上改修) + 装備図鑑 + 倉庫番 + 明石の工廠が寝床
+      mkItem(999, 1, 0),
+      // 明石さん休んで (400個以上) + 広く改修派 (11種以上改修) + 装備図鑑 + 倉庫番 + 明石の工廠が寝床
       mkItem(1, 0, 200),
       mkItem(2, 0, 100),
       mkItem(3, 900, 0),
@@ -1727,7 +1730,7 @@ describe('fleetStaticsHelper', () => {
     const profNoDefy = computeAdmiralProfile(fleet, items4RareMax, shipMap, origGroups, v2, itemMap);
     ok(!profNoDefy.titles.some((t) => t.id === 'stat_defy_common_sense'));
 
-    // 希少装備蒐集家: 183を外すと4種になり未達（193は所持率30%のためカウントされない）
+    // 希少装備蒐集家: 183を外すと5種になり未達（193は所持率30%のためカウントされない）
     const items4RareOwned = items.filter((st) => st.id !== 183);
     const profNoRare = computeAdmiralProfile(fleet, items4RareOwned, shipMap, origGroups, v2, itemMap);
     ok(!profNoRare.titles.some((t) => t.id === 'item_rare_collector'));
@@ -1907,18 +1910,18 @@ describe('fleetStaticsHelper', () => {
       return s;
     };
 
-    // 1. 4n撲滅委員会: 4n脱出 9隻は未達、10隻で達成（ケッコン後hp2=36→+1で37も脱出扱い）
-    const escape9 = [
-      ...Array.from({ length: 9 }, () => mk(1, 120, { hp: 1 })),
+    // 1. 4n撲滅委員会: 4n脱出 29隻は未達、30隻で達成（ケッコン後hp2=36→+1で37も脱出扱い）
+    const escape29 = [
+      ...Array.from({ length: 29 }, () => mk(1, 120, { hp: 1 })),
       mk(1, 90, { hp: 0 }), // 現在4nあり
     ];
-    ok(!computeAdmiralProfile(escape9, [], shipMap, origGroups, v2).titles.some((t) => t.id === 'ship_anti_4n'));
-    const escape10 = [
-      ...Array.from({ length: 10 }, () => mk(1, 120, { hp: 1 })),
+    ok(!computeAdmiralProfile(escape29, [], shipMap, origGroups, v2).titles.some((t) => t.id === 'ship_anti_4n'));
+    const escape30 = [
+      ...Array.from({ length: 30 }, () => mk(1, 120, { hp: 1 })),
       mk(1, 90, { hp: 0 }),
     ];
-    const pEsc10 = computeAdmiralProfile(escape10, [], shipMap, origGroups, v2);
-    equal(pEsc10.titles.find((t) => t.id === 'ship_anti_4n')?.reasonKey, '称号理由_4n撲滅委員会');
+    const pEsc30 = computeAdmiralProfile(escape30, [], shipMap, origGroups, v2);
+    equal(pEsc30.titles.find((t) => t.id === 'ship_anti_4n')?.reasonKey, '称号理由_4n撲滅委員会');
 
     // 4nゼロ経路: 49隻では未達、50隻すべて非4nで達成、1隻でも4nが混ざると未達
     const zero49 = Array.from({ length: 49 }, () => mk(2, 90));

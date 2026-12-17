@@ -24,7 +24,7 @@
         </v-btn-toggle>
 
         <v-btn-toggle
-          v-if="subView === 'table' && unitMode === 'orig'"
+          v-if="subView === 'table'"
           v-model="tablePreset"
           mandatory
           class="ml-sm-2"
@@ -172,13 +172,22 @@
                 <td class="text-right caption font-weight-medium">Lv.{{ item.medLevel }}</td>
                 <td class="text-right caption heat-cell" :style="heatStyle(item.exRateOwner, 'indigo')">{{ item.exRateOwner.toFixed(1) }}%</td>
                 <td class="text-right caption heat-cell" :style="heatStyle(item.luckRateOwner, 'amber')">{{ item.luckRateOwner.toFixed(1) }}%</td>
-                <td v-if="hasMyShips" class="text-right caption text-no-wrap">
-                  <template v-if="item.mySummary">
-                    <span class="mr-1 font-weight-medium">Lv.{{ item.mySummary.maxLevel }}</span>
-                    <span class="text--secondary">x{{ item.mySummary.count }}</span>
-                    <v-icon v-if="item.mySummary.hasEx" x-small color="light-blue" class="ml-1">mdi-plus-box</v-icon>
-                  </template>
-                  <span v-else class="text--disabled">{{ $t('Database.未着任') }}</span>
+                <td v-if="hasMyShips" class="text-right caption">
+                  <div class="you-cell you-cell-summary">
+                    <template v-if="item.mySummary">
+                      <span class="font-weight-medium">Lv.{{ item.mySummary.maxLevel }}</span>
+                      <span class="text--secondary">x{{ item.mySummary.count }}</span>
+                      <img
+                        v-if="item.mySummary.hasEx"
+                        :src="`./img/util/slot_ex.png`"
+                        class="slot-ex-icon"
+                        alt=""
+                        :title="`${$t('Database.補強増設')}`"
+                      >
+                      <span v-else class="slot-ex-spacer" />
+                    </template>
+                    <span v-else class="text--disabled">{{ $t('Database.未着任') }}</span>
+                  </div>
                 </td>
               </template>
 
@@ -193,17 +202,25 @@
                   {{ item.aswRateOwner.toFixed(1) }}%
                 </td>
                 <td v-else class="text-right caption">{{ item.stat.as.toLocaleString() }}</td>
-                <td class="text-right caption">{{ item.stat.sc }} / {{ item.stat.wt }}</td>
-                <td v-if="hasMyShips" class="text-right caption text-no-wrap">
-                  <template v-if="item.mySummary">
-                    <v-chip x-small :color="item.mySummary.hasEx ? 'light-blue darken-1' : 'grey'" dark class="mr-1">
-                      {{ $t('Database.補強増設') }}:{{ item.mySummary.hasEx ? '○' : '-' }}
-                    </v-chip>
-                    <span v-if="item.mySummary.hasLuck" class="amber--text text--accent-3 mr-1">{{ $t('Common.運') }}</span>
-                    <span v-if="item.mySummary.hpSum > 0" class="green--text text--lighten-1 mr-1">{{ $t('Common.耐久') }}+{{ item.mySummary.hpSum }}</span>
-                    <span v-if="item.mySummary.aswSum > 0" class="cyan--text text--lighten-1">{{ $t('Common.対潜') }}+{{ item.mySummary.aswSum }}</span>
-                  </template>
-                  <span v-else class="text--disabled">{{ $t('Database.未着任') }}</span>
+                <td class="text-right caption">{{ item.stat.sc.toLocaleString() }}</td>
+                <td class="text-right caption">{{ item.stat.wt.toLocaleString() }}</td>
+                <td v-if="hasMyShips" class="text-right caption">
+                  <div class="you-cell you-cell-invest">
+                    <template v-if="item.mySummary">
+                      <img
+                        v-if="item.mySummary.hasEx"
+                        :src="`./img/util/slot_ex.png`"
+                        class="slot-ex-icon"
+                        alt=""
+                        :title="`${$t('Database.補強増設')}`"
+                      >
+                      <span v-else class="slot-ex-spacer" />
+                      <span v-if="item.mySummary.luckSum > 0" class="amber--text text--accent-3">{{ $t('Common.運') }}+{{ item.mySummary.luckSum }}</span>
+                      <span v-if="item.mySummary.hpSum > 0" class="green--text text--lighten-1">{{ $t('Common.耐久') }}+{{ item.mySummary.hpSum }}</span>
+                      <span v-if="item.mySummary.aswSum > 0" class="cyan--text text--lighten-1">{{ $t('Common.対潜') }}+{{ item.mySummary.aswSum }}</span>
+                    </template>
+                    <span v-else class="text--disabled">{{ $t('Database.未着任') }}</span>
+                  </div>
                 </td>
               </template>
 
@@ -215,29 +232,84 @@
                 <td class="text-right caption">{{ item.maxExp1.toLocaleString() }}</td>
                 <td class="text-right caption">{{ item.maxExpTotal.toLocaleString() }}</td>
                 <td class="text-right caption">{{ item.maxCount }}</td>
-                <td v-if="hasMyShips" class="text-right caption text-no-wrap">
-                  <span v-if="item.mySummary" class="font-weight-medium">{{ item.mySummary.expSum.toLocaleString() }}</span>
-                  <span v-else class="text--disabled">-</span>
+                <td v-if="hasMyShips" class="text-right caption">
+                  <div class="you-cell you-cell-exp">
+                    <span v-if="item.mySummary" class="font-weight-medium">{{ item.mySummary.expSum.toLocaleString() }}</span>
+                    <span v-else class="text--disabled">-</span>
+                  </div>
                 </td>
               </template>
             </template>
 
             <!-- 改装形態別 (id) 列 -->
             <template v-else>
-              <td class="text-right caption heat-cell" :style="heatStyle(item.ownRate, 'blue')">{{ item.ownRate.toFixed(1) }}%</td>
-              <td class="text-right caption">{{ item.totalCount.toLocaleString() }}</td>
-              <td class="text-right caption heat-cell" :style="heatStyle(item.marryRate, 'pink')">{{ item.marryRate.toFixed(1) }}%</td>
-              <td class="text-right caption">{{ item.avgLevel.toFixed(1) }}</td>
-              <td class="text-right caption font-weight-medium">Lv.{{ item.medLevel }}</td>
-              <td class="text-right caption heat-cell" :style="heatStyle(item.exRateTotal, 'indigo')">{{ item.exRateTotal.toFixed(1) }}%</td>
-              <td class="text-right caption">{{ item.maxExp1.toLocaleString() }}</td>
-              <td v-if="hasMyShips" class="text-right caption text-no-wrap">
-                <template v-if="item.myIdSummary">
-                  <span class="font-weight-medium mr-1">Lv.{{ item.myIdSummary.maxLevel }}</span>
-                  <span class="text--secondary">x{{ item.myIdSummary.count }}</span>
-                </template>
-                <span v-else class="text--disabled">-</span>
-              </td>
+              <template v-if="tablePreset === 'summary'">
+                <td class="text-right caption heat-cell" :style="heatStyle(item.ownRate, 'blue')">{{ item.ownRate.toFixed(1) }}%</td>
+                <td class="text-right caption">{{ item.totalCount.toLocaleString() }}</td>
+                <td class="text-right caption heat-cell" :style="heatStyle(item.marryRate, 'pink')">{{ item.marryRate.toFixed(1) }}%</td>
+                <td class="text-right caption">{{ item.avgLevel.toFixed(1) }}</td>
+                <td class="text-right caption font-weight-medium">Lv.{{ item.medLevel }}</td>
+                <td class="text-right caption heat-cell" :style="heatStyle(item.exRateTotal, 'indigo')">{{ item.exRateTotal.toFixed(1) }}%</td>
+                <td class="text-right caption">{{ item.maxExp1.toLocaleString() }}</td>
+                <td v-if="hasMyShips" class="text-right caption">
+                  <div class="you-cell you-cell-summary">
+                    <template v-if="item.myIdSummary">
+                      <span class="font-weight-medium">Lv.{{ item.myIdSummary.maxLevel }}</span>
+                      <span class="text--secondary">x{{ item.myIdSummary.count }}</span>
+                      <img
+                        v-if="item.myIdSummary.hasEx"
+                        :src="`./img/util/slot_ex.png`"
+                        class="slot-ex-icon"
+                        alt=""
+                        :title="`${$t('Database.補強増設')}`"
+                      >
+                      <span v-else class="slot-ex-spacer" />
+                    </template>
+                    <span v-else class="text--disabled">-</span>
+                  </div>
+                </td>
+              </template>
+
+              <template v-else-if="tablePreset === 'invest'">
+                <td class="text-right caption heat-cell" :style="heatStyle(item.exRateTotal, 'indigo')">{{ item.exRateTotal.toFixed(1) }}%</td>
+                <td class="text-right caption">{{ item.stat.lu.toLocaleString() }}</td>
+                <td class="text-right caption">{{ item.stat.hp.toLocaleString() }}</td>
+                <td class="text-right caption">{{ item.stat.as.toLocaleString() }}</td>
+                <td class="text-right caption">{{ item.stat.sc.toLocaleString() }}</td>
+                <td class="text-right caption">{{ item.stat.wt.toLocaleString() }}</td>
+                <td v-if="hasMyShips" class="text-right caption">
+                  <div class="you-cell you-cell-invest">
+                    <template v-if="item.myIdSummary">
+                      <img
+                        v-if="item.myIdSummary.hasEx"
+                        :src="`./img/util/slot_ex.png`"
+                        class="slot-ex-icon"
+                        alt=""
+                        :title="`${$t('Database.補強増設')}`"
+                      >
+                      <span v-else class="slot-ex-spacer" />
+                      <span v-if="item.myIdSummary.luckSum > 0" class="amber--text text--accent-3">{{ $t('Common.運') }}+{{ item.myIdSummary.luckSum }}</span>
+                      <span v-if="item.myIdSummary.hpSum > 0" class="green--text text--lighten-1">{{ $t('Common.耐久') }}+{{ item.myIdSummary.hpSum }}</span>
+                      <span v-if="item.myIdSummary.aswSum > 0" class="cyan--text text--lighten-1">{{ $t('Common.対潜') }}+{{ item.myIdSummary.aswSum }}</span>
+                    </template>
+                    <span v-else class="text--disabled">{{ $t('Database.未着任') }}</span>
+                  </div>
+                </td>
+              </template>
+
+              <template v-else>
+                <td class="text-right caption heat-cell" :style="heatStyle(item.marryRate, 'pink')">{{ item.marryRate.toFixed(1) }}%</td>
+                <td class="text-right caption">{{ item.avgLevel.toFixed(1) }}</td>
+                <td class="text-right caption font-weight-medium">Lv.{{ item.medLevel }}</td>
+                <td class="text-right caption">{{ item.maxExp1.toLocaleString() }}</td>
+                <td class="text-right caption">{{ item.stat.mx.toLocaleString() }}</td>
+                <td v-if="hasMyShips" class="text-right caption">
+                  <div class="you-cell you-cell-exp">
+                    <span v-if="item.myIdSummary" class="font-weight-medium">{{ item.myExpSum.toLocaleString() }}</span>
+                    <span v-else class="text--disabled">-</span>
+                  </div>
+                </td>
+              </template>
             </template>
           </tr>
         </template>
@@ -392,6 +464,34 @@
 .name-col {
   min-width: 195px;
 }
+.you-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  vertical-align: middle;
+}
+.you-cell-summary {
+  width: 92px;
+}
+.you-cell-invest {
+  width: 176px;
+}
+.you-cell-exp {
+  width: 88px;
+}
+.slot-ex-icon,
+.slot-ex-spacer {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+.slot-ex-icon {
+  object-fit: contain;
+  display: block;
+}
 .ship-name-cell {
   max-width: 150px;
 }
@@ -492,6 +592,7 @@ interface MyOrigSummary {
   expSum: number;
   hasEx: boolean;
   hasLuck: boolean;
+  luckSum: number;
   hpSum: number;
   aswSum: number;
 }
@@ -499,8 +600,12 @@ interface MyOrigSummary {
 interface MyIdSummary {
   count: number;
   maxLevel: number;
+  expSum: number;
   hasEx: boolean;
   hasLuck: boolean;
+  luckSum: number;
+  hpSum: number;
+  aswSum: number;
 }
 
 interface OrigTableRow {
@@ -517,7 +622,6 @@ interface OrigTableRow {
   luckRateOwner: number;
   hpRateOwner: number;
   aswRateOwner: number;
-  ribbonTasuki: number;
   topExRate: number;
   maxExp1: number;
   maxExpTotal: number;
@@ -538,6 +642,7 @@ interface IdTableRow {
   medLevel: number;
   exRateTotal: number;
   maxExp1: number;
+  myExpSum: number;
   myIdSummary: MyIdSummary | null;
 }
 
@@ -606,8 +711,11 @@ export default Vue.extend({
     },
     unitMode() {
       this.page = 1;
-      this.sortBy = ['ownRate'];
-      this.sortDesc = [true];
+      this.ensureSortColumn();
+    },
+    tablePreset() {
+      this.page = 1;
+      this.ensureSortColumn();
     },
     keyword() {
       this.page = 1;
@@ -677,6 +785,7 @@ export default Vue.extend({
             expSum: stock.exp,
             hasEx: stock.releaseExpand,
             hasLuck,
+            luckSum: stock.improvement.luck,
             hpSum: stock.improvement.hp,
             aswSum: stock.improvement.asw,
           });
@@ -686,6 +795,7 @@ export default Vue.extend({
           if (stock.level > cur.maxLevel) cur.maxLevel = stock.level;
           if (stock.releaseExpand) cur.hasEx = true;
           if (hasLuck) cur.hasLuck = true;
+          cur.luckSum += stock.improvement.luck;
           cur.hpSum += stock.improvement.hp;
           cur.aswSum += stock.improvement.asw;
         }
@@ -703,14 +813,22 @@ export default Vue.extend({
           map.set(stock.id, {
             count: 1,
             maxLevel: stock.level,
+            expSum: stock.exp,
             hasEx: stock.releaseExpand,
             hasLuck,
+            luckSum: stock.improvement.luck,
+            hpSum: stock.improvement.hp,
+            aswSum: stock.improvement.asw,
           });
         } else {
           cur.count += 1;
+          cur.expSum += stock.exp;
           if (stock.level > cur.maxLevel) cur.maxLevel = stock.level;
           if (stock.releaseExpand) cur.hasEx = true;
           if (hasLuck) cur.hasLuck = true;
+          cur.luckSum += stock.improvement.luck;
+          cur.hpSum += stock.improvement.hp;
+          cur.aswSum += stock.improvement.asw;
         }
       }
       return map;
@@ -728,6 +846,31 @@ export default Vue.extend({
     tableHeaders(): DataTableHeader[] {
       const base: DataTableHeader[] = [{ text: `${this.$t('Common.艦娘名')}`, value: 'name', align: 'start' }];
       if (this.unitMode === 'id') {
+        if (this.tablePreset === 'invest') {
+          const cols: DataTableHeader[] = [
+            ...base,
+            { text: `${this.$t('Database.補強増設開放率')}`, value: 'exRateTotal', align: 'end' },
+            { text: `${this.$t('Database.総運改修値')}`, value: 'stat.lu', align: 'end' },
+            { text: `${this.$t('Database.総耐久改修値')}`, value: 'stat.hp', align: 'end' },
+            { text: `${this.$t('Database.総対潜改修値')}`, value: 'stat.as', align: 'end' },
+            { text: `${this.$t('Database.リボン短')}`, value: 'stat.sc', align: 'end' },
+            { text: `${this.$t('Database.たすき短')}`, value: 'stat.wt', align: 'end' },
+          ];
+          if (this.hasMyShips) cols.push({ text: `${this.$t('Database.あなたの状況')}`, value: 'myIdInvest', align: 'end', sortable: false });
+          return cols;
+        }
+        if (this.tablePreset === 'exp') {
+          const cols: DataTableHeader[] = [
+            ...base,
+            { text: `${this.$t('Database.ケッコン率')}`, value: 'marryRate', align: 'end' },
+            { text: `${this.$t('Database.Lv平均')}`, value: 'avgLevel', align: 'end' },
+            { text: `${this.$t('Database.Lv中央値')}`, value: 'medLevel', align: 'end' },
+            { text: `${this.$t('Database.最多EXP')}`, value: 'maxExp1', align: 'end' },
+            { text: `${this.$t('Database.最多在籍数')}`, value: 'stat.mx', align: 'end' },
+          ];
+          if (this.hasMyShips) cols.push({ text: `${this.$t('Database.あなたの合算EXP')}`, value: 'myExpSum', align: 'end' });
+          return cols;
+        }
         const cols: DataTableHeader[] = [
           ...base,
           { text: `${this.$t('Database.在籍率')}`, value: 'ownRate', align: 'end' },
@@ -749,7 +892,8 @@ export default Vue.extend({
           { text: `${this.$t('Database.実質運改修率_所持者')}`, value: 'luckRateOwner', align: 'end' },
           { text: this.hasHpAswOwnerRate ? `${this.$t('Database.耐久改修率_所持者')}` : `${this.$t('Database.総耐久改修値')}`, value: this.hasHpAswOwnerRate ? 'hpRateOwner' : 'stat.hp', align: 'end' },
           { text: this.hasHpAswOwnerRate ? `${this.$t('Database.対潜改修率_所持者')}` : `${this.$t('Database.総対潜改修値')}`, value: this.hasHpAswOwnerRate ? 'aswRateOwner' : 'stat.as', align: 'end' },
-          { text: `${this.$t('Database.リボンたすき')}`, value: 'ribbonTasuki', align: 'end' },
+          { text: `${this.$t('Database.リボン短')}`, value: 'stat.sc', align: 'end' },
+          { text: `${this.$t('Database.たすき短')}`, value: 'stat.wt', align: 'end' },
         ];
         if (this.hasMyShips) cols.push({ text: `${this.$t('Database.あなたの状況')}`, value: 'myExFlag', align: 'end', sortable: false });
         return cols;
@@ -812,7 +956,6 @@ export default Vue.extend({
           luckRateOwner: (100 * luckOwners) / owners,
           hpRateOwner: (100 * (stat.hpoc ?? 0)) / owners,
           aswRateOwner: (100 * (stat.asoc ?? 0)) / owners,
-          ribbonTasuki: stat.sc + stat.wt,
           topExRate: cohort ? cohort[2] : 0,
           maxExp1: stat.me1,
           maxExpTotal: stat.met,
@@ -862,6 +1005,7 @@ export default Vue.extend({
           medLevel: stat.md,
           exRateTotal: (100 * stat.rc) / Math.max(1, stat.tc),
           maxExp1: stat.me,
+          myExpSum: myIdSummary ? myIdSummary.expSum : 0,
           myIdSummary,
         });
       }
@@ -954,6 +1098,20 @@ export default Vue.extend({
     },
   },
   methods: {
+    ensureSortColumn() {
+      const values = new Set(this.tableHeaders.map((header) => header.value));
+      if (this.sortBy.length && this.sortBy.every((key) => values.has(key))) return;
+      if (this.tablePreset === 'invest') {
+        this.sortBy = ['stat.sc'];
+        this.sortDesc = [true];
+      } else if (this.tablePreset === 'exp') {
+        this.sortBy = ['maxExp1'];
+        this.sortDesc = [true];
+      } else {
+        this.sortBy = ['ownRate'];
+        this.sortDesc = [true];
+      }
+    },
     heatStyle(rate: number, colorKey: string): Record<string, string> {
       const pct = Math.max(0, Math.min(100, Math.round(rate)));
       const rgba = HEAT_RGBA[colorKey] || HEAT_RGBA.blue;
