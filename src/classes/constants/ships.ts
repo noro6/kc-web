@@ -240,10 +240,10 @@ export const SHIP_SLOT_EQUIP_RESTRICTIONS: ShipSlotEquipRestriction[] = [
     note: '時雨改三/吹雪改三 4スロットに主砲/魚雷不可',
   },
   {
-    shipIds: [743, 744, 745],
+    shipIds: [743, 744, 745, 757],
     slots: [4],
     allowOnly: { apiTypeIds: [21, 43] },
-    note: '夕雲型改二補シリーズ 4スロットは機銃/戦闘糧食のみ',
+    note: '夕雲型改二補/五月雨改補 4スロットは機銃/戦闘糧食のみ',
   },
   {
     shipIds: [748, 749],
@@ -270,16 +270,28 @@ export const SHIP_SLOT_EQUIP_RESTRICTIONS: ShipSlotEquipRestriction[] = [
     note: '由良改二偵/川内改二偵 4スロットは主砲/魚雷/大型電探/特殊潜航艇/大発系不可',
   },
   {
-    shipIds: [752],
+    shipIds: [752, 756],
     slots: [4],
     deny: { apiTypeIds: [1, 5, 24] },
-    note: '高波改二偵 4スロットは主砲/魚雷/大発系不可',
+    note: '高波改二偵/萩風改偵 4スロットは主砲/魚雷/大発系不可',
   },
   {
     shipIds: [753],
     slots: [4, 5],
     deny: { apiTypeIds: [1, 2, 10, 11, 13, 22, 24, 45, 46] },
     note: '青葉改偵 4,5スロットは主砲/水偵/水爆/水戦/大型電探/特殊潜航艇/大発系不可',
+  },
+  {
+    shipIds: [754],
+    slots: [3],
+    allowOnly: { apiTypeIds: [10, 14, 17, 37, 51] },
+    note: '伊58哨 3スロットは水偵/ソナー/機関部/対地/潜水電探のみ',
+  },
+  {
+    shipIds: [755],
+    slots: [4],
+    deny: { apiTypeIds: [1, 5] },
+    note: '嵐改襲 4スロットは主砲/魚雷不可',
   },
 ];
 

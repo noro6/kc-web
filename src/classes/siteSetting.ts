@@ -276,8 +276,8 @@ export default class SiteSetting {
       this.savedItemStatusFilters = restoreItemStatusFilters(setting.savedItemStatusFilters);
       this.savedShipListFilter = ShipFilter.restore(setting.savedShipListFilter);
       this.savedShipListSortKey = setting.savedShipListSortKey ?? '';
-      this.displayBonusKey = setting.displayBonusKey ? setting.displayBonusKey : 'Saury';
-      // this.displayBonusKey = '';
+      // this.displayBonusKey = setting.displayBonusKey ? setting.displayBonusKey : 'Saury';
+      this.displayBonusKey = '';
       this.blacklistItemIds = setting.blacklistItemIds ? setting.blacklistItemIds : [337];
       this.isIncludeUnLockShip = !!setting.isIncludeUnLockShip;
       this.isIncludeUnLockItem = !!setting.isIncludeUnLockItem;
