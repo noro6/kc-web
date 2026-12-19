@@ -314,12 +314,15 @@
                 <td class="py-1 pr-0">
                   <div class="d-flex align-center">
                     <v-img :src="`./img/ship/banner/${row.data.id}.png`" height="28" width="112" class="flex-grow-0" />
-                    <div class="ml-1 caption text-truncate ship-label">{{ getShipName(row.data, !deviationOrigMode) }}</div>
+                    <div class="ml-1 min-width-0">
+                      <div class="caption text-truncate ship-label">{{ getShipName(row.data, !deviationOrigMode) }}</div>
+                      <div class="caption ship-sub-meta ship-sub-meta-spacer" aria-hidden="true">&nbsp;</div>
+                    </div>
                   </div>
                 </td>
                 <td class="py-1 text-right caption">Lv.{{ statNum(row.level) }}</td>
                 <td class="py-1 text-right">
-                  <v-chip x-small :color="row.color" :light="row.isLight" :dark="row.isDark">
+                  <v-chip small :color="row.color" :light="row.isLight" :dark="row.isDark">
                     {{ statNum(row.deviation, 1) }}
                   </v-chip>
                 </td>
@@ -363,7 +366,7 @@
                 </td>
                 <td class="py-1 text-right caption text-no-wrap">{{ statInt(row.totalExp) }}</td>
                 <td class="py-1 text-right">
-                  <v-chip x-small :color="row.color" :light="row.isLight" :dark="row.isDark">
+                  <v-chip small :color="row.color" :light="row.isLight" :dark="row.isDark">
                     {{ statNum(row.deviation, 1) }}
                   </v-chip>
                 </td>
@@ -471,7 +474,7 @@
               </v-btn>
             </div>
             <v-divider />
-            <v-simple-table dense>
+            <v-simple-table dense class="compare-item-table">
               <tbody>
                 <tr
                   v-for="(row, idx) in itemComp.rareOwned.slice(0, 10)"
@@ -480,16 +483,14 @@
                   @click="$emit('open-detail', { mode: 'item', id: row.data.id })"
                 >
                   <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
-                  <td class="py-1 pr-0">
-                    <div class="d-flex align-center">
-                      <v-img :src="`./img/type/icon${row.data.iconTypeId}.png`" height="26" width="26" class="flex-grow-0" />
-                      <div class="ml-1 caption text-truncate item-label">{{ getItemName(row.data) }}</div>
+                  <td class="py-1 pr-0 compare-item-name">
+                    <div class="d-flex align-center min-width-0">
+                      <v-img :src="`./img/type/icon${row.data.iconTypeId}.png`" height="26" width="26" class="flex-grow-0 flex-shrink-0" />
+                      <div class="ml-1 caption text-truncate min-width-0">{{ getItemName(row.data) }}</div>
                     </div>
                   </td>
-                  <td class="py-1 text-right caption text-no-wrap">
-                    <span v-if="formatRareItemOwned(row)" class="teal--text text--accent-4 mr-2">{{ formatRareItemOwned(row) }}</span>
-                    <span>{{ $t('Database.所持率') }} {{ formatPercentRate(getRareItemRate(row)) }}</span>
-                  </td>
+                  <td class="py-1 text-right caption text-no-wrap compare-item-value teal--text text--accent-4">{{ formatRareItemOwned(row) }}</td>
+                  <td class="py-1 text-right caption text-no-wrap compare-item-value">{{ formatPercentRate(getRareItemRate(row)) }}</td>
                 </tr>
               </tbody>
             </v-simple-table>
@@ -508,7 +509,7 @@
             <div v-if="!itemComp.rareMaxStar.length" class="pa-4 text-center caption text--secondary">
               {{ $t('Database.該当装備なし') }}
             </div>
-            <v-simple-table v-else dense>
+            <v-simple-table v-else dense class="compare-item-table">
               <tbody>
                 <tr
                   v-for="(row, idx) in itemComp.rareMaxStar.slice(0, 10)"
@@ -517,13 +518,14 @@
                   @click="$emit('open-detail', { mode: 'item', id: row.data.id })"
                 >
                   <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
-                  <td class="py-1 pr-0">
-                    <div class="d-flex align-center">
-                      <v-img :src="`./img/type/icon${row.data.iconTypeId}.png`" height="26" width="26" class="flex-grow-0" />
-                      <div class="ml-1 caption text-truncate item-label">{{ getItemName(row.data) }}</div>
+                  <td class="py-1 pr-0 compare-item-name">
+                    <div class="d-flex align-center min-width-0">
+                      <v-img :src="`./img/type/icon${row.data.iconTypeId}.png`" height="26" width="26" class="flex-grow-0 flex-shrink-0" />
+                      <div class="ml-1 caption text-truncate min-width-0">{{ getItemName(row.data) }}</div>
                     </div>
                   </td>
-                  <td class="py-1 text-right caption text-no-wrap teal--text text--accent-4">{{ formatRareMaxStarText(row) }}</td>
+                  <td class="py-1 text-right caption text-no-wrap compare-item-value">{{ preview ? '' : row.ownedMaxStarCount }}</td>
+                  <td class="py-1 text-right caption text-no-wrap compare-item-value teal--text text--accent-4">{{ formatPercentRate(getRareMaxStarRate(row)) }}</td>
                 </tr>
               </tbody>
             </v-simple-table>
@@ -542,7 +544,7 @@
             <div v-if="!itemComp.missingPopular.length" class="pa-4 text-center caption text--secondary">
               {{ $t('Database.該当装備なし') }}
             </div>
-            <v-simple-table v-else dense>
+            <v-simple-table v-else dense class="compare-item-table">
               <tbody>
                 <tr
                   v-for="(row, idx) in itemComp.missingPopular.slice(0, 10)"
@@ -551,13 +553,13 @@
                   @click="$emit('open-detail', { mode: 'item', id: row.data.id })"
                 >
                   <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
-                  <td class="py-1 pr-0">
-                    <div class="d-flex align-center">
-                      <v-img :src="`./img/type/icon${row.data.iconTypeId}.png`" height="26" width="26" class="flex-grow-0" />
-                      <div class="ml-1 caption text-truncate item-label">{{ getItemName(row.data) }}</div>
+                  <td class="py-1 pr-0 compare-item-name">
+                    <div class="d-flex align-center min-width-0">
+                      <v-img :src="`./img/type/icon${row.data.iconTypeId}.png`" height="26" width="26" class="flex-grow-0 flex-shrink-0" />
+                      <div class="ml-1 caption text-truncate min-width-0">{{ getItemName(row.data) }}</div>
                     </div>
                   </td>
-                  <td class="py-1 text-right caption text-no-wrap">{{ formatPercentRate(row.gap) }}</td>
+                  <td class="py-1 text-right caption text-no-wrap compare-item-value">{{ formatPercentRate(row.gap) }}</td>
                 </tr>
               </tbody>
             </v-simple-table>
@@ -576,7 +578,7 @@
             <div v-if="!itemComp.underRemodeled.length" class="pa-4 text-center caption text--secondary">
               {{ $t('Database.該当装備なし') }}
             </div>
-            <v-simple-table v-else dense>
+            <v-simple-table v-else dense class="compare-item-table">
               <tbody>
                 <tr
                   v-for="(row, idx) in itemComp.underRemodeled.slice(0, 10)"
@@ -585,13 +587,13 @@
                   @click="$emit('open-detail', { mode: 'item', id: row.data.id })"
                 >
                   <td v-if="!isMobile" class="py-1 pr-0 text-right rank-cell">{{ statNum(idx + 1) }}</td>
-                  <td class="py-1 pr-0">
-                    <div class="d-flex align-center">
-                      <v-img :src="`./img/type/icon${row.data.iconTypeId}.png`" height="26" width="26" class="flex-grow-0" />
-                      <div class="ml-1 caption text-truncate item-label">{{ getItemName(row.data) }}</div>
+                  <td class="py-1 pr-0 compare-item-name">
+                    <div class="d-flex align-center min-width-0">
+                      <v-img :src="`./img/type/icon${row.data.iconTypeId}.png`" height="26" width="26" class="flex-grow-0 flex-shrink-0" />
+                      <div class="ml-1 caption text-truncate min-width-0">{{ getItemName(row.data) }}</div>
                     </div>
                   </td>
-                  <td class="py-1 text-right caption text-no-wrap">
+                  <td class="py-1 text-right caption text-no-wrap compare-item-value">
                     <template v-if="!preview">{{ getUnderRemodeledTargetText(row) }}</template>
                   </td>
                 </tr>
@@ -617,7 +619,20 @@
           <span class="caption text--secondary ml-2 text-no-wrap">{{ filteredFullRows.length }} / {{ fullRows.length }}</span>
         </div>
         <v-card-text class="pa-0 full-list-body">
-          <v-simple-table dense>
+          <v-simple-table dense class="full-list-table">
+            <thead>
+              <tr>
+                <th class="text-right rank-cell text-no-wrap">{{ $t('Database.順位') }}</th>
+                <th class="text-no-wrap">{{ $t('Database.名称') }}</th>
+                <th
+                  v-for="col in fullListColumns"
+                  :key="col.key"
+                  class="text-right text-no-wrap"
+                >
+                  {{ $t(col.header) }}
+                </th>
+              </tr>
+            </thead>
             <tbody>
               <tr
                 v-for="(row, idx) in pagedFullRows"
@@ -625,27 +640,36 @@
                 class="clickable-row"
                 @click="$emit('open-detail', { mode: row.detailMode, id: row.detailId, level: row.detailLevel })"
               >
-                <td class="text-right rank-cell caption">{{ row.rank }}</td>
-                <td class="py-1 pr-0">
-                  <div class="d-flex align-center">
+                <td class="text-right rank-cell caption text-no-wrap">{{ row.rank }}</td>
+                <td class="py-1 pr-0 full-list-name">
+                  <div class="d-flex align-center full-list-name-inner">
                     <v-img
                       v-if="row.isShip"
                       :src="`./img/ship/banner/${row.imgId}.png`"
                       height="26"
                       width="104"
-                      class="flex-grow-0 mr-1"
+                      class="flex-grow-0 flex-shrink-0 mr-1"
                     />
                     <v-img
                       v-else
                       :src="`./img/type/icon${row.imgId}.png`"
                       height="24"
                       width="24"
-                      class="flex-grow-0 mr-1"
+                      class="flex-grow-0 flex-shrink-0 mr-1"
                     />
-                    <span class="caption text-truncate">{{ row.name }}</span>
+                    <div class="min-width-0">
+                      <div class="caption text-truncate">{{ row.name }}</div>
+                      <div v-if="row.subText" class="caption text--secondary ship-sub-meta">{{ row.subText }}</div>
+                    </div>
                   </div>
                 </td>
-                <td class="text-right caption text-no-wrap">{{ row.valueText }}</td>
+                <td
+                  v-for="(cell, cellIdx) in row.cells"
+                  :key="`flc_${row.rank}_${cellIdx}`"
+                  class="text-right caption full-list-value"
+                >
+                  {{ cell }}
+                </td>
               </tr>
             </tbody>
           </v-simple-table>
@@ -719,38 +743,40 @@
                 :label="$t('Database.提督名任意')"
               />
             </div>
-          </div>
-          <!-- 3段目: カード表示称号選択 -->
-          <div v-if="profile.titles.length > 1" class="share-title-selector pt-2 mt-2">
-            <div
-              v-for="(titleRow, titleRowIdx) in cardTitleRows"
-              :key="`card-title-row-${titleRowIdx}`"
-              class="d-flex flex-wrap align-center"
-              :class="{ 'mt-1': titleRowIdx > 0 }"
-            >
-              <span v-if="titleRowIdx === 0" class="caption text--secondary mr-2 my-1">
-                {{ $t('Database.カード表示称号') }} ({{ cardBadges.length }}/4)
-              </span>
-              <v-tooltip v-for="badge in titleRow" :key="`ctl_${badge.id}`" bottom color="black">
-                <template v-slot:activator="{ on, attrs }">
-                  <v-chip
-                    v-bind="attrs"
-                    v-on="on"
-                    small
-                    class="share-title-chip mr-2 my-1"
-                    :outlined="!isCardTitleSelected(badge.id)"
-                    :color="isCardTitleSelected(badge.id) ? badge.color : undefined"
-                    :dark="isCardTitleSelected(badge.id)"
-                    :class="{ 'share-title-chip-dim': !isCardTitleSelected(badge.id) && cardBadges.length >= 4 }"
-                    @click="toggleCardTitle(badge.id)"
-                  >
-                    <v-icon small left>{{ badge.icon }}</v-icon>
-                    {{ getTitleText(badge) }}
-                  </v-chip>
-                </template>
-                <span>{{ getTitleReason(badge) }}</span>
-              </v-tooltip>
+            <div v-if="profile.titles.length" class="share-control-title-btn">
+              <v-btn
+                outlined
+                color="primary"
+                height="40"
+                @click="cardTitleDialog = true"
+              >
+                <v-icon left small>mdi-medal-outline</v-icon>
+                {{ $t('Database.カード表示称号変更') }}
+                <span class="ml-1 caption">({{ cardBadges.length }}/4)</span>
+              </v-btn>
             </div>
+            <div class="share-control-title-btn">
+              <v-btn
+                outlined
+                color="primary"
+                height="40"
+                @click="openProudItemDialog"
+              >
+                <v-icon left small>mdi-star-outline</v-icon>
+                {{ $t('Database.自慢装備選択') }}
+                <span class="ml-1 caption">({{ cardProudRows.length }}/3)</span>
+              </v-btn>
+            </div>
+          </div>
+          <!-- 自慢の装備欄を隠して偏愛度を拡張 -->
+          <div class="share-expand-favorites mt-2">
+            <v-checkbox
+              v-model="expandCardFavorites"
+              dense
+              hide-details
+              class="mt-0 pt-0"
+              :label="$t('Database.カード偏愛度拡張')"
+            />
           </div>
         </div>
         <v-divider />
@@ -776,10 +802,10 @@
                 </div>
                 <div class="share-card-title-row">
                   <span class="share-card-title" :style="{ color: activeTheme.textPrimary }">
-                    {{ trimmedAdmiralName || 'ADMIRAL FLEET STATICS' }}
+                    {{ trimmedAdmiralName || 'ADMIRAL FLEET STATISTICS ' }}
                   </span>
                   <span v-if="trimmedAdmiralName" class="share-card-title-sub" :style="{ color: activeTheme.textMuted }">
-                    // ADMIRAL FLEET STATICS
+                    // ADMIRAL FLEET STATISTICS
                   </span>
                 </div>
               </div>
@@ -890,16 +916,17 @@
                   </div>
                 </div>
 
-                <!-- 偏愛度 TOP 3 -->
+                <!-- 偏愛度 TOP 3 / 拡張時は TOP 8 -->
                 <div
                   class="share-list-panel"
+                  :class="{ 'share-list-panel-expanded': expandCardFavorites }"
                   :style="{ background: activeTheme.panelBg, borderColor: activeTheme.border }"
                 >
                   <div class="share-section-title" :style="{ color: activeTheme.accent }">
-                    {{ $t('Database.偏愛度ランキング') }} TOP 3
+                    {{ $t('Database.偏愛度ランキング') }} TOP {{ cardFavoriteTitleRank }}
                   </div>
                   <div class="share-list-rows">
-                    <div v-for="(fav, idx) in shipComp.favorites.slice(0, 3)" :key="`sf_${fav.origId}`" class="share-ship-row">
+                    <div v-for="(fav, idx) in cardFavoriteRows" :key="`sf_${fav.origId}`" class="share-ship-row">
                       <span class="share-rank" :style="{ color: getRankMedalColor(idx, activeTheme.isLight) }">#{{ idx + 1 }}</span>
                       <div class="share-banner-wrap">
                         <img :src="`./img/ship/banner/${fav.data.id}.png`" height="20" width="80" class="share-banner-img" alt="" />
@@ -928,40 +955,27 @@
                   </div>
                 </div>
 
-                <!-- レア装備 TOP 3（装備未登録時は艦娘偏差値 TOP 3） -->
+                <!-- 自慢の装備。未選択時は赤字の案内だけ出す -->
                 <div
-                  v-if="itemComp.rareOwned.length"
+                  v-if="!expandCardFavorites"
                   class="share-list-panel"
                   :style="{ background: activeTheme.panelBg, borderColor: activeTheme.border }"
                 >
-                  <div class="share-section-title" :style="{ color: activeTheme.accent }">
-                    {{ $t('Database.自慢のレア装備') }} TOP 3
-                  </div>
-                  <div class="share-list-rows">
-                    <div v-for="(it, idx) in itemComp.rareOwned.slice(0, 3)" :key="`si_${it.data.id}`" class="share-ship-row">
+                  <div class="share-section-title" :style="{ color: activeTheme.accent }">{{ $t('Database.自慢の装備') }}</div>
+                  <div v-if="cardProudRows.length" class="share-list-rows">
+                    <div v-for="(it, idx) in cardProudRows" :key="`si_${it.id}_${it.remodel}`" class="share-item-row">
                       <span class="share-rank" :style="{ color: getRankMedalColor(idx, activeTheme.isLight) }">#{{ idx + 1 }}</span>
                       <img :src="`./img/type/icon${it.data.iconTypeId}.png`" height="20" width="20" alt="" />
                       <span class="share-name">{{ getItemName(it.data) }}</span>
-                      <span v-if="formatRareItemOwned(it)" class="share-count-sub" :style="{ color: activeTheme.textMuted }">{{ formatRareItemOwned(it) }}</span>
-                      <span class="share-meta" :style="{ color: activeTheme.accent }">{{ $t('Database.所持率') }} {{ it.serverRate.toFixed(1) }}%</span>
+                      <span class="share-proud-star" :style="{ color: activeTheme.accent }">{{ proudItemStarText(it) }}</span>
+                      <span class="share-proud-count" :style="{ color: activeTheme.accent }">{{ proudItemCountText(it) }}</span>
+                      <span class="share-proud-total" :style="{ color: activeTheme.textPrimary }">{{ proudItemTotalText(it) }}</span>
                     </div>
                   </div>
-                </div>
-                <div
-                  v-else
-                  class="share-list-panel"
-                  :style="{ background: activeTheme.panelBg, borderColor: activeTheme.border }"
-                >
-                  <div class="share-section-title" :style="{ color: activeTheme.accent }">
-                    {{ $t('Database.艦娘偏差値') }} TOP 3
-                  </div>
-                  <div class="share-list-rows">
-                    <div v-for="(dev, idx) in shipComp.deviations.slice(0, 3)" :key="`sd_${dev.data.id}_${dev.level}`" class="share-ship-row">
-                      <span class="share-rank" :style="{ color: getRankMedalColor(idx, activeTheme.isLight) }">#{{ idx + 1 }}</span>
-                      <img :src="`./img/ship/banner/${dev.data.id}.png`" height="20" width="80" class="share-banner-img" alt="" />
-                      <span class="share-name">{{ getShipName(dev.data, !deviationOrigMode) }}</span>
-                      <span class="share-count-sub" :style="{ color: activeTheme.textMuted }">Lv.{{ dev.level }}</span>
-                      <span class="share-meta" :style="{ color: activeTheme.accent }">{{ dev.deviation.toFixed(1) }}</span>
+                  <div v-else class="share-proud-empty">
+                    <div class="share-proud-empty-main">{{ $t('Database.自慢の装備を選んでください') }}</div>
+                    <div class="share-proud-empty-hint" :style="{ color: activeTheme.textMuted }">
+                      {{ $t('Database.自慢装備変更案内') }}
                     </div>
                   </div>
                 </div>
@@ -1059,7 +1073,7 @@
             color="indigo"
             dark
             :loading="expanding"
-            :disabled="capturing || copying"
+            :disabled="!canExportCard || capturing || copying"
             class="my-1 mr-2"
             @click="openExpandedCard"
           >
@@ -1071,7 +1085,7 @@
             color="teal darken-1"
             dark
             :loading="copying"
-            :disabled="capturing || expanding"
+            :disabled="!canExportCard || capturing || expanding"
             class="my-1 mr-2"
             @click="copyCarteCard"
           >
@@ -1081,7 +1095,7 @@
           <v-btn
             color="primary"
             :loading="capturing"
-            :disabled="copying || expanding"
+            :disabled="!canExportCard || copying || expanding"
             class="my-1"
             @click="captureCarteCard"
           >
@@ -1090,6 +1104,216 @@
           </v-btn>
         </v-card-actions>
       </v-card>
+    </v-dialog>
+
+    <!-- カード表示称号の選択ダイアログ -->
+    <v-dialog v-model="cardTitleDialog" width="840" :fullscreen="isMobile" scrollable>
+      <v-card :class="{ 'card-title-dialog-mobile': isMobile }">
+        <div class="pt-2 pb-1 px-3 d-flex align-center">
+          <div>
+            <div class="body-2 font-weight-medium">{{ $t('Database.カード表示称号変更') }}</div>
+            <div class="caption text--secondary">
+              {{ $t('Database.カード表示称号案内') }}
+              <span class="ml-1">({{ cardBadges.length }}/4)</span>
+            </div>
+          </div>
+          <v-btn class="ml-auto" icon @click="cardTitleDialog = false">
+            <v-icon>mdi-close</v-icon>
+          </v-btn>
+        </div>
+        <v-divider />
+        <v-card-text class="pa-3 card-title-dialog-body">
+          <div class="card-title-selected-block">
+            <div class="caption text--secondary mb-2">
+              {{ $t('Database.カード表示称号選択中') }} ({{ cardBadges.length }}/4)
+            </div>
+            <div class="card-title-selected-row">
+              <button
+                v-for="badge in cardBadges"
+                :key="`sel_${badge.id}`"
+                type="button"
+                class="card-title-selected-chip"
+                @click="toggleCardTitle(badge.id)"
+              >
+                <v-icon x-small class="mr-1" :color="badge.color">{{ badge.icon }}</v-icon>
+                <span>{{ getTitleText(badge) }}</span>
+                <v-icon x-small class="ml-1">mdi-close</v-icon>
+              </button>
+              <span v-if="!cardBadges.length" class="caption text--secondary">
+                {{ $t('Database.カード表示称号未選択') }}
+              </span>
+            </div>
+          </div>
+          <div
+            v-for="group in cardTitleGroups"
+            :key="group.key"
+            class="card-title-group"
+          >
+            <div class="caption text--secondary mb-2">
+              {{ $t(`Database.${group.labelKey}`) }}
+            </div>
+            <div class="card-title-option-grid">
+              <button
+                v-for="badge in group.titles"
+                :key="`dlg_${badge.id}`"
+                type="button"
+                class="card-title-option"
+                :class="{
+                  'card-title-option-selected': isCardTitleSelected(badge.id),
+                  'card-title-option-disabled': !isCardTitleSelected(badge.id) && cardBadges.length >= 4,
+                }"
+                :disabled="!isCardTitleSelected(badge.id) && cardBadges.length >= 4"
+                @click="toggleCardTitle(badge.id)"
+              >
+                <v-icon class="card-title-option-check" :color="isCardTitleSelected(badge.id) ? 'primary' : undefined">
+                  {{ isCardTitleSelected(badge.id) ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline' }}
+                </v-icon>
+                <v-icon small class="mr-2" :color="badge.color">{{ badge.icon }}</v-icon>
+                <div class="card-title-option-text">
+                  <div class="card-title-option-name">{{ getTitleText(badge) }}</div>
+                  <div class="caption text--secondary">{{ getTitleReason(badge) }}</div>
+                </div>
+              </button>
+            </div>
+          </div>
+          <div v-if="cardBadges.length >= 4" class="caption text--secondary mt-1">
+            {{ $t('Database.カード表示称号上限') }}
+          </div>
+        </v-card-text>
+        <v-divider />
+        <v-card-actions class="pa-3">
+          <v-spacer />
+          <v-btn color="primary" depressed @click="cardTitleDialog = false">
+            {{ $t('Common.閉じる') }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- 自慢装備の選択ダイアログ -->
+    <v-dialog v-model="proudItemDialog" width="640" :fullscreen="isMobile" scrollable>
+      <v-card>
+        <div class="pt-2 pb-1 px-3 d-flex align-center">
+          <div>
+            <div class="body-2 font-weight-medium">{{ $t('Database.自慢装備選択') }}</div>
+            <div class="caption text--secondary">
+              {{ $t('Database.自慢装備選択案内') }}
+              <span class="ml-1">({{ cardProudRows.length }}/3)</span>
+            </div>
+            <div v-if="cardProudRows.length >= 2" class="caption text--secondary">
+              {{ $t('Database.自慢装備並び替え案内') }}
+            </div>
+          </div>
+          <v-btn class="ml-auto" icon @click="proudItemDialog = false">
+            <v-icon>mdi-close</v-icon>
+          </v-btn>
+        </div>
+        <v-divider />
+        <v-card-text class="pa-3">
+          <draggable
+            v-model="cardProudItems"
+            handle=".proud-item-drag"
+            animation="160"
+            ghost-class="proud-item-slot-ghost"
+            @end="onProudItemSortEnd"
+          >
+            <div
+              v-for="(row, idx) in cardProudRows"
+              :key="`proud_filled_${row.id}`"
+              class="proud-item-slot"
+            >
+              <button
+                type="button"
+                class="proud-item-drag"
+                :aria-label="$t('Database.自慢装備並び替え')"
+              >
+                <v-icon small>mdi-drag</v-icon>
+              </button>
+              <button
+                type="button"
+                class="proud-item-slot-btn proud-item-slot-filled"
+                @click="openProudItemList(idx)"
+              >
+                <span class="proud-item-slot-rank">#{{ idx + 1 }}</span>
+                <img
+                  :src="`./img/type/icon${row.data.iconTypeId}.png`"
+                  height="22"
+                  width="22"
+                  alt=""
+                />
+                <span class="proud-item-slot-name">{{ getItemName(row.data) }}</span>
+                <span v-if="formatProudItemMeta(row)" class="caption text--secondary">
+                  {{ formatProudItemMeta(row) }}
+                </span>
+              </button>
+              <div class="proud-item-order">
+                <v-btn
+                  icon
+                  x-small
+                  :disabled="idx === 0"
+                  :aria-label="$t('Database.自慢装備を上へ')"
+                  @click="moveProudItem(idx, -1)"
+                >
+                  <v-icon small>mdi-chevron-up</v-icon>
+                </v-btn>
+                <v-btn
+                  icon
+                  x-small
+                  :disabled="idx === cardProudRows.length - 1"
+                  :aria-label="$t('Database.自慢装備を下へ')"
+                  @click="moveProudItem(idx, 1)"
+                >
+                  <v-icon small>mdi-chevron-down</v-icon>
+                </v-btn>
+              </div>
+              <v-btn
+                icon
+                small
+                @click="clearProudItem(idx)"
+              >
+                <v-icon small>mdi-close</v-icon>
+              </v-btn>
+            </div>
+          </draggable>
+          <div
+            v-for="slotIndex in proudEmptySlotCount"
+            :key="`proud_empty_${slotIndex}`"
+            class="proud-item-slot"
+          >
+            <span class="proud-item-drag proud-item-drag-spacer" />
+            <button
+              type="button"
+              class="proud-item-slot-btn"
+              @click="openProudItemList(cardProudRows.length + slotIndex - 1)"
+            >
+              <span class="proud-item-slot-rank">#{{ cardProudRows.length + slotIndex }}</span>
+              <span class="caption text--secondary">{{ $t('Database.自慢装備未選択') }}</span>
+            </button>
+          </div>
+        </v-card-text>
+        <v-divider />
+        <v-card-actions class="pa-3">
+          <v-spacer />
+          <v-btn color="primary" depressed @click="proudItemDialog = false">
+            {{ $t('Common.閉じる') }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <v-dialog
+      v-model="proudItemListDialog"
+      transition="scroll-x-transition"
+      :width="proudItemDialogWidth"
+      :fullscreen="isMobile"
+    >
+      <item-list
+        v-if="proudItemListDialog"
+        ref="proudItemList"
+        :handle-equip-item="onProudItemPicked"
+        :handle-close="closeProudItemList"
+        :handle-change-width="changeProudItemDialogWidth"
+      />
     </v-dialog>
 
     <!-- 統計カード拡大表示モーダル -->
@@ -1257,22 +1481,6 @@
 .position-col {
   min-width: 110px;
 }
-.metric-chip {
-  height: auto !important;
-  padding: 4px 1px 3px 1px !important;
-  font-size: 11px !important;
-  font-weight: 500;
-  line-height: 1.3 !important;
-  font-variant-numeric: tabular-nums;
-}
-.metric-chip-percent {
-  min-width: 48px;
-  justify-content: center !important;
-}
-.metric-chip-deviation {
-  min-width: 48px;
-  justify-content: center !important;
-}
 .clickable-row {
   cursor: pointer;
 }
@@ -1302,8 +1510,24 @@
   font-size: 11px;
   line-height: 1.2;
 }
-.item-label {
-  max-width: 180px;
+.ship-sub-meta-spacer {
+  visibility: hidden;
+}
+.compare-item-table >>> table {
+  width: 100%;
+}
+.compare-item-name {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+}
+.compare-item-name .d-flex {
+  width: 100%;
+  min-width: 0;
+}
+.compare-item-value {
+  width: 1%;
+  white-space: nowrap;
 }
 .mini-tag {
   font-size: 10px;
@@ -1315,6 +1539,31 @@
 }
 .full-list-body {
   max-height: 62vh;
+  overflow: auto;
+}
+/* 表ラッパー側の横スクロールだと、バーが全行の最下部にしか出ない */
+.full-list-body >>> .v-data-table__wrapper {
+  overflow: visible;
+}
+.full-list-table >>> table {
+  width: 100%;
+}
+.full-list-name {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+}
+.full-list-name-inner {
+  min-width: 0;
+}
+.full-list-value {
+  width: 1%;
+  white-space: nowrap;
+}
+.full-list-table >>> thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
 }
 .share-controls-bar {
   background-color: rgba(128, 128, 128, 0.06);
@@ -1340,25 +1589,107 @@
   align-items: center;
 }
 .share-control-select {
-  flex: 1 1 280px;
-  max-width: 420px;
+  flex: 1 1 240px;
+  max-width: 240px;
   min-width: 220px;
 }
 .share-control-name {
-  flex: 1 1 240px;
-  max-width: 340px;
-  min-width: 200px;
+  flex: 1 1 260px;
+  max-width: 260px;
+  min-width: 220px;
 }
-.share-title-selector {
-  border-top: 1px dashed rgba(128, 128, 128, 0.25);
+.share-control-title-btn {
+  flex: 0 0 auto;
 }
-.share-title-chip {
-  height: 30px !important;
-  font-size: 12.5px !important;
-  padding: 0 11px !important;
+.card-title-dialog-body {
+  max-height: 62vh;
 }
-.share-title-chip-dim {
+.card-title-dialog-mobile {
+  height: 100%;
+}
+.card-title-dialog-mobile .card-title-dialog-body {
+  max-height: none;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.card-title-selected-block {
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed rgba(128, 128, 128, 0.28);
+}
+.card-title-selected-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.card-title-selected-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 5px 8px;
+  border: 1px solid rgba(33, 150, 243, 0.7);
+  border-radius: 999px;
+  background-color: rgba(33, 150, 243, 0.1);
+  cursor: pointer;
+  font-size: 12.5px;
+  line-height: 1.2;
+}
+.card-title-group + .card-title-group {
+  margin-top: 14px;
+}
+.card-title-option-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+@media (min-width: 700px) {
+  .card-title-option-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.card-title-option {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+  padding: 10px 10px;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.card-title-option-selected {
+  border-color: rgba(33, 150, 243, 0.7);
+  background-color: rgba(33, 150, 243, 0.1);
+}
+.card-title-option-disabled {
   opacity: 0.48;
+  cursor: not-allowed;
+}
+.card-title-option-check {
+  margin-right: 8px;
+  margin-top: 1px;
+}
+.card-title-option-text {
+  min-width: 0;
+  flex: 1;
+}
+.card-title-option-name {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.share-expand-favorites {
+  display: flex;
+  align-items: center;
+}
+.share-expand-favorites >>> .v-input--checkbox {
+  margin-top: 0;
+  padding-top: 0;
+}
+.share-expand-favorites >>> .v-label {
+  font-size: 13px;
 }
 .share-dialog-scroll {
   overflow-x: auto;
@@ -1671,16 +2002,119 @@
   flex-direction: column;
   justify-content: space-around;
 }
+.share-list-panel-expanded .share-list-rows {
+  justify-content: space-evenly;
+}
 .share-section-title {
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.03em;
   margin-bottom: 4px;
 }
+.share-proud-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0px 8px 8px;
+  gap: 6px;
+}
+.share-proud-empty-main {
+  color: #e53935;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+}
+.share-proud-empty-hint {
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.4;
+  max-width: 92%;
+}
+.proud-item-slot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.proud-item-drag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 42px;
+  border: 0;
+  background: transparent;
+  color: rgba(128, 128, 128, 0.9);
+  cursor: grab;
+  flex-shrink: 0;
+}
+.proud-item-drag:active {
+  cursor: grabbing;
+}
+.proud-item-drag-spacer {
+  cursor: default;
+}
+.proud-item-slot-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 10px 10px;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+.proud-item-slot-btn:hover,
+.proud-item-slot-btn:focus-visible {
+  border-color: rgba(33, 150, 243, 0.85);
+  background-color: rgba(33, 150, 243, 0.12);
+  box-shadow: 0 0 0 1px rgba(33, 150, 243, 0.18);
+  transform: translateY(-1px);
+  outline: none;
+}
+.proud-item-slot-filled {
+  background-color: rgba(33, 150, 243, 0.05);
+}
+.proud-item-slot-ghost {
+  opacity: 0.45;
+}
+.proud-item-order {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+.proud-item-slot-rank {
+  font-size: 12px;
+  font-weight: 500;
+  width: 22px;
+  flex-shrink: 0;
+}
+.proud-item-slot-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
 .share-ship-row {
   display: flex;
   align-items: center;
   gap: 7px;
+  height: 22px;
+  font-size: 12px;
+}
+.share-item-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   height: 22px;
   font-size: 12px;
 }
@@ -1709,7 +2143,7 @@
   right: 11px;
 }
 .share-rank {
-  width: 22px;
+  width: 18px;
   font-size: 11px;
   font-weight: 500;
   flex-shrink: 0;
@@ -1725,6 +2159,28 @@
 .share-count-sub {
   font-size: 10px;
   white-space: nowrap;
+}
+.share-proud-star,
+.share-proud-count {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-align: right;
+}
+.share-proud-star {
+  width: 2.6em;
+}
+.share-proud-count {
+  width: 2.0em;
+}
+.share-proud-total {
+  flex-shrink: 0;
+  width: 3.6em;
+  font-size: 10px;
+  font-weight: 400;
+  white-space: nowrap;
+  text-align: right;
 }
 .share-meta {
   font-size: 11px;
@@ -1870,11 +2326,19 @@ import Vue, { PropType } from 'vue';
 import html2canvas from 'html2canvas';
 import Const from '@/classes/const';
 import Convert from '@/classes/convert';
+import Ship from '@/classes/fleet/ship';
 import ShipMaster from '@/classes/fleet/shipMaster';
 import ShipStock from '@/classes/fleet/shipStock';
+import Item from '@/classes/item/item';
 import ItemMaster from '@/classes/item/itemMaster';
 import ItemStock from '@/classes/item/itemStock';
-import SiteSetting from '@/classes/siteSetting';
+import SiteSetting, {
+  CARD_PROUD_ITEM_LIMIT,
+  CardProudItemPick,
+  restoreCardProudItems,
+} from '@/classes/siteSetting';
+import ItemList from '@/components/item/ItemList.vue';
+import draggable from 'vuedraggable';
 import { AnalyzeResultV2 } from '@/classes/saveData/userStockShare';
 import {
   AdmiralProfileResult,
@@ -1925,13 +2389,27 @@ interface FullRowItem {
   name: string;
   imgId: number;
   isShip: boolean;
-  valueText: string;
+  subText?: string;
+  cells: string[];
   detailMode: 'orig' | 'ship' | 'item';
   detailId: number;
   detailLevel?: number;
 }
 
-type CardThemeKey = 'naval' | 'gold' | 'sakura' | 'azure' | 'ivory' | 'blossom';
+interface FullListColumn {
+  key: string;
+  header: string;
+}
+
+interface CardProudItemRow {
+  id: number;
+  remodel: number;
+  data: ItemMaster;
+  ownedCount: number;
+  ownedTotal: number;
+}
+
+type CardThemeKey = 'naval' | 'gold' | 'sakura' | 'azure' | 'ivory' | 'blossom' | 'emerald' | 'mint' | 'slate' | 'silver';
 
 interface CardThemePalette {
   key: CardThemeKey;
@@ -1964,7 +2442,7 @@ interface CardThemePalette {
   radarTop10Fill: string;
 }
 
-const CARD_THEME_ORDER: CardThemeKey[] = ['naval', 'gold', 'sakura', 'azure', 'ivory', 'blossom'];
+const CARD_THEME_ORDER: CardThemeKey[] = ['naval', 'gold', 'sakura', 'emerald', 'azure', 'ivory', 'blossom', 'mint', 'slate', 'silver'];
 
 const CARD_THEMES: Record<CardThemeKey, CardThemePalette> = {
   naval: {
@@ -2147,11 +2625,131 @@ const CARD_THEMES: Record<CardThemeKey, CardThemePalette> = {
     radarTop10Color: 'rgb(147, 51, 234)',
     radarTop10Fill: 'rgba(147, 51, 234, 0.04)',
   },
+  emerald: {
+    key: 'emerald',
+    labelKey: 'テーマ_エメラルド',
+    isLight: false,
+    swatchBg: '#0d1b13',
+    swatchAccent: '#68ad88',
+    bg: 'linear-gradient(135deg, #060d09 0%, #0d1b13 52%, #13271c 100%)',
+    bgColor: '#060d09',
+    accent: '#68ad88',
+    border: 'rgba(104, 173, 136, 0.28)',
+    panelBg: 'rgba(8, 18, 13, 0.82)',
+    tagBg: 'rgba(104, 173, 136, 0.16)',
+    tagText: '#c2e3d0',
+    textPrimary: '#f8fafc',
+    textMuted: 'rgba(232, 240, 235, 0.72)',
+    textSubtle: 'rgba(232, 240, 235, 0.55)',
+    gridLine: 'rgba(104, 173, 136, 0.035)',
+    trackBg: 'rgba(255, 255, 255, 0.12)',
+    pillBg: 'rgba(6, 13, 9, 0.84)',
+    flagshipFrameBg: 'radial-gradient(ellipse at 50% 38%, rgba(104, 173, 136, 0.14) 0%, rgba(6, 13, 9, 0.28) 72%, rgba(6, 13, 9, 0.76) 100%)',
+    flagshipFade: 'linear-gradient(transparent, rgba(6, 13, 9, 0.92))',
+    radarLine: 'rgb(104, 173, 136)',
+    radarFill: 'rgba(104, 173, 136, 0.24)',
+    radarLabel: 'rgba(232, 240, 235, 0.94)',
+    radarGrid: 'rgba(148, 168, 156, 0.2)',
+    radarMedColor: 'rgb(255, 167, 38)',
+    radarMedFill: 'rgba(255, 167, 38, 0.08)',
+    radarTop10Color: 'rgb(186, 104, 200)',
+    radarTop10Fill: 'rgba(186, 104, 200, 0.05)',
+  },
+  mint: {
+    key: 'mint',
+    labelKey: 'テーマ_ミント',
+    isLight: true,
+    swatchBg: '#d1fae5',
+    swatchAccent: '#047857',
+    bg: 'linear-gradient(135deg, #f2fcf7 0%, #e1f7ec 52%, #d4f1e4 100%)',
+    bgColor: '#f2fcf7',
+    accent: '#047857',
+    border: 'rgba(4, 120, 87, 0.25)',
+    panelBg: 'rgba(255, 255, 255, 0.88)',
+    tagBg: 'rgba(5, 150, 105, 0.11)',
+    tagText: '#065f46',
+    textPrimary: '#052e23',
+    textMuted: '#3b5e54',
+    textSubtle: '#4c7166',
+    gridLine: 'rgba(4, 120, 87, 0.055)',
+    trackBg: 'rgba(5, 46, 35, 0.1)',
+    pillBg: 'rgba(255, 255, 255, 0.94)',
+    flagshipFrameBg: 'radial-gradient(ellipse at 50% 35%, #ffffff 0%, #d1fae5 70%, #a7f3d0 100%)',
+    flagshipFade: 'linear-gradient(transparent, rgba(255, 255, 255, 0.96))',
+    radarLine: 'rgb(5, 150, 105)',
+    radarFill: 'rgba(5, 150, 105, 0.22)',
+    radarLabel: 'rgba(5, 46, 35, 0.88)',
+    radarGrid: 'rgba(4, 120, 87, 0.15)',
+    radarMedColor: 'rgb(234, 88, 12)',
+    radarMedFill: 'rgba(234, 88, 12, 0.07)',
+    radarTop10Color: 'rgb(147, 51, 234)',
+    radarTop10Fill: 'rgba(147, 51, 234, 0.04)',
+  },
+  slate: {
+    key: 'slate',
+    labelKey: 'テーマ_スレート',
+    isLight: false,
+    swatchBg: '#141920',
+    swatchAccent: '#cbd5e1',
+    bg: 'linear-gradient(135deg, #090c10 0%, #141920 52%, #1d242e 100%)',
+    bgColor: '#090c10',
+    accent: '#cbd5e1',
+    border: 'rgba(203, 213, 225, 0.25)',
+    panelBg: 'rgba(11, 15, 20, 0.82)',
+    tagBg: 'rgba(203, 213, 225, 0.14)',
+    tagText: '#e2e8f0',
+    textPrimary: '#f8fafc',
+    textMuted: 'rgba(226, 232, 240, 0.72)',
+    textSubtle: 'rgba(226, 232, 240, 0.55)',
+    gridLine: 'rgba(226, 232, 240, 0.035)',
+    trackBg: 'rgba(255, 255, 255, 0.12)',
+    pillBg: 'rgba(9, 12, 16, 0.84)',
+    flagshipFrameBg: 'radial-gradient(ellipse at 50% 38%, rgba(203, 213, 225, 0.13) 0%, rgba(9, 12, 16, 0.28) 72%, rgba(9, 12, 16, 0.76) 100%)',
+    flagshipFade: 'linear-gradient(transparent, rgba(9, 12, 16, 0.92))',
+    radarLine: 'rgb(203, 213, 225)',
+    radarFill: 'rgba(203, 213, 225, 0.22)',
+    radarLabel: 'rgba(226, 232, 240, 0.94)',
+    radarGrid: 'rgba(148, 163, 184, 0.22)',
+    radarMedColor: 'rgb(255, 167, 38)',
+    radarMedFill: 'rgba(255, 167, 38, 0.08)',
+    radarTop10Color: 'rgb(186, 104, 200)',
+    radarTop10Fill: 'rgba(186, 104, 200, 0.05)',
+  },
+  silver: {
+    key: 'silver',
+    labelKey: 'テーマ_シルバー',
+    isLight: true,
+    swatchBg: '#e2e8f0',
+    swatchAccent: '#334155',
+    bg: 'linear-gradient(135deg, #f8fafc 0%, #edf2f7 52%, #e2e8f0 100%)',
+    bgColor: '#f8fafc',
+    accent: '#334155',
+    border: 'rgba(51, 65, 85, 0.24)',
+    panelBg: 'rgba(255, 255, 255, 0.9)',
+    tagBg: 'rgba(51, 65, 85, 0.1)',
+    tagText: '#1e293b',
+    textPrimary: '#0f172a',
+    textMuted: '#475569',
+    textSubtle: '#64748b',
+    gridLine: 'rgba(51, 65, 85, 0.05)',
+    trackBg: 'rgba(15, 23, 42, 0.1)',
+    pillBg: 'rgba(255, 255, 255, 0.94)',
+    flagshipFrameBg: 'radial-gradient(ellipse at 50% 35%, #ffffff 0%, #eef2f6 70%, #d8e0e9 100%)',
+    flagshipFade: 'linear-gradient(transparent, rgba(255, 255, 255, 0.96))',
+    radarLine: 'rgb(71, 85, 105)',
+    radarFill: 'rgba(71, 85, 105, 0.2)',
+    radarLabel: 'rgba(15, 23, 42, 0.88)',
+    radarGrid: 'rgba(15, 23, 42, 0.14)',
+    radarMedColor: 'rgb(234, 88, 12)',
+    radarMedFill: 'rgba(234, 88, 12, 0.07)',
+    radarTop10Color: 'rgb(147, 51, 234)',
+    radarTop10Fill: 'rgba(147, 51, 234, 0.04)',
+  },
 };
 
 export default Vue.extend({
   name: 'AdmiralCarteTab',
-  components: { StaticsRadarChart },
+  components: { StaticsRadarChart, ItemList, draggable },
   props: {
     analyzeResult: { type: Object as PropType<AnalyzeResultV2>, required: true },
     shipStock: { type: Array as PropType<ShipStock[]>, required: true },
@@ -2187,8 +2785,15 @@ export default Vue.extend({
     selectedFlagshipOrigId: null as number | null,
     flagshipImgFallback: false,
     customAdmiralName: '',
+    expandCardFavorites: false,
+    cardTitleDialog: false,
     selectedCardTitleIds: [] as string[],
     hasCustomCardTitles: false,
+    proudItemDialog: false,
+    proudItemListDialog: false,
+    proudItemDialogWidth: 1200,
+    proudPickSlot: 0,
+    cardProudItems: [] as CardProudItemPick[],
   }),
   watch: {
     fullKeyword() {
@@ -2197,7 +2802,20 @@ export default Vue.extend({
     cardDialog(value: boolean) {
       if (!value) {
         this.expandedCardDialog = false;
+        this.cardTitleDialog = false;
+        this.proudItemDialog = false;
+        this.proudItemListDialog = false;
+      } else {
+        this.restoreCardProudItems();
       }
+    },
+    itemStock() {
+      this.restoreCardProudItems();
+    },
+    '$store.state.settingLoadCompleted': {
+      handler(value: boolean) {
+        if (value) this.restoreCardProudItems();
+      },
     },
     flagshipDisplay(next: { master: ShipMaster } | null, prev: { master: ShipMaster } | null) {
       if (next?.master.id !== prev?.master.id) {
@@ -2263,9 +2881,19 @@ export default Vue.extend({
     heroTitleRows(): AdmiralTitleBadge[][] {
       return splitShipFanTitleRows(this.displayTitles);
     },
-    /** 表示称号の選択チップ。カード画像側の並びは cardBadges のまま */
-    cardTitleRows(): AdmiralTitleBadge[][] {
-      return splitShipFanTitleRows(this.profile.titles);
+    /** 表示称号の選択一覧。カード画像側の並びは cardBadges のまま */
+    cardTitleGroups(): { key: string; labelKey: string; titles: AdmiralTitleBadge[] }[] {
+      const general: AdmiralTitleBadge[] = [];
+      const fan: AdmiralTitleBadge[] = [];
+      for (let i = 0; i < this.profile.titles.length; i += 1) {
+        const title = this.profile.titles[i];
+        if (SHIP_FAN_TITLE_KEYS.has(title.key)) fan.push(title);
+        else general.push(title);
+      }
+      const groups: { key: string; labelKey: string; titles: AdmiralTitleBadge[] }[] = [];
+      if (general.length) groups.push({ key: 'general', labelKey: '称号グループ一般', titles: general });
+      if (fan.length) groups.push({ key: 'fan', labelKey: '称号グループ艦娘', titles: fan });
+      return groups;
     },
     hasMyItems(): boolean {
       return this.profile.hasItemData;
@@ -2337,6 +2965,46 @@ export default Vue.extend({
     },
     trimmedAdmiralName(): string {
       return (this.customAdmiralName || '').trim();
+    },
+    cardFavoriteLimit(): number {
+      return this.expandCardFavorites ? 8 : 3;
+    },
+    cardFavoriteRows(): FavoriteShipRow[] {
+      return this.shipComp.favorites.slice(0, this.cardFavoriteLimit);
+    },
+    cardFavoriteTitleRank(): number {
+      const shown = this.cardFavoriteRows.length;
+      return shown > 0 ? shown : this.cardFavoriteLimit;
+    },
+    cardProudRows(): CardProudItemRow[] {
+      const stockMap = new Map(this.itemStock.map((st) => [st.id, st]));
+      const rows: CardProudItemRow[] = [];
+      for (let i = 0; i < this.cardProudItems.length; i += 1) {
+        const pick = this.cardProudItems[i];
+        const master = this.itemMasterMap.get(pick.id);
+        if (!master || master.isEnemyItem) continue;
+        const stock = stockMap.get(pick.id);
+        let ownedTotal = 0;
+        if (stock) {
+          for (let r = 0; r < stock.num.length; r += 1) {
+            ownedTotal += stock.num[r] || 0;
+          }
+        }
+        rows.push({
+          id: pick.id,
+          remodel: pick.remodel,
+          data: master,
+          ownedCount: stock ? (stock.num[pick.remodel] || 0) : 0,
+          ownedTotal,
+        });
+      }
+      return rows;
+    },
+    canExportCard(): boolean {
+      return this.expandCardFavorites || this.cardProudRows.length > 0;
+    },
+    proudEmptySlotCount(): number {
+      return Math.max(0, CARD_PROUD_ITEM_LIMIT - this.cardProudRows.length);
     },
     cardBadges(): AdmiralTitleBadge[] {
       const selected = new Set(this.selectedCardTitleIds);
@@ -2610,6 +3278,45 @@ export default Vue.extend({
       };
       return `${this.$t(`Database.${map[this.fullListKind]}`)}`;
     },
+    fullListColumns(): FullListColumn[] {
+      if (this.fullListKind === 'favorites') {
+        return [{ key: 'score', header: 'Database.偏愛度ランキング' }];
+      }
+      if (this.fullListKind === 'expRanking') {
+        return [{ key: 'exp', header: 'Database.合算EXP' }];
+      }
+      if (this.fullListKind === 'deviations') {
+        return [
+          { key: 'lv', header: 'Common.Lv' },
+          { key: 'dev', header: 'Database.偏差値' },
+        ];
+      }
+      if (this.fullListKind === 'expDeviations') {
+        return [
+          { key: 'exp', header: 'Database.合算EXP' },
+          { key: 'dev', header: 'Database.偏差値' },
+        ];
+      }
+      if (this.fullListKind === 'rareShips' || this.fullListKind === 'missingShips') {
+        return [{ key: 'rate', header: 'Database.在籍率' }];
+      }
+      if (this.fullListKind === 'rareItems') {
+        return [
+          { key: 'owned', header: 'Database.所持' },
+          { key: 'rate', header: 'Database.所持率' },
+        ];
+      }
+      if (this.fullListKind === 'rareMaxItems') {
+        return [
+          { key: 'count', header: 'Database.個数' },
+          { key: 'rate', header: 'Database.★10所持率' },
+        ];
+      }
+      if (this.fullListKind === 'missingItems') {
+        return [{ key: 'rate', header: 'Database.所持率' }];
+      }
+      return [{ key: 'remodel', header: 'Common.改修' }];
+    },
     fullRows(): FullRowItem[] {
       if (this.fullListKind === 'favorites') {
         return this.shipComp.favorites.map((r, i) => ({
@@ -2617,7 +3324,8 @@ export default Vue.extend({
           name: this.getShipName(r.data),
           imgId: r.data.id,
           isShip: true,
-          valueText: `${r.score.toFixed(1)} (Lv.${r.maxLevel})`,
+          subText: this.preview ? '' : `Lv.${r.maxLevel}`,
+          cells: [this.preview ? '' : r.score.toFixed(1)],
           detailMode: 'orig',
           detailId: r.origId,
           detailLevel: r.maxLevel,
@@ -2629,7 +3337,8 @@ export default Vue.extend({
           name: this.getShipName(r.data),
           imgId: r.data.id,
           isShip: true,
-          valueText: `${r.totalExp.toLocaleString()} (Lv.${r.maxLevel} / ${r.count}${this.$t('Database.隻')})`,
+          subText: this.formatShipListSubText(r.maxLevel, r.count),
+          cells: [this.statInt(r.totalExp)],
           detailMode: 'orig',
           detailId: r.origId,
           detailLevel: r.maxLevel,
@@ -2641,7 +3350,7 @@ export default Vue.extend({
           name: this.getShipName(r.data, !this.deviationOrigMode),
           imgId: r.data.id,
           isShip: true,
-          valueText: `Lv.${r.level} / ${r.deviation.toFixed(1)}`,
+          cells: [this.preview ? '' : `Lv.${r.level}`, this.statNum(r.deviation, 1)],
           detailMode: this.deviationOrigMode ? 'orig' : 'ship',
           detailId: this.deviationOrigMode ? r.origId : r.data.id,
           detailLevel: r.level,
@@ -2653,7 +3362,8 @@ export default Vue.extend({
           name: this.getShipName(r.data, !this.deviationOrigMode),
           imgId: r.data.id,
           isShip: true,
-          valueText: `${r.totalExp.toLocaleString()} / ${r.deviation.toFixed(1)}`,
+          subText: this.formatShipListSubText(r.maxLevel, r.count),
+          cells: [this.statInt(r.totalExp), this.statNum(r.deviation, 1)],
           detailMode: this.deviationOrigMode ? 'orig' : 'ship',
           detailId: this.deviationOrigMode ? r.origId : r.data.id,
           detailLevel: r.maxLevel,
@@ -2665,7 +3375,8 @@ export default Vue.extend({
           name: this.getShipName(r.data),
           imgId: r.data.id,
           isShip: true,
-          valueText: `${r.rate.toFixed(1)}% (Lv.${r.maxLevel})`,
+          subText: this.preview ? '' : `Lv.${r.maxLevel}`,
+          cells: [this.preview ? '' : `${r.rate.toFixed(1)}%`],
           detailMode: 'orig',
           detailId: r.origId,
           detailLevel: r.maxLevel,
@@ -2677,25 +3388,21 @@ export default Vue.extend({
           name: this.getShipName(r.data),
           imgId: r.data.id,
           isShip: true,
-          valueText: `${r.rate.toFixed(1)}%`,
+          cells: [this.preview ? '' : `${r.rate.toFixed(1)}%`],
           detailMode: 'orig',
           detailId: r.origId,
         }));
       }
       if (this.fullListKind === 'rareItems') {
-        return this.itemComp.rareOwned.map((r, i) => {
-          const ownedText = this.formatRareItemOwned(r);
-          const rateText = `${this.$t('Database.所持率')} ${this.formatPercentRate(this.getRareItemRate(r))}`;
-          return {
-            rank: i + 1,
-            name: this.getItemName(r.data),
-            imgId: r.data.iconTypeId,
-            isShip: false,
-            valueText: ownedText ? `${ownedText} / ${rateText}` : rateText,
-            detailMode: 'item',
-            detailId: r.data.id,
-          };
-        });
+        return this.itemComp.rareOwned.map((r, i) => ({
+          rank: i + 1,
+          name: this.getItemName(r.data),
+          imgId: r.data.iconTypeId,
+          isShip: false,
+          cells: [this.formatRareItemOwned(r), this.formatPercentRate(this.getRareItemRate(r))],
+          detailMode: 'item',
+          detailId: r.data.id,
+        }));
       }
       if (this.fullListKind === 'rareMaxItems') {
         return this.itemComp.rareMaxStar.map((r, i) => ({
@@ -2703,7 +3410,10 @@ export default Vue.extend({
           name: this.getItemName(r.data),
           imgId: r.data.iconTypeId,
           isShip: false,
-          valueText: this.formatRareMaxStarText(r),
+          cells: [
+            this.preview ? '' : `${r.ownedMaxStarCount}`,
+            this.formatPercentRate(this.getRareMaxStarRate(r)),
+          ],
           detailMode: 'item',
           detailId: r.data.id,
         }));
@@ -2714,7 +3424,7 @@ export default Vue.extend({
           name: this.getItemName(r.data),
           imgId: r.data.iconTypeId,
           isShip: false,
-          valueText: this.formatPercentRate(r.gap),
+          cells: [this.formatPercentRate(r.gap)],
           detailMode: 'item',
           detailId: r.data.id,
         }));
@@ -2724,7 +3434,7 @@ export default Vue.extend({
         name: this.getItemName(r.data),
         imgId: r.data.iconTypeId,
         isShip: false,
-        valueText: this.getUnderRemodeledTargetText(r),
+        cells: [this.preview ? '' : this.getUnderRemodeledTargetText(r)],
         detailMode: 'item',
         detailId: r.data.id,
       }));
@@ -2741,6 +3451,9 @@ export default Vue.extend({
       const start = (this.fullPage - 1) * this.fullItemsPerPage;
       return this.filteredFullRows.slice(start, start + this.fullItemsPerPage);
     },
+  },
+  mounted() {
+    this.restoreCardProudItems();
   },
   beforeDestroy() {
     this.revokeExpandedCardUrl();
@@ -2860,6 +3573,7 @@ export default Vue.extend({
       this.selectedCardTitleIds = [...this.selectedCardTitleIds, id];
     },
     getRankMedalColor(idx: number, forLight = false): string {
+      if (idx >= 3) return this.activeTheme.textMuted;
       if (forLight) {
         if (idx === 0) return '#d97706';
         if (idx === 1) return '#64748b';
@@ -2880,15 +3594,19 @@ export default Vue.extend({
       if (rate === null || !Number.isFinite(rate)) return '-';
       return `${rate.toFixed(1)}%`;
     },
+    formatShipListSubText(level: number, count = 1): string {
+      if (this.preview) return '';
+      const lvText = `Lv.${level}`;
+      if (count >= 2) {
+        return `${lvText} / ${count}${this.$t('Database.隻')}`;
+      }
+      return lvText;
+    },
     getRareItemRate(row: ItemComparisonRow): number | null {
       return this.itemUseTopCohort ? row.topCohortRate : row.serverRate;
     },
     getRareMaxStarRate(row: ItemComparisonRow): number | null {
       return this.itemUseTopCohort ? row.topCohortMaxStarRate : row.serverMaxStarRate;
-    },
-    formatRareMaxStarText(row: ItemComparisonRow): string {
-      const rateText = this.formatPercentRate(this.getRareMaxStarRate(row));
-      return row.ownedMaxStarCount >= 2 ? `★10: ${rateText} (x${row.ownedMaxStarCount})` : `★10: ${rateText}`;
     },
     getUnderRemodeledTargetText(row: ItemComparisonRow): string {
       const target = this.itemUseTopCohort ? row.topCohortAvgRemodel : row.serverAvgRemodel;
@@ -2956,6 +3674,127 @@ export default Vue.extend({
       }
       return parts.join(' · ');
     },
+    formatProudItemMeta(row: CardProudItemRow): string {
+      const parts: string[] = [];
+      if (row.remodel > 0) parts.push(`★${row.remodel}`);
+      if (row.ownedCount >= 2) {
+        const unit = `${this.$t('Database.所持個数単位')}`;
+        parts.push(unit ? `${row.ownedCount}${unit}` : `x${row.ownedCount}`);
+      }
+      return parts.join(' ');
+    },
+    proudItemStarText(row: CardProudItemRow): string {
+      return `★${row.remodel}`;
+    },
+    proudItemCountText(row: CardProudItemRow): string {
+      return `x${row.ownedCount}`;
+    },
+    proudItemTotalText(row: CardProudItemRow): string {
+      const prefix = `${this.$t('Database.自慢装備全所持接頭')}`;
+      return `${prefix} x${row.ownedTotal}`;
+    },
+    proudItemOwnedCount(id: number, remodel: number): number {
+      const stock = this.itemStock.find((st) => st.id === id);
+      return stock ? (stock.num[remodel] || 0) : 0;
+    },
+    hasOwnedItemStock(): boolean {
+      for (let i = 0; i < this.itemStock.length; i += 1) {
+        const { num } = this.itemStock[i];
+        for (let r = 0; r < num.length; r += 1) {
+          if ((num[r] || 0) > 0) return true;
+        }
+      }
+      return false;
+    },
+    pruneCardProudItems(picks: CardProudItemPick[]): CardProudItemPick[] {
+      const hasStock = this.hasOwnedItemStock();
+      const next: CardProudItemPick[] = [];
+      for (let i = 0; i < picks.length && next.length < CARD_PROUD_ITEM_LIMIT; i += 1) {
+        const pick = picks[i];
+        const master = this.itemMasterMap.get(pick.id);
+        if (!master || master.isEnemyItem) continue;
+        if (hasStock && this.proudItemOwnedCount(pick.id, pick.remodel) <= 0) continue;
+        if (next.some((v) => v.id === pick.id)) continue;
+        next.push({ id: pick.id, remodel: pick.remodel });
+      }
+      return next;
+    },
+    persistCardProudItems(picks: CardProudItemPick[]) {
+      const setting = this.$store.state.siteSetting as SiteSetting;
+      setting.cardProudItems = picks.map((v) => ({ id: v.id, remodel: v.remodel }));
+      this.$store.dispatch('updateSetting', setting);
+    },
+    restoreCardProudItems() {
+      if (this.preview) return;
+      const setting = this.$store.state.siteSetting as SiteSetting;
+      const restored = restoreCardProudItems(setting.cardProudItems);
+      if (!this.itemMasterMap.size) {
+        this.cardProudItems = restored;
+        return;
+      }
+      const pruned = this.pruneCardProudItems(restored);
+      this.cardProudItems = pruned;
+      const changed = pruned.length !== restored.length
+        || pruned.some((v, i) => v.id !== restored[i].id || v.remodel !== restored[i].remodel);
+      if (changed) this.persistCardProudItems(pruned);
+    },
+    openProudItemDialog() {
+      this.restoreCardProudItems();
+      this.proudItemDialog = true;
+    },
+    async openProudItemList(slotIndex: number) {
+      this.proudPickSlot = slotIndex;
+      this.proudItemListDialog = true;
+      await this.$nextTick();
+      const list = this.$refs.proudItemList as InstanceType<typeof ItemList> | undefined;
+      if (!list) return;
+      list.initialFilter(new Ship(), 0, [], 0, true);
+      if (this.itemStock.length) {
+        list.isStockOnly = true;
+        list.filter();
+      }
+    },
+    closeProudItemList() {
+      this.proudItemListDialog = false;
+    },
+    changeProudItemDialogWidth(width: number) {
+      this.proudItemDialogWidth = width;
+    },
+    onProudItemPicked(item: Item) {
+      const { id, isEnemyItem } = item.data;
+      const remodel = item.remodel || 0;
+      if (!id || isEnemyItem) {
+        this.closeProudItemList();
+        return;
+      }
+      const next = this.cardProudItems.filter((v) => v.id !== id);
+      const slot = Math.max(0, Math.min(this.proudPickSlot, CARD_PROUD_ITEM_LIMIT - 1));
+      if (slot < next.length) next.splice(slot, 1, { id, remodel });
+      else next.push({ id, remodel });
+      this.cardProudItems = next.slice(0, CARD_PROUD_ITEM_LIMIT);
+      this.persistCardProudItems(this.cardProudItems);
+      this.closeProudItemList();
+    },
+    clearProudItem(slotIndex: number) {
+      if (slotIndex < 0 || slotIndex >= this.cardProudItems.length) return;
+      const next = this.cardProudItems.slice();
+      next.splice(slotIndex, 1);
+      this.cardProudItems = next;
+      this.persistCardProudItems(next);
+    },
+    moveProudItem(slotIndex: number, delta: number) {
+      const nextIndex = slotIndex + delta;
+      if (slotIndex < 0 || nextIndex < 0 || nextIndex >= this.cardProudItems.length) return;
+      const next = this.cardProudItems.slice();
+      const [picked] = next.splice(slotIndex, 1);
+      next.splice(nextIndex, 0, picked);
+      this.cardProudItems = next;
+      this.persistCardProudItems(next);
+    },
+    onProudItemSortEnd() {
+      this.cardProudItems = this.cardProudItems.slice(0, CARD_PROUD_ITEM_LIMIT);
+      this.persistCardProudItems(this.cardProudItems);
+    },
     formatRareItemOwned(row: ItemComparisonRow): string {
       if (this.preview) return '';
       if (row.ownedCount <= 1) {
@@ -2995,6 +3834,7 @@ export default Vue.extend({
       });
     },
     async captureCarteCard() {
+      if (!this.canExportCard) return;
       this.capturing = true;
       try {
         const canvas = await this.renderCardCanvas();
@@ -3010,7 +3850,7 @@ export default Vue.extend({
       }
     },
     async copyCarteCard() {
-      if (!this.canCopyImage) return;
+      if (!this.canExportCard || !this.canCopyImage) return;
       this.copying = true;
       this.copyStatusText = '';
       this.copyStatusError = false;
@@ -3037,6 +3877,7 @@ export default Vue.extend({
       this.expandedCardUrl = '';
     },
     async openExpandedCard() {
+      if (!this.canExportCard) return;
       this.expanding = true;
       try {
         const canvas = await this.renderCardCanvas();

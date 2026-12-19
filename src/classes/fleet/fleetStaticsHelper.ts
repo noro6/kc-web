@@ -1485,7 +1485,7 @@ function diagnoseAdmiralTitles(params: {
         key: '称号_艦戦職人',
         reasonKey: '称号理由_艦戦職人',
         reasonParams: { count: fighterMaxCount },
-        icon: 'mdi-airplane-shield',
+        icon: 'mdi-shield-airplane',
         color: 'green darken-1',
       });
     }
@@ -1515,7 +1515,7 @@ function diagnoseAdmiralTitles(params: {
         key: '称号_対潜の鬼',
         reasonKey: '称号理由_対潜の鬼',
         reasonParams: { count: aswDemonMaxCount },
-        icon: 'mdi-sonar',
+        icon: 'mdi-waveform',
         color: 'indigo darken-1',
       });
     }

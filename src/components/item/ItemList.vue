@@ -2435,7 +2435,7 @@ export default Vue.extend({
       this.filterStatusValue = 0;
       this.changedFilter();
     },
-    initialFilter(parent: Ship | Enemy | Airbase, slotIndex = 0, usedItems: Item[] = [], batchMax = 0) {
+    initialFilter(parent: Ship | Enemy | Airbase, slotIndex = 0, usedItems: Item[] = [], batchMax = 0, catalogMode = false) {
       // 一括編成モード
       this.isBatchMode = batchMax > 0;
       this.isCheckedOnly = false;
@@ -2478,8 +2478,10 @@ export default Vue.extend({
 
       this.usedItems = [];
 
-      // 利用済み装備(直接指定)
-      if (usedItems.length) {
+      // 自慢装備など、所持数を減らさず一覧から選ぶ用途
+      if (catalogMode) {
+        this.usedItems = [];
+      } else if (usedItems.length) {
         this.usedItems = usedItems;
       } else {
         // 現在の計算画面内で配備されている装備を列挙する
@@ -2534,7 +2536,7 @@ export default Vue.extend({
       if (parent instanceof Ship) {
         // 空の艦娘 全部盛り
         for (let i = 1; i <= 60; i += 1) {
-          if (Const.AB_PLANE_TYPES.includes(i)) {
+          if (!catalogMode && Const.AB_PLANE_TYPES.includes(i)) {
             continue;
           }
           types.push(i);

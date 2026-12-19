@@ -19,6 +19,14 @@ export type ItemStatusFilterPreset = {
 
 export const ITEM_STATUS_FILTER_PRESET_LIMIT = 12;
 
+/** 統計カードに載せる自慢装備。最大3件 */
+export const CARD_PROUD_ITEM_LIMIT = 3;
+
+export interface CardProudItemPick {
+  id: number;
+  remodel: number;
+}
+
 /**
  * 未読バッジの対象 id。
  * 次に別機能を見てほしいときは、この文字列を新しい値に変える。
@@ -54,6 +62,22 @@ const ITEM_STATUS_FILTER_KEYS = new Set([
 
 export function isItemStatusFilterKey(key: string): boolean {
   return ITEM_STATUS_FILTER_KEYS.has(key);
+}
+
+/** 保存済みの自慢装備を、装備IDと改修値だけに整える */
+export function restoreCardProudItems(value: unknown): CardProudItemPick[] {
+  if (!Array.isArray(value)) return [];
+  const picks: CardProudItemPick[] = [];
+  for (let i = 0; i < value.length && picks.length < CARD_PROUD_ITEM_LIMIT; i += 1) {
+    const row = value[i] as { id?: unknown; remodel?: unknown };
+    const id = row ? Math.floor(Number(row.id)) : 0;
+    const remodel = row ? Math.floor(Number(row.remodel)) : 0;
+    if (!Number.isFinite(id) || id <= 0 || id > 1500) continue;
+    if (!Number.isFinite(remodel) || remodel < 0 || remodel > 10) continue;
+    if (picks.some((v) => v.id === id)) continue;
+    picks.push({ id, remodel });
+  }
+  return picks;
 }
 
 function restoreItemStatusFilters(value: unknown): ItemStatusFilterPreset[] {
@@ -242,6 +266,9 @@ export default class SiteSetting {
   /** 最後に統計データ(艦隊・装備データ)を送信した日時 */
   public lastStaticsSubmittedAt: number;
 
+  /** 統計カードに出す自慢装備。装備IDと改修値 */
+  public cardProudItems: CardProudItemPick[];
+
   constructor(setting?: SiteSetting) {
     if (setting) {
       this.id = setting.id;
@@ -298,6 +325,7 @@ export default class SiteSetting {
       this.firstVisitedAt = setting.firstVisitedAt ?? 0;
       this.seenFeatureNoticeId = setting.seenFeatureNoticeId ?? '';
       this.lastStaticsSubmittedAt = setting.lastStaticsSubmittedAt ?? 0;
+      this.cardProudItems = restoreCardProudItems(setting.cardProudItems);
 
       if (!setting.planeInitialLevels || !setting.planeInitialLevels.length) {
         this.planeInitialLevels = [
@@ -411,6 +439,7 @@ export default class SiteSetting {
       this.firstVisitedAt = Date.now();
       this.seenFeatureNoticeId = FEATURE_NOTICE_ID;
       this.lastStaticsSubmittedAt = 0;
+      this.cardProudItems = [];
     }
   }
 }
