@@ -1,6 +1,6 @@
 <template>
   <div class="mb-5" @dragover.prevent @drop="dropItem">
-    <v-card class="general-container bonus-display my-2" :class="bonusDisplayClass">
+    <v-card class="general-container bonus-display my-2" :class="bonusDisplayClass" v-if="false">
       <div class="bonus-display-main">
         <div class="bonus-display-label">
           <span class="bonus-kicker" aria-hidden="true" />
