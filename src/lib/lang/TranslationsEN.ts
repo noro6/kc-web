@@ -1529,7 +1529,7 @@ export default {
       '称号理由_運命の限界': '{count} ships have reached their Luck modernization cap',
       '称号理由_究極の嫁艦': '{name} achieved Lv.{lv}, Ex-Slot, Ribbon/Sash, Max Luck (and ASW +9 if applicable)',
       '称号理由_究極の嫁艦_複数': '{name} and {count} ships total achieved Lv.{lv}, Ex-Slot, Ribbon/Sash, Max Luck (and ASW +9)',
-      '称号理由_改造ボタン恐怖症': '{count} unremodeled ships at 50+ levels past their remodel level',
+      '称号理由_改造ボタン恐怖症': '{count} ships with further remodels at 50+ levels past their remodel level',
     },
     Extra: {
       '艦娘性能一覧': 'Ships',
