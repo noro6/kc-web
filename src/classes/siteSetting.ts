@@ -179,6 +179,9 @@ export default class SiteSetting {
   /** デッキビルダーからの取込時、全て取り込む */
   public importAllDeck: boolean;
 
+  /** デッキビルダーからの取込時、艦隊名も取り込む */
+  public importFleetName: boolean;
+
   /** 言語 */
   public locale: 'ja' | 'en' | 'cn';
 
@@ -296,6 +299,7 @@ export default class SiteSetting {
       this.disabledItemTooltip = !!setting.disabledItemTooltip;
       this.disabledShipTooltip = !!setting.disabledShipTooltip;
       this.importAllDeck = !!setting.importAllDeck;
+      this.importFleetName = setting.importFleetName ?? true;
       // 言語設定 (古いデータ/不正値は ja にフォールバック)
       this.locale = setting.locale === 'ja' || setting.locale === 'en' || setting.locale === 'cn' ? setting.locale : 'ja';
       this.nameIsNotTranslate = !!setting.nameIsNotTranslate;
@@ -389,6 +393,7 @@ export default class SiteSetting {
       this.disabledItemTooltip = false;
       this.disabledShipTooltip = false;
       this.importAllDeck = false;
+      this.importFleetName = true;
       this.locale = 'ja';
       this.nameIsNotTranslate = false;
       this.savedItemListFilter = [{ parent: 'ship', key: 'actualFire', value: 0 }, { parent: 'airbase', key: 'radius', value: 0 }];

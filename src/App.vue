@@ -268,253 +268,371 @@
         </template>
       </span>
     </v-footer>
-    <v-dialog v-model="configDialog" width="1000" @input="toggleConfigDialog" :fullscreen="isMobile">
-      <v-card>
-        <div class="site-setting-container">
-          <div class="d-flex mx-1 pl-2 py-1 align-center" v-if="isMobile">
-            <div>{{ $t("Common.サイト設定") }}</div>
-            <v-btn class="ml-auto" icon @click="closeConfig">
-              <v-icon>mdi-close</v-icon>
-            </v-btn>
-          </div>
-          <v-divider v-if="isMobile"></v-divider>
-          <div class="site-setting-bodies">
-            <div>
-              <div class="site-setting-header first-item">
-                <div class="body-2">{{ $t("Setting.言語") }}</div>
-                <div class="header-divider" />
-              </div>
-              <div class="site-setting-body">
-                <div>
-                  <v-btn class="mr-2" @click="changeLocale('ja')" :class="{ primary: isJapanese, secondary: !isJapanese }">日本語</v-btn>
-                  <v-btn class="mr-2" @click="changeLocale('en')" :class="{ primary: isEnglish, secondary: !isEnglish }">English</v-btn>
-                  <v-btn class="mr-2" @click="changeLocale('cn')" :class="{ primary: isChinese, secondary: !isChinese }">中文</v-btn>
+    <v-dialog v-model="configDialog" width="1040" @input="toggleConfigDialog" :fullscreen="isMobile">
+      <v-card class="site-setting-card">
+        <div class="site-setting-dialog-header">
+          <v-icon small class="mr-2">mdi-cog</v-icon>
+          <div class="body-1">{{ $t("Common.サイト設定") }}</div>
+          <v-btn class="ml-auto" icon small @click="closeConfig">
+            <v-icon>mdi-close</v-icon>
+          </v-btn>
+        </div>
+        <v-divider />
+        <div class="site-setting-scroll">
+          <div class="site-setting-columns">
+            <div class="site-setting-col">
+              <section class="setting-section">
+                <div class="setting-section-title">
+                  <v-icon small color="primary" class="mr-2">mdi-palette-outline</v-icon>
+                  <span>{{ $t("Setting.表示・外観") }}</span>
                 </div>
-                <div>
-                  <v-checkbox v-model="setting.nameIsNotTranslate" hide-details dense :disabled="isJapanese" :label="$t('Setting.艦娘や装備名は翻訳しない')" />
-                </div>
-              </div>
-            </div>
-            <div>
-              <div class="site-setting-header">
-                <div class="body-2">{{ $t("Setting.装備表示UI調整") }}</div>
-                <div class="header-divider" />
-              </div>
-              <div class="site-setting-body">
-                <div class="d-flex flex-wrap align-center">
-                  <v-btn @click="toggleItemUIHasBorder()" class="mr-2" :class="{ primary: hasItemUIBorder, secondary: !hasItemUIBorder }">
-                    {{ $t("Setting.枠線") }}
-                  </v-btn>
-                  <v-btn :disabled="!hasItemUIBorder" @click="toggleItemUIIsBold()" class="mr-2" :class="{ primary: isItemUIBold, secondary: !isItemUIBold }">
-                    {{ $t("Setting.太枠") }}
-                  </v-btn>
-                  <v-btn
-                    :disabled="!hasItemUIBorder"
-                    @click="toggleItemUIIsRadius()"
-                    class="mr-2"
-                    :class="{ primary: isItemUIRadius, secondary: !isItemUIRadius }"
-                  >
-                    {{ $t("Setting.角丸") }}
-                  </v-btn>
-                  <div class="flex-grow-1 mt-3 mt-sm-0">
-                    <v-divider v-if="!hasItemUIBorder" />
-                    <div class="item-input my-0 type-6 d-flex align-center">
-                      <div class="body-2 ml-2">24</div>
-                      <div class="mx-1">
-                        <v-img :src="`./img/type/icon6.png`" height="30" width="30" />
+                <div class="setting-section-body">
+                  <div class="setting-group">
+                    <div class="setting-label">{{ $t("Setting.言語") }}</div>
+                    <div class="setting-segmented" role="group">
+                      <button
+                        type="button"
+                        v-ripple
+                        class="setting-segment-btn"
+                        :class="{ active: isJapanese }"
+                        :aria-pressed="isJapanese"
+                        @click="changeLocale('ja')"
+                      >
+                        日本語
+                      </button>
+                      <button
+                        type="button"
+                        v-ripple
+                        class="setting-segment-btn"
+                        :class="{ active: isEnglish }"
+                        :aria-pressed="isEnglish"
+                        @click="changeLocale('en')"
+                      >
+                        English
+                      </button>
+                      <button
+                        type="button"
+                        v-ripple
+                        class="setting-segment-btn"
+                        :class="{ active: isChinese }"
+                        :aria-pressed="isChinese"
+                        @click="changeLocale('cn')"
+                      >
+                        中文
+                      </button>
+                    </div>
+                    <v-checkbox
+                      v-model="setting.nameIsNotTranslate"
+                      hide-details
+                      dense
+                      :disabled="isJapanese"
+                      :label="$t('Setting.艦娘や装備名は翻訳しない')"
+                    />
+                  </div>
+                  <div class="setting-group">
+                    <div class="setting-label">{{ $t("Setting.サイトカラーテーマ") }}</div>
+                    <div class="setting-segmented" role="group">
+                      <button
+                        type="button"
+                        v-ripple
+                        class="setting-segment-btn"
+                        :class="{ active: isLight }"
+                        :aria-pressed="isLight"
+                        @click="changeSiteTheme('light')"
+                      >
+                        <span class="theme-swatch swatch-light" />{{ $t("Setting.通常") }}
+                      </button>
+                      <button
+                        type="button"
+                        v-ripple
+                        class="setting-segment-btn"
+                        :class="{ active: isIce }"
+                        :aria-pressed="isIce"
+                        @click="changeSiteTheme('ice')"
+                      >
+                        <span class="theme-swatch swatch-ice" />{{ $t("Setting.空色") }}
+                      </button>
+                      <button
+                        type="button"
+                        v-ripple
+                        class="setting-segment-btn"
+                        :class="{ active: isPink }"
+                        :aria-pressed="isPink"
+                        @click="changeSiteTheme('pink')"
+                      >
+                        <span class="theme-swatch swatch-pink" />{{ $t("Setting.桜色") }}
+                      </button>
+                      <button
+                        type="button"
+                        v-ripple
+                        class="setting-segment-btn"
+                        :class="{ active: isGreen }"
+                        :aria-pressed="isGreen"
+                        @click="changeSiteTheme('green')"
+                      >
+                        <span class="theme-swatch swatch-green" />{{ $t("Setting.翠色") }}
+                      </button>
+                      <button
+                        type="button"
+                        v-ripple
+                        class="setting-segment-btn"
+                        :class="{ active: isDark }"
+                        :aria-pressed="isDark"
+                        @click="changeSiteTheme('dark')"
+                      >
+                        <span class="theme-swatch swatch-dark" />{{ $t("Setting.暗色") }}
+                      </button>
+                      <button
+                        type="button"
+                        v-ripple
+                        class="setting-segment-btn"
+                        :class="{ active: isDeepSea }"
+                        :aria-pressed="isDeepSea"
+                        @click="changeSiteTheme('deep-sea')"
+                      >
+                        <span class="theme-swatch swatch-deep-sea" />{{ $t("Setting.深海") }}
+                      </button>
+                    </div>
+                  </div>
+                  <div class="setting-group">
+                    <div class="setting-label">{{ $t("Setting.装備表示UI調整") }}</div>
+                    <div class="d-flex flex-wrap align-center" style="gap: 8px">
+                      <div class="setting-segmented" role="group">
+                        <button
+                          type="button"
+                          v-ripple
+                          class="setting-segment-btn"
+                          :class="{ active: hasItemUIBorder }"
+                          :aria-pressed="hasItemUIBorder"
+                          @click="toggleItemUIHasBorder()"
+                        >
+                          {{ $t("Setting.枠線") }}
+                        </button>
+                        <button
+                          type="button"
+                          v-ripple
+                          class="setting-segment-btn"
+                          :class="{ active: hasItemUIBorder && isItemUIBold }"
+                          :aria-pressed="hasItemUIBorder && isItemUIBold"
+                          :disabled="!hasItemUIBorder"
+                          @click="toggleItemUIIsBold()"
+                        >
+                          {{ $t("Setting.太枠") }}
+                        </button>
+                        <button
+                          type="button"
+                          v-ripple
+                          class="setting-segment-btn"
+                          :class="{ active: hasItemUIBorder && isItemUIRadius }"
+                          :aria-pressed="hasItemUIBorder && isItemUIRadius"
+                          :disabled="!hasItemUIBorder"
+                          @click="toggleItemUIIsRadius()"
+                        >
+                          {{ $t("Setting.角丸") }}
+                        </button>
                       </div>
-                      <div class="body-2 flex-grow-1 text-truncate">{{ needTrans ? $t("Setting.sample") : "さんぷる" }}</div>
-                      <div class="item-remodel">
-                        <v-icon small color="teal accent-4">mdi-star</v-icon>
-                        <span class="teal--text text--accent-4">10</span>
+                      <div class="setting-item-preview">
+                        <v-divider v-if="!hasItemUIBorder" />
+                        <div class="item-input my-0 type-6 d-flex align-center">
+                          <div class="body-2 ml-2">24</div>
+                          <div class="mx-1">
+                            <v-img :src="`./img/type/icon6.png`" height="30" width="30" />
+                          </div>
+                          <div class="body-2 flex-grow-1 text-truncate">{{ needTrans ? $t("Setting.sample") : "さんぷる" }}</div>
+                          <div class="item-remodel">
+                            <v-icon small color="teal accent-4">mdi-star</v-icon>
+                            <span class="teal--text text--accent-4">10</span>
+                          </div>
+                          <div class="ml-1">
+                            <v-tooltip top color="black" :disabled="!setting.showDeathRateIndicator">
+                              <template v-slot:activator="{ on, attrs }">
+                                <v-hover v-slot="{ hover }">
+                                  <v-btn icon x-small v-bind="attrs" v-on="on">
+                                    <v-icon small v-if="hover">mdi-close</v-icon>
+                                    <template v-else-if="setting.showDeathRateIndicator">
+                                      <v-icon x-small v-if="setting.isGraphicModeDeathRateIndicator" color="orange">mdi-triangle</v-icon>
+                                      <v-icon small v-else color="orange">mdi-record</v-icon>
+                                    </template>
+                                  </v-btn>
+                                </v-hover>
+                              </template>
+                              <span>{{ $t("Result.全滅率") }} xx %</span>
+                            </v-tooltip>
+                          </div>
+                        </div>
                       </div>
-                      <div class="ml-1">
-                        <v-tooltip top color="black" :disabled="!setting.showDeathRateIndicator">
-                          <template v-slot:activator="{ on, attrs }">
-                            <v-hover v-slot="{ hover }">
-                              <v-btn icon x-small v-bind="attrs" v-on="on">
-                                <v-icon small v-if="hover">mdi-close</v-icon>
-                                <template v-else-if="setting.showDeathRateIndicator">
-                                  <v-icon x-small v-if="setting.isGraphicModeDeathRateIndicator" color="orange">mdi-triangle</v-icon>
-                                  <v-icon small v-else color="orange">mdi-record</v-icon>
-                                </template>
-                              </v-btn>
-                            </v-hover>
-                          </template>
-                          <span>{{ $t("Result.全滅率") }} xx %</span>
-                        </v-tooltip>
+                    </div>
+                    <div class="setting-checkbox-row">
+                      <v-checkbox v-model="setting.showDeathRateIndicator" dense hide-details :label="$t('Setting.全滅率インジケーター表示')" />
+                      <v-checkbox
+                        v-if="setting.showDeathRateIndicator"
+                        v-model="setting.isGraphicModeDeathRateIndicator"
+                        dense
+                        hide-details
+                        :label="$t('Setting.図形で区別')"
+                      />
+                    </div>
+                  </div>
+                  <div class="setting-group">
+                    <div class="setting-label">{{ $t("Setting.マウスホバー時の詳細情報表示") }}</div>
+                    <div class="setting-hover-row">
+                      <div class="setting-checkbox-row">
+                        <v-checkbox v-model="setting.disabledItemTooltip" dense hide-details :label="$t('Setting.無効(装備)')" />
+                        <v-checkbox v-model="setting.disabledShipTooltip" dense hide-details :label="$t('Setting.無効(艦娘)')" />
                       </div>
+                      <v-text-field
+                        class="setting-delay-field"
+                        type="number"
+                        outlined
+                        dense
+                        hide-details="auto"
+                        :label="$t('Setting.表示までのディレイ')"
+                        max="10000"
+                        min="100"
+                        suffix="ms"
+                        v-model.number="setting.popUpCount"
+                        :rules="[rules.popUpRange]"
+                        :disabled="setting.disabledItemTooltip && setting.disabledShipTooltip"
+                      />
+                    </div>
+                  </div>
+                  <div class="setting-group">
+                    <div class="setting-label">{{ $t("Setting.画像保存形式") }}</div>
+                    <div class="setting-segmented" role="group">
+                      <button
+                        type="button"
+                        v-ripple
+                        class="setting-segment-btn"
+                        :class="{ active: setting.imageType === 'png' }"
+                        :aria-pressed="setting.imageType === 'png'"
+                        @click="setting.imageType = 'png'"
+                      >
+                        PNG
+                      </button>
+                      <button
+                        type="button"
+                        v-ripple
+                        class="setting-segment-btn"
+                        :class="{ active: setting.imageType === 'jpg' }"
+                        :aria-pressed="setting.imageType === 'jpg'"
+                        @click="setting.imageType = 'jpg'"
+                      >
+                        JPG
+                      </button>
                     </div>
                   </div>
                 </div>
-                <div class="d-flex justify-content-around">
-                  <v-checkbox v-model="setting.showDeathRateIndicator" dense hide-details :label="$t('Setting.全滅率インジケーター表示')" />
-                  <v-checkbox
-                    v-if="setting.showDeathRateIndicator"
-                    class="ml-3"
-                    v-model="setting.isGraphicModeDeathRateIndicator"
-                    dense
-                    hide-details
-                    :label="$t('Setting.図形で区別')"
-                  />
+              </section>
+              <section class="setting-section">
+                <div class="setting-section-title">
+                  <v-icon small color="primary" class="mr-2">mdi-tune</v-icon>
+                  <span>{{ $t("Setting.操作・読込") }}</span>
                 </div>
-              </div>
-            </div>
-            <div>
-              <div class="site-setting-header">
-                <div class="body-2">{{ $t("Setting.サイトカラーテーマ") }}</div>
-                <div class="header-divider" />
-              </div>
-              <div class="site-setting-body">
-                <v-btn @click="changeSiteTheme('light')" class="mr-2 mb-1" :class="{ primary: isLight, secondary: !isLight }" :small="!isJapanese">
-                  {{ $t("Setting.通常") }}
-                </v-btn>
-                <v-btn @click="changeSiteTheme('ice')" class="mr-2 mb-1" :class="{ primary: isIce, secondary: !isIce }" :small="!isJapanese">
-                  {{ $t("Setting.空色") }}
-                </v-btn>
-                <v-btn @click="changeSiteTheme('pink')" class="mr-2 mb-1" :class="{ primary: isPink, secondary: !isPink }" :small="!isJapanese">
-                  {{ $t("Setting.桜色") }}
-                </v-btn>
-                <v-btn @click="changeSiteTheme('green')" class="mr-2 mb-1" :class="{ primary: isGreen, secondary: !isGreen }" :small="!isJapanese">
-                  {{ $t("Setting.翠色") }}
-                </v-btn>
-                <v-btn @click="changeSiteTheme('dark')" class="mr-2 mb-1" :class="{ primary: isDark, secondary: !isDark }" :small="!isJapanese">
-                  {{ $t("Setting.暗色") }}
-                </v-btn>
-                <v-btn @click="changeSiteTheme('deep-sea')" class="mr-2 mb-1" :class="{ primary: isDeepSea, secondary: !isDeepSea }" :small="!isJapanese">
-                  {{ $t("Setting.深海") }}
-                </v-btn>
-              </div>
-              <div class="site-setting-header">
-                <div class="body-2">{{ $t("Setting.未保存の編成タブを閉じる際の挙動") }}</div>
-                <div class="header-divider" />
-              </div>
-              <div class="site-setting-body">
-                <v-checkbox v-model="setting.confirmCloseTab" hide-details dense :label="$t('Setting.確認ダイアログを表示する')" />
-              </div>
-              <div class="site-setting-header">
-                <div class="body-2">{{ $t("Setting.編成データのオートセーブ") }}</div>
-                <div class="header-divider" />
-              </div>
-              <div class="site-setting-body">
-                <v-checkbox v-model="setting.enabledAutoSave" hide-details dense :label="$t('Setting.オートセーブを有効にする')" />
-              </div>
-              <div class="site-setting-header">
-                <div class="body-2">{{ $t("Setting.画像保存形式") }}</div>
-                <div class="header-divider" />
-              </div>
-              <div class="site-setting-body">
-                <v-radio-group v-model="setting.imageType" row hide-details dense class="mt-1 mb-2">
-                  <v-radio label="png" :value="'png'" />
-                  <v-radio label="jpg" :value="'jpg'" />
-                </v-radio-group>
-              </div>
-              <div class="site-setting-header">
-                <div class="body-2">{{ $t("Setting.装備変更時の比較画面の表示") }}</div>
-                <div class="header-divider" />
-              </div>
-              <div class="site-setting-body">
-                <v-checkbox v-model="setting.showItemCompareDialog" dense :label="$t('ItemList.装備選択時は常に表示する')" />
-              </div>
-              <div class="site-setting-header">
-                <div class="body-2">{{ $t("Setting.艦娘配置時の自動搭載") }}</div>
-                <div class="header-divider" />
-              </div>
-              <div class="site-setting-body">
-                <v-checkbox v-model="setting.autoEquipOnPlace" hide-details dense :label="$t('Fleet.配置時に自動で開く')" />
-              </div>
-            </div>
-            <div>
-              <div class="site-setting-header">
-                <div class="body-2">{{ $t("Setting.装備選択時のデフォルト熟練度") }}</div>
-                <div class="header-divider" />
-              </div>
-              <div class="site-setting-body">
-                <div class="initial-level-items">
-                  <setting-initial-level v-for="(item, i) in setting.planeInitialLevels" :key="i" :index="i" :setting="setting" />
-                  <setting-initial-level :index="-1" :setting="setting" />
+                <div class="setting-section-body">
+                  <div class="setting-toggle-list">
+                    <div class="setting-group">
+                      <div class="setting-label">{{ $t("Setting.未保存の編成タブを閉じる際の挙動") }}</div>
+                      <v-checkbox v-model="setting.confirmCloseTab" hide-details dense :label="$t('Setting.確認ダイアログを表示する')" />
+                    </div>
+                    <div class="setting-group">
+                      <div class="setting-label">{{ $t("Setting.編成データのオートセーブ") }}</div>
+                      <v-checkbox v-model="setting.enabledAutoSave" hide-details dense :label="$t('Setting.オートセーブを有効にする')" />
+                    </div>
+                    <div class="setting-group">
+                      <div class="setting-label">{{ $t("Setting.装備変更時の比較画面の表示") }}</div>
+                      <v-checkbox v-model="setting.showItemCompareDialog" hide-details dense :label="$t('ItemList.装備選択時は常に表示する')" />
+                    </div>
+                    <div class="setting-group">
+                      <div class="setting-label">{{ $t("Setting.艦娘配置時の自動搭載") }}</div>
+                      <v-checkbox v-model="setting.autoEquipOnPlace" hide-details dense :label="$t('Fleet.配置時に自動で開く')" />
+                    </div>
+                  </div>
+                  <v-divider />
+                  <div class="setting-group">
+                    <div class="setting-label">{{ $t("Setting.デッキビルダー形式データ読込設定") }}</div>
+                    <div class="setting-checkbox-stack">
+                      <v-checkbox v-model="setting.importAllDeck" dense hide-details :label="$t('Setting.常に全艦隊データを読み込む')" />
+                      <v-checkbox v-model="setting.importFleetName" dense hide-details :label="$t('Setting.艦隊名も取り込む')" />
+                    </div>
+                  </div>
                 </div>
-              </div>
+              </section>
             </div>
-            <div>
-              <div class="site-setting-header">
-                <div class="body-2">{{ $t("Setting.マウスホバー時の詳細情報表示") }}</div>
-                <div class="header-divider" />
-              </div>
-              <div class="site-setting-body d-sm-flex align-center">
-                <div class="d-flex">
-                  <v-checkbox v-model="setting.disabledItemTooltip" dense :label="$t('Setting.無効(装備)')" />
-                  <v-checkbox class="mx-3" v-model="setting.disabledShipTooltip" dense :label="$t('Setting.無効(艦娘)')" />
+            <div class="site-setting-col">
+              <section class="setting-section">
+                <div class="setting-section-title">
+                  <v-icon small color="primary" class="mr-2">mdi-calculator-variant-outline</v-icon>
+                  <span>{{ $t("Setting.計算・熟練度") }}</span>
                 </div>
-                <v-text-field
-                  type="number"
-                  :label="$t('Setting.表示までのディレイ')"
-                  max="10000"
-                  min="100"
-                  suffix="ms"
-                  v-model.number="setting.popUpCount"
-                  :rules="[rules.popUpRange]"
-                  :disabled="setting.disabledItemTooltip && setting.disabledShipTooltip"
-                />
-              </div>
-            </div>
-            <div>
-              <div class="site-setting-header">
-                <div class="body-2">{{ $t("Setting.デッキビルダー形式データ読込設定") }}</div>
-                <div class="header-divider" />
-              </div>
-              <div class="site-setting-body">
-                <v-checkbox v-model="setting.importAllDeck" dense :label="$t('Setting.常に全艦隊データを読み込む')" />
-              </div>
-            </div>
-            <div>
-              <div class="site-setting-header">
-                <div class="body-2">{{ $t("Setting.制空計算時のシミュレーション回数") }}</div>
-                <div class="header-divider" />
-              </div>
-              <div class="site-setting-body">
-                <v-alert class="mt-3 caption" border="left" outlined type="warning" dense>
-                  <div>{{ $t("Setting.数値が大きいほど計算の精度が上がりますが、") }}</div>
-                  <div>{{ $t("Setting.計算時のパフォーマンスが低下します。") }}</div>
-                </v-alert>
-                <div class="d-flex">
-                  <v-text-field
-                    class="mt-0 pt-0 text-right"
-                    type="number"
-                    max="100000"
-                    min="100"
-                    :suffix="$t('Setting.回')"
-                    v-model.number="setting.simulationCount"
-                    :rules="[rules.simulationCountRange]"
-                  />
+                <div class="setting-section-body">
+                  <div class="setting-group">
+                    <div class="setting-label">{{ $t("Setting.装備選択時のデフォルト熟練度") }}</div>
+                    <div class="initial-level-items">
+                      <setting-initial-level v-for="(item, i) in setting.planeInitialLevels" :key="i" :index="i" :setting="setting" />
+                      <setting-initial-level :index="-1" :setting="setting" />
+                    </div>
+                  </div>
+                  <v-divider />
+                  <div class="setting-group">
+                    <div class="setting-label">{{ $t("Setting.制空計算時のシミュレーション回数") }}</div>
+                    <v-alert class="mb-2 caption" border="left" outlined type="warning" dense>
+                      <div>{{ $t("Setting.数値が大きいほど計算の精度が上がりますが、") }}</div>
+                      <div>{{ $t("Setting.計算時のパフォーマンスが低下します。") }}</div>
+                    </v-alert>
+                    <v-text-field
+                      class="setting-number-field text-right"
+                      type="number"
+                      outlined
+                      dense
+                      hide-details="auto"
+                      max="100000"
+                      min="100"
+                      :suffix="$t('Setting.回')"
+                      v-model.number="setting.simulationCount"
+                      :rules="[rules.simulationCountRange]"
+                    />
+                  </div>
                 </div>
-              </div>
-            </div>
-            <div>
-              <div class="site-setting-header">
-                <div class="body-2">{{ $t("Setting.編成データのバックアップ") }}</div>
-                <div class="header-divider" />
-              </div>
-              <div class="site-setting-body">
-                <v-text-field
-                  v-model="backupFileName"
-                  class="mt-2"
-                  dense
-                  outlined
-                  hide-details
-                  maxlength="120"
-                  :label="$t('Setting.バックアップファイル名')"
-                  @focus="textFieldFocused"
-                  @keypress.enter="downloadBackupFile(backupFileName)"
-                />
-                <div class="d-flex mt-3">
-                  <v-btn color="primary" @click="downloadBackupFile(backupFileName)">{{ $t("Common.作成") }}</v-btn>
-                  <div class="caption align-self-center ml-4">… {{ $t("Setting.保存した編成データのバックアップファイルを作成します") }}</div>
+              </section>
+              <section class="setting-section">
+                <div class="setting-section-title">
+                  <v-icon small color="primary" class="mr-2">mdi-database-outline</v-icon>
+                  <span>{{ $t("Setting.データ管理") }}</span>
                 </div>
-                <div class="mt-4">
-                  <v-file-input v-model="fileValue" :label="$t('Setting.復元するバックアップファイルを選択')" @change="handleFileSelect" />
+                <div class="setting-section-body">
+                  <div class="setting-group">
+                    <div class="setting-label">{{ $t("Setting.編成データのバックアップ") }}</div>
+                    <div class="setting-backup-row">
+                      <v-text-field
+                        v-model="backupFileName"
+                        class="setting-backup-name"
+                        dense
+                        outlined
+                        hide-details
+                        maxlength="120"
+                        :label="$t('Setting.バックアップファイル名')"
+                        @focus="textFieldFocused"
+                        @keypress.enter="downloadBackupFile(backupFileName)"
+                      />
+                      <v-btn color="primary" @click="downloadBackupFile(backupFileName)">{{ $t("Common.作成") }}</v-btn>
+                    </div>
+                    <div class="caption text--secondary">{{ $t("Setting.保存した編成データのバックアップファイルを作成します") }}</div>
+                  </div>
+                  <v-divider />
+                  <div class="setting-group">
+                    <v-file-input
+                      v-model="fileValue"
+                      dense
+                      outlined
+                      hide-details
+                      prepend-icon=""
+                      prepend-inner-icon="mdi-folder-open-outline"
+                      :label="$t('Setting.復元するバックアップファイルを選択')"
+                      @change="handleFileSelect"
+                    />
+                  </div>
                 </div>
-              </div>
+              </section>
             </div>
           </div>
         </div>
@@ -603,7 +721,7 @@
       <v-card class="px-5 py-3" v-if="selectableFleets.length > 1">
         <div class="d-flex mx-1 pl-2 py-1 align-center">
           <div>{{ $t("Home.艦隊選択") }}</div>
-          <v-btn class="ml-auto" icon @click="fleetSelectDialog = false">
+          <v-btn class="ml-auto" icon @click="closeFleetSelectDialog()">
             <v-icon>mdi-close</v-icon>
           </v-btn>
         </div>
@@ -634,15 +752,16 @@
         </div>
         <div class="d-flex flex-wrap mt-2">
           <div class="px-2 px-sm-0">
-            <v-checkbox v-model="setting.importAllDeck" :label="$t('Home.常に全艦隊取り込む')" hide-details dense />
-            <div class="caption ml-1 mt-2 mt-sm-0">{{ $t("Home.チェックすると、次回以降、常に全ての艦隊を取り込むようになります。") }}</div>
+            <v-checkbox v-model="setting.importFleetName" :label="$t('Home.艦隊名も取り込む')" hide-details dense />
+            <v-checkbox v-model="setting.importAllDeck" class="mt-2" :label="$t('Home.常に全艦隊取り込む')" hide-details dense />
+            <div class="caption ml-1 mt-1">{{ $t("Home.チェックすると、次回以降、常に全ての艦隊を取り込むようになります。") }}</div>
             <div class="caption ml-1">{{ $t("Home.この設定は、設定からいつでも変更できます。") }}</div>
           </div>
           <template v-if="!isMobile">
             <v-btn class="ml-sm-auto align-self-end" color="primary" @click.stop="importSelectedFleet()" :disabled="!selectedAnyFleet">
               {{ $t("Common.取込") }}
             </v-btn>
-            <v-btn class="ml-4 align-self-end" color="secondary" @click.stop="fleetSelectDialog = false">{{ $t("Common.戻る") }}</v-btn>
+            <v-btn class="ml-4 align-self-end" color="secondary" @click.stop="closeFleetSelectDialog()">{{ $t("Common.戻る") }}</v-btn>
           </template>
           <v-container v-else>
             <v-row>
@@ -652,7 +771,7 @@
                 </v-btn>
               </v-col>
               <v-col cols="6">
-                <v-btn block color="secondary" @click.stop="fleetSelectDialog = false">{{ $t("Common.戻る") }}</v-btn>
+                <v-btn block color="secondary" @click.stop="closeFleetSelectDialog()">{{ $t("Common.戻る") }}</v-btn>
               </v-col>
             </v-row>
           </v-container>
@@ -1430,7 +1549,7 @@ export default Vue.extend({
       // 選択された艦隊で置き換え。名前は選んだ艦隊に揃える
       manager.fleetInfo = new FleetInfo({ info: manager.fleetInfo, fleets, fleetNames });
       this.expandCalcManager(manager);
-      this.fleetSelectDialog = false;
+      this.closeFleetSelectDialog();
       this.inform('デッキビルダー形式編成データを読み込みました。');
     },
     expandCalcManager(manager: CalcManager): void {
@@ -1478,14 +1597,13 @@ export default Vue.extend({
             }
           }
 
-          // デッキビルダーに名前があればそれを使い、なければ今のタブ名を残す
-          const importedNames = manager.fleetInfo.fleetNames ?? [];
-          const baseNames = currentManager.fleetInfo.fleetNames ?? [];
-          const fleetNames: string[] = [];
-          for (let i = 0; i < newFleets.length; i += 1) {
-            const importedName = FleetInfo.normalizeFleetName(importedNames[i]);
-            fleetNames.push(importedName || FleetInfo.normalizeFleetName(baseNames[i]));
-          }
+          // デッキビルダーに名前があればそれを使い、なければ今のタブ名を残す（設定OFFなら今のタブ名を残す）
+          const fleetNames = FleetInfo.resolveImportedFleetNames(
+            newFleets.length,
+            manager.fleetInfo.fleetNames,
+            currentManager.fleetInfo.fleetNames,
+            this.setting.importFleetName,
+          );
           manager.fleetInfo.fleetNames.splice(0, manager.fleetInfo.fleetNames.length, ...fleetNames);
 
           // 今開いているデータが連合かどうか
@@ -1502,6 +1620,15 @@ export default Vue.extend({
         }
         mainData.tempIndex += 1;
       } else {
+        if (!this.setting.importFleetName) {
+          const fleetNames = FleetInfo.resolveImportedFleetNames(
+            manager.fleetInfo.fleets.length,
+            manager.fleetInfo.fleetNames,
+            undefined,
+            false,
+          );
+          manager.fleetInfo = new FleetInfo({ info: manager.fleetInfo, fleetNames });
+        }
         mainData = new SaveData();
         mainData.name = '外部データ';
         mainData.isExternal = true;
@@ -1793,6 +1920,10 @@ export default Vue.extend({
 
         this.$store.dispatch('updateSetting', this.setting);
       }
+    },
+    closeFleetSelectDialog() {
+      this.fleetSelectDialog = false;
+      this.toggleFleetSelectDialog();
     },
     toggleFleetSelectDialog() {
       if (!this.fleetSelectDialog) {
@@ -2139,14 +2270,12 @@ export default Vue.extend({
 
 .initial-level-items {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2px 6px;
 }
-
-.header-divider {
-  margin-left: 1rem;
-  align-self: center;
-  flex-grow: 1;
-  border-top: 1px solid rgba(128, 128, 128, 0.4);
+.initial-level-items > :last-child {
+  grid-column: 1 / -1;
+  margin-top: 4px;
 }
 
 .info-container {
@@ -2188,52 +2317,216 @@ export default Vue.extend({
   top: -356px;
 }
 
-.site-setting-container {
+.site-setting-card {
   display: flex;
   flex-direction: column;
   height: 100vh;
 }
-.site-setting-bodies {
-  padding: 8px;
-  overflow-y: auto;
-}
-.site-setting-header {
-  margin-top: 40px;
+.site-setting-dialog-header {
   display: flex;
+  align-items: center;
+  padding: 10px 12px 10px 16px;
+  flex-shrink: 0;
 }
-.site-setting-header.first-item {
-  margin-top: 0px;
+.site-setting-scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 12px;
 }
-.site-setting-body {
-  padding-top: 10px;
-  padding-left: 10px;
+.site-setting-columns {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.site-setting-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.setting-section {
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  border-radius: 8px;
+  background-color: rgba(128, 128, 128, 0.04);
+  overflow: hidden;
+}
+.site-setting-card.theme--dark .setting-section {
+  background-color: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.setting-section-title {
+  display: flex;
+  align-items: center;
+  padding: 8px 14px;
+  font-size: 0.875rem;
+  background-color: rgba(128, 128, 128, 0.08);
+  border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+}
+.site-setting-card.theme--dark .setting-section-title {
+  background-color: rgba(255, 255, 255, 0.05);
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+.setting-section-body {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.setting-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.setting-label {
+  font-size: 0.8rem;
+  opacity: 0.78;
+  line-height: 1.3;
+}
+.setting-toggle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.setting-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background-color: rgba(128, 128, 128, 0.12);
+  border: 1px solid rgba(128, 128, 128, 0.22);
+}
+.site-setting-card.theme--dark .setting-segmented {
+  background-color: rgba(0, 0, 0, 0.28);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.setting-segment-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 12px;
+  min-height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.3;
+  opacity: 0.72;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+.setting-segment-btn:hover:not(:disabled):not(.active) {
+  opacity: 1;
+  background-color: rgba(128, 128, 128, 0.14);
+}
+.setting-segment-btn.active {
+  background-color: #ffffff;
+  color: #1976d2;
+  opacity: 1;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+.site-setting-card.theme--dark .setting-segment-btn.active {
+  background-color: rgba(33, 150, 243, 0.24);
+  color: #90caf9;
+  box-shadow: inset 0 0 0 1px rgba(66, 165, 245, 0.55);
+}
+.setting-segment-btn:focus-visible {
+  outline: 2px solid rgba(33, 150, 243, 0.65);
+  outline-offset: -1px;
+}
+.setting-segment-btn:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+.theme-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  flex-shrink: 0;
+}
+.swatch-light {
+  background-color: #f0ebe6;
+}
+.swatch-ice {
+  background-color: #90d4ff;
+}
+.swatch-pink {
+  background-color: #ffadad;
+}
+.swatch-green {
+  background-color: #9be8a8;
+}
+.swatch-dark {
+  background-color: #2c2c34;
+}
+.swatch-deep-sea {
+  background-color: #1e3c72;
+}
+.setting-checkbox-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+.setting-checkbox-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.setting-hover-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.setting-delay-field {
+  flex: 1 1 150px;
+  max-width: 200px;
+}
+.setting-item-preview {
+  flex: 1 1 210px;
+  min-width: 210px;
+}
+.setting-number-field {
+  max-width: 220px;
+}
+.setting-backup-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.setting-backup-name {
+  flex: 1 1 200px;
+}
+.setting-section ::v-deep .v-input--checkbox {
+  margin-top: 0;
+  padding-top: 0;
 }
 @media (min-width: 600px) {
-  .site-setting-container {
-    display: block;
-    flex-direction: unset;
-    height: unset;
+  .site-setting-card {
+    height: auto;
+    max-height: 90vh;
   }
-  .site-setting-header {
-    margin-top: 20px;
-  }
-  .site-setting-body {
-    padding-top: unset;
+  .site-setting-scroll {
+    padding: 16px;
   }
 }
 @media (min-width: 900px) {
-  .site-setting-bodies {
+  .site-setting-columns {
     display: grid;
-    padding: 20px 20px 5px 20px;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
   }
-  .site-setting-bodies > div:nth-child(2n) {
-    margin-left: 1rem;
-    padding-left: 1rem;
-    border-left: 1px solid rgba(128, 128, 128, 0.6);
-  }
-  .site-setting-header.first-item {
-    margin-top: 20px;
+  .site-setting-col {
+    gap: 16px;
   }
 }
 

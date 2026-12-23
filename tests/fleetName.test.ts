@@ -67,4 +67,30 @@ describe('艦隊タブ名', () => {
     equal(loaded.fleetInfo.fleetNames.every((name) => name === ''), true);
     equal(loaded.fleetInfo.fleetNames.length, loaded.fleetInfo.fleets.length);
   });
+
+  it('取り込み時の艦隊名は設定 ON なら優先し、空枠は既存名を維持する', () => {
+    const resolved = FleetInfo.resolveImportedFleetNames(
+      5,
+      ['  取込1  ', '', 'あいうえおかきくけこさしす', ''],
+      ['既存1', '既存2', '既存3', '', '既存5'],
+      true,
+    );
+    deepEqual(resolved, ['取込1', '既存2', 'あいうえおかきくけこさし', '', '既存5']);
+  });
+
+  it('取り込み時の艦隊名は設定 OFF なら既存名を維持し、新規時は空文字になる', () => {
+    const keepExisting = FleetInfo.resolveImportedFleetNames(
+      5,
+      ['取込1', '取込2', '取込3', '取込4'],
+      ['既存1', '既存2', '', '既存4', '既存5'],
+      false,
+    );
+    deepEqual(keepExisting, ['既存1', '既存2', '', '既存4', '既存5']);
+
+    const freshOn = FleetInfo.resolveImportedFleetNames(4, ['取込1', '', '取込3', ''], undefined, true);
+    deepEqual(freshOn, ['取込1', '', '取込3', '']);
+
+    const freshOff = FleetInfo.resolveImportedFleetNames(4, ['取込1', '取込2', '取込3', '取込4'], undefined, false);
+    deepEqual(freshOff, ['', '', '', '']);
+  });
 });

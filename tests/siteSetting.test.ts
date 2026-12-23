@@ -38,6 +38,20 @@ describe('SiteSetting.cardProudItems', () => {
   });
 });
 
+describe('SiteSetting.importFleetName', () => {
+  it('初期値とキー欠損時は true、false 保存時は false を復元する', () => {
+    const fresh = new SiteSetting();
+    equal(fresh.importFleetName, true);
+
+    const legacy = JSON.parse(JSON.stringify(fresh)) as Record<string, unknown>;
+    delete legacy.importFleetName;
+    equal(new SiteSetting(legacy as unknown as SiteSetting).importFleetName, true);
+
+    const disabled = new SiteSetting({ importFleetName: false } as SiteSetting);
+    equal(disabled.importFleetName, false);
+  });
+});
+
 describe('ShipFilter.restore', () => {
   it('格納庫増設キーを持たない旧データでも既存設定を保持し、新規キーを false で補完する', () => {
     const legacy = JSON.parse(JSON.stringify(new ShipFilter())) as Record<string, unknown>;

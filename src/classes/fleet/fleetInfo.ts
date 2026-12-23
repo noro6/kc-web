@@ -34,6 +34,27 @@ export default class FleetInfo {
     return value.replace(/[\r\n]/g, '').trim().slice(0, FleetInfo.FLEET_NAME_MAX_LENGTH);
   }
 
+  /**
+   * 外部データ取り込み時の艦隊タブ名配列を解決する。
+   * importFleetName が true のときは取り込み側の名前を優先し、未設定枠は既存のタブ名を残す。
+   * importFleetName が false のときは取り込み側の名前を使わず、既存のタブ名を残す（新規時は空文字）。
+   */
+  public static resolveImportedFleetNames(
+    fleetCount: number,
+    importedNames: string[] | undefined,
+    baseNames: string[] | undefined,
+    importFleetName: boolean,
+  ): string[] {
+    const nextNames: string[] = [];
+    const srcImported = importFleetName && Array.isArray(importedNames) ? importedNames : [];
+    const srcBase = Array.isArray(baseNames) ? baseNames : [];
+    for (let i = 0; i < fleetCount; i += 1) {
+      const importedName = FleetInfo.normalizeFleetName(srcImported[i]);
+      nextNames.push(importedName || FleetInfo.normalizeFleetName(srcBase[i]));
+    }
+    return nextNames;
+  }
+
   /** 艦隊一覧 */
   public readonly fleets: Fleet[];
 
