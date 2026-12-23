@@ -53,7 +53,7 @@
         <div class="operation-button">
           <v-tooltip bottom color="black">
             <template v-slot:activator="{ on, attrs }">
-              <v-btn icon :disabled="!updateAreaTagEnabled || readOnlyMode" @click="showAreaTagDialog()" v-bind="attrs" v-on="on">
+              <v-btn icon :disabled="!updateAreaTagEnabled || isTempStockMode" @click="showAreaTagDialog()" v-bind="attrs" v-on="on">
                 <v-icon color="light-green">mdi-cards</v-icon>
               </v-btn>
             </template>
@@ -108,36 +108,48 @@
         </div>
         <v-divider class="mx-3" />
         <div class="pa-3">
-          <div class="mx-3 mt-3 mb-6 body-2">{{ $t("Fleet.この艦隊に属する全ての艦娘が対象です。") }}</div>
-          <div class="d-flex justify-space-around">
-            <div
+          <div class="mx-3 mt-3 body-2">{{ $t("Fleet.この艦隊に属する全ての艦娘が対象です。") }}</div>
+          <div v-if="hasUnmatchedShip" class="mx-3 mt-1 caption text--secondary">
+            {{ $t("Fleet.在籍データと一致しない艦娘はお札更新の対象外です。") }}
+          </div>
+          <div class="area-tag-list mt-6">
+            <button
               v-for="i in maxAreas"
               :key="`area${i}`"
+              type="button"
               class="selected-area-btn"
               :class="{ selected: selectedArea === i }"
+              :aria-pressed="selectedArea === i"
               @click="selectedArea = i"
-              @keypress="selectedArea = i"
             >
               <v-img :src="`./img/tags/area${i}.webp`" height="68" width="50" />
-            </div>
-            <div
+            </button>
+            <button
+              type="button"
               class="selected-area-btn no-area align-self-center"
               :class="{ selected: selectedArea === -1 }"
+              :aria-pressed="selectedArea === -1"
               @click="selectedArea = -1"
-              @keypress="selectedArea = -1"
             >
               {{ $t("Database.札なし") }}
-            </div>
+            </button>
           </div>
           <v-divider class="mb-2 mt-6" />
-          <div class="d-flex">
-            <div class="ml-3">
+          <div class="d-flex flex-wrap align-center area-tag-footer">
+            <div v-if="selectedArea !== -1" class="ml-3">
               <v-checkbox v-model="overwriteTag" dense hide-details :label="$t('Fleet.既に札がついている艦娘も上書きする')" />
             </div>
-            <v-btn class="ml-auto" color="primary" :disabled="selectedArea === 0 || !updateAreaTagDialog" @click="updateAreaTag()">{{
-              $t("Common.更新")
-            }}</v-btn>
-            <v-btn class="ml-4" color="secondary" @click.stop="updateAreaTagDialog = false">{{ $t("Common.戻る") }}</v-btn>
+            <div v-else class="ml-3 body-2 text--secondary">
+              {{ $t("Fleet.選択中の艦隊のお札を解除します。") }}
+            </div>
+            <div class="ml-auto d-flex">
+              <v-btn
+                :color="selectedArea === -1 ? 'error' : 'primary'"
+                :disabled="selectedArea === 0 || !updateAreaTagDialog"
+                @click="updateAreaTag()"
+              >{{ selectedArea === -1 ? $t("Database.解除") : $t("Common.更新") }}</v-btn>
+              <v-btn class="ml-4" color="secondary" @click.stop="updateAreaTagDialog = false">{{ $t("Common.戻る") }}</v-btn>
+            </div>
           </div>
         </div>
       </v-card>
@@ -145,7 +157,7 @@
   </div>
 </template>
 
-<style>
+<style scoped>
 .ship-inputs-container {
   grid-template-columns: 1fr;
   display: grid;
@@ -180,10 +192,24 @@
   display: none !important;
 }
 
+.area-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 12px;
+}
+.area-tag-footer {
+  gap: 8px;
+}
 .selected-area-btn {
   opacity: 0.4;
   cursor: pointer;
   transition: 0.3s;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
 }
 .selected-area-btn:hover {
   opacity: 0.6;
@@ -198,7 +224,7 @@
   writing-mode: vertical-rl;
   padding: 0.5rem 0.15rem;
   border-radius: 0.25rem;
-  margin-left: 1rem;
+  margin-left: 0.25rem;
   transform: rotate(15deg);
   text-align: center;
 }
@@ -213,6 +239,8 @@ import Fleet from '@/classes/fleet/fleet';
 import Ship from '@/classes/fleet/ship';
 import SiteSetting from '@/classes/siteSetting';
 import ShipStock from '@/classes/fleet/shipStock';
+import ShipMaster from '@/classes/fleet/shipMaster';
+import { batchUpdateFleetAreaTag, hasMatchedShipStock, hasUnmatchedDeployedShip } from '@/classes/fleet/areaTagUpdater';
 
 export default Vue.extend({
   name: 'FleetComponent',
@@ -282,25 +310,32 @@ export default Vue.extend({
       type: Function,
       required: true,
     },
+    handleAreaTagUpdated: {
+      type: Function,
+    },
   },
   data: () => ({
     isShipView2Line: false,
     updateAreaTagDialog: false,
-    maxAreas: 0,
     selectedArea: 0,
-    readOnlyMode: false,
     overwriteTag: false,
   }),
   mounted() {
     const setting = this.$store.state.siteSetting as SiteSetting;
     this.isShipView2Line = setting.isShipView2Line;
-
-    this.readOnlyMode = !!this.$store.getters.getExistsTempStock;
-    this.maxAreas = this.$store.state.areaCount as number;
   },
   computed: {
     fleet() {
       return this.value;
+    },
+    shipStock(): ShipStock[] {
+      return this.$store.state.shipStock as ShipStock[];
+    },
+    shipMasters(): ShipMaster[] {
+      return this.$store.state.ships as ShipMaster[];
+    },
+    maxAreas(): number {
+      return this.$store.state.areaCount as number;
     },
     shipAddEnabled() {
       return this.value.ships.length < 11;
@@ -308,8 +343,11 @@ export default Vue.extend({
     shipRemoveEnabled() {
       return this.value.ships.length > 1;
     },
-    updateAreaTagEnabled() {
-      return this.value.ships.some((v) => v.uniqueId);
+    updateAreaTagEnabled(): boolean {
+      return hasMatchedShipStock(this.value, this.shipStock, this.shipMasters);
+    },
+    hasUnmatchedShip(): boolean {
+      return hasUnmatchedDeployedShip(this.value, this.shipStock, this.shipMasters);
     },
     actualFleet(): Fleet {
       if (this.isUnion && this.index <= 1 && this.unionFleet) {
@@ -326,11 +364,6 @@ export default Vue.extend({
     },
     isShipAllEmpty(): boolean {
       return this.value.ships.every((v) => v.isEmpty);
-    },
-  },
-  watch: {
-    isTempStockMode(value) {
-      this.readOnlyMode = !!value;
     },
   },
   methods: {
@@ -368,47 +401,34 @@ export default Vue.extend({
       this.handleCreateTray(this.index, shipIndex);
     },
     showAreaTagDialog() {
+      this.selectedArea = 0;
+      this.overwriteTag = false;
       this.updateAreaTagDialog = true;
     },
     updateAreaTag() {
       this.updateAreaTagDialog = false;
-      const ships = [];
-      const shipStock = this.$store.state.shipStock as ShipStock[];
-
-      const area = Math.max(this.selectedArea, 0);
-      for (let i = 0; i < this.fleet.ships.length; i += 1) {
-        const ship = this.fleet.ships[i];
-        if (ship.uniqueId && (!ship.area || ship.area < 0 || (ship.area && this.overwriteTag))) {
-          ships.push(new Ship({ ship, area }));
-          const stock = shipStock.find((v) => v.uniqueId === ship.uniqueId && v.id === ship.data.id);
-          if (stock) {
-            // ユニークidとマスタidが一致した場合は、そのまま札を設定する
-            stock.area = area;
-          } else {
-            // みつからなかった => 同マスタidの艦で代用したい
-            // なぜこのケースがおきる？ => 一覧から配備したあと、再度反映を行い、かつidがズレた場合の稀ケース
-            // いろいろよくない気がしたのでスルーすることにする
-            // const altStock = shipStock.find((v) => v.id === ship.data.id);
-            // if (altStock) {
-            //   // 最初に見つかったこれを代用
-            //   altStock.area = area;
-            // }
-          }
-        } else if (ship.uniqueId) {
-          // 札を同期
-          const stock = shipStock.find((v) => v.uniqueId === ship.uniqueId && v.id === ship.data.id);
-          if (stock) {
-            ships.push(new Ship({ ship, area: stock.area }));
-          } else {
-            ships.push(ship);
-          }
-        } else {
-          ships.push(ship);
-        }
+      if (this.isTempStockMode || this.selectedArea === 0) {
+        return;
       }
 
-      this.$store.dispatch('updateShipStock', shipStock);
-      this.setFleet(new Fleet({ fleet: this.fleet, ships }));
+      const result = batchUpdateFleetAreaTag({
+        fleet: this.fleet,
+        shipStock: this.shipStock,
+        shipMasters: this.shipMasters,
+        targetArea: this.selectedArea,
+        overwriteTag: this.overwriteTag,
+      });
+
+      if (result.stockChanged) {
+        this.$store.dispatch('setNeedShipStockDiff', false);
+        this.$store.dispatch('updateShipStock', result.shipStock);
+      }
+
+      if (this.handleAreaTagUpdated) {
+        this.handleAreaTagUpdated(this.index, result.fleet, result.fleetChanged, result.updatedUniqueIds);
+      } else if (result.fleetChanged) {
+        this.setFleet(result.fleet);
+      }
     },
     updateShip() {
       if (document.getElementById('dragging-item')) {

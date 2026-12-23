@@ -185,6 +185,7 @@
           :is-union="fleetInfo.isUnion"
           :admiral-lv="fleetInfo.admiralLevel"
           :handle-remove-fleet="removeFleet"
+          :handle-area-tag-updated="updateFleetAreaTag"
           @input="changedInfo"
         ></fleet-component>
         <template v-if="isShow12 && i === 0">
@@ -220,6 +221,7 @@
             :is-union="fleetInfo.isUnion"
             :admiral-lv="fleetInfo.admiralLevel"
             :handle-remove-fleet="removeFleet"
+            :handle-area-tag-updated="updateFleetAreaTag"
             @input="changedInfo"
           ></fleet-component>
         </template>
@@ -1366,6 +1368,8 @@ import { canOpeningTorpedo, constrainOpeningTorpedo, defaultOpeningTorpedo } fro
 import { listAutoEquipChecks } from '@/classes/fleet/autoEquipReport';
 import { constrainSpeed, listSpeedChoices, SPEED_CHOICES, SpeedChoice } from '@/classes/fleet/speedEquip';
 import ItemStock from '@/classes/item/itemStock';
+import ShipStock from '@/classes/fleet/shipStock';
+import { syncFleetsAreaTag } from '@/classes/fleet/areaTagUpdater';
 
 type AutoEquipUnmet = {
   day: boolean;
@@ -2343,6 +2347,25 @@ export default Vue.extend({
       }
 
       this.setInfo(new FleetInfo({ info: this.fleetInfo, fleetType: this.fleetInfo.fleetType, isUnion }));
+    },
+    updateFleetAreaTag(fleetIndex: number, updatedFleet: Fleet, fleetChanged: boolean, updatedUniqueIds: number[]) {
+      const shipStock = this.$store.state.shipStock as ShipStock[];
+      const shipMasters = this.$store.state.ships as ShipMaster[];
+      const baseFleets = this.fleetInfo.fleets.slice();
+      if (fleetChanged) {
+        baseFleets[fleetIndex] = updatedFleet;
+      }
+      const synced = syncFleetsAreaTag(baseFleets, shipStock, updatedUniqueIds, fleetIndex, shipMasters);
+      if (!fleetChanged && !synced.changed) {
+        return;
+      }
+      const isUnion = this.fleetInfo.fleetType !== FLEET_TYPE.SINGLE;
+      this.setInfo(new FleetInfo({
+        info: this.fleetInfo,
+        fleets: synced.fleets,
+        fleetType: this.fleetInfo.fleetType,
+        isUnion,
+      }));
     },
     fleetTabLabel(index: number): string {
       if (this.fleetInfo.isUnion && index === 1 && this.isShow12) {
