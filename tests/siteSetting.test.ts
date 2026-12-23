@@ -1,5 +1,6 @@
 import { equal } from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import ShipFilter from '../src/classes/fleet/shipFilter';
 import SiteSetting, { restoreCardProudItems } from '../src/classes/siteSetting';
 
 describe('restoreCardProudItems', () => {
@@ -34,5 +35,28 @@ describe('SiteSetting.cardProudItems', () => {
     equal(restored.cardProudItems.length, 1);
     equal(restored.cardProudItems[0].id, 128);
     equal(restored.cardProudItems[0].remodel, 10);
+  });
+});
+
+describe('ShipFilter.restore', () => {
+  it('格納庫増設キーを持たない旧データでも既存設定を保持し、新規キーを false で補完する', () => {
+    const legacy = JSON.parse(JSON.stringify(new ShipFilter())) as Record<string, unknown>;
+    delete legacy.isSlotExpandedOnly;
+    delete legacy.isNotSlotExpandedOnly;
+    legacy.onlyMarriage = true;
+
+    const restored = ShipFilter.restore(legacy as unknown as ShipFilter);
+    equal(restored.onlyMarriage, true);
+    equal(restored.isSlotExpandedOnly, false);
+    equal(restored.isNotSlotExpandedOnly, false);
+  });
+
+  it('旧既定データから復元しても new ShipFilter() と JSON 表現が一致する', () => {
+    const legacy = JSON.parse(JSON.stringify(new ShipFilter())) as Record<string, unknown>;
+    delete legacy.isSlotExpandedOnly;
+    delete legacy.isNotSlotExpandedOnly;
+
+    const restored = ShipFilter.restore(legacy as unknown as ShipFilter);
+    equal(JSON.stringify(restored), JSON.stringify(new ShipFilter()));
   });
 });

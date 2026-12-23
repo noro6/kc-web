@@ -131,4 +131,29 @@ describe('Ship stock slot max', () => {
     equal(ship.items[0].fullSlot, 21);
     equal(ship.items[2].fullSlot, 15);
   });
+
+  it('Ship.getSlots は空配列・未定義・長さ不一致をマスタスロット数に正規化する', () => {
+    const master = createShipMaster();
+
+    deepEqual(Ship.getSlots(undefined, master), [18, 18, 12, 6]);
+    deepEqual(Ship.getSlots([], master), [18, 18, 12, 6]);
+    deepEqual(Ship.getSlots([20, 19], master), [20, 19, 12, 6]);
+    deepEqual(Ship.getSlots([20, 19, 13, 7, 99], master), [20, 19, 13, 7]);
+  });
+
+  it('Ship の格納庫増設判定は増設なし・一部増設・全増設・未定義を正しく扱う', () => {
+    const master = createShipMaster();
+
+    deepEqual(Ship.getExpandedSlotDiffs(undefined, master), [0, 0, 0, 0]);
+    equal(Ship.getExpandedSlotTotal([], master), 0);
+    equal(Ship.hasExpandedSlots([18, 18, 12, 6], master), false);
+
+    deepEqual(Ship.getExpandedSlotDiffs([19, 18, 13, 6], master), [1, 0, 1, 0]);
+    equal(Ship.getExpandedSlotTotal([19, 18, 13, 6], master), 2);
+    equal(Ship.hasExpandedSlots([19, 18, 13, 6], master), true);
+
+    deepEqual(Ship.getExpandedSlotDiffs([21, 20, 15, 8], master), [3, 2, 3, 2]);
+    equal(Ship.getExpandedSlotTotal([21, 20, 15, 8], master), 10);
+    equal(Ship.hasExpandedSlots([21, 20, 15, 8], master), true);
+  });
 });

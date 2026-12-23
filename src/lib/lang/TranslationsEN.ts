@@ -618,6 +618,7 @@ export default {
       '札あり': 'Tag applied',
       '補強増設': 'Ex Slot',
       '開放': 'Release',
+      '格納庫増設': 'Hangar Exp.',
       '13号電探系': 'Type 13 Radar',
       '22号電探系': 'Type 22 Radar',
       '電探マスト': 'Type 13 + 22 Radar M',

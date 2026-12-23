@@ -1711,7 +1711,7 @@ export default class Ship implements ShipBase {
     return this;
   }
 
-  private static getSlots(slots: number[] | undefined, master: ShipMaster): number[] {
+  public static getSlots(slots: number[] | undefined, master: ShipMaster): number[] {
     const result: number[] = [];
     const source = slots && slots.length ? slots : master.slots;
     for (let i = 0; i < master.slotCount; i += 1) {
@@ -1720,5 +1720,22 @@ export default class Ship implements ShipBase {
       result.push(Number.isFinite(slot) && slot >= 0 ? Math.floor(slot) : defaultSlot);
     }
     return result;
+  }
+
+  public static getExpandedSlotDiffs(slots: number[] | undefined, master: ShipMaster): number[] {
+    const normalized = Ship.getSlots(slots, master);
+    const diffs: number[] = [];
+    for (let i = 0; i < master.slotCount; i += 1) {
+      diffs.push(Math.max(0, (normalized[i] ?? 0) - (master.slots[i] ?? 0)));
+    }
+    return diffs;
+  }
+
+  public static getExpandedSlotTotal(slots: number[] | undefined, master: ShipMaster): number {
+    return Ship.getExpandedSlotDiffs(slots, master).reduce((total, diff) => total + diff, 0);
+  }
+
+  public static hasExpandedSlots(slots: number[] | undefined, master: ShipMaster): boolean {
+    return Ship.getExpandedSlotTotal(slots, master) > 0;
   }
 }

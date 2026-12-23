@@ -66,6 +66,7 @@
                   <v-checkbox dense v-model="onlyBookmarked" hide-details :label="$t('Fleet.お気に入り')" />
                   <v-checkbox dense v-model="onlyMarriage" hide-details :label="$t('Fleet.ケッコン艦')" />
                   <manual-checkbox :ok="onlyReleaseExSlot" :ng="withoutReleaseExSlot" :toggle="toggleExSlotFilter">{{ $t("Fleet.補強増設") }}</manual-checkbox>
+                  <manual-checkbox :ok="onlySlotExpanded" :ng="withoutSlotExpanded" :toggle="toggleSlotExpandedFilter" class="slot-expanded-checkbox">{{ $t("Fleet.格納庫増設") }}</manual-checkbox>
                 </div>
               </div>
               <div class="d-flex mt-6">
@@ -411,6 +412,10 @@
                           <v-img v-if="item.stockData.spEffectItems.some((v) => v.kind === 1)" :src="`./img/util/miiro.png`" height="40" width="16" />
                           <v-img v-else :src="`./img/util/tasuki.png`" height="40" width="16" />
                         </div>
+                        <div class="slot-expanded-badge" v-if="item.expandedSlotTotal > 0">
+                          <v-icon x-small dark>mdi-airplane</v-icon>
+                          <span>+{{ item.expandedSlotTotal }}</span>
+                        </div>
                       </div>
                       <div class="ship-name text-truncate" :title="item.ship.name">{{ getShipName(item.ship) }}</div>
                     </div>
@@ -428,6 +433,10 @@
                         <div class="sp-item-img min" v-if="item.stockData.spEffectItems && item.stockData.spEffectItems.length">
                           <v-img v-if="item.stockData.spEffectItems.some((v) => v.kind === 1)" :src="`./img/util/miiro_min.png`" height="30" width="18" />
                           <v-img v-else :src="`./img/util/tasuki_min.png`" height="30" width="18" />
+                        </div>
+                        <div class="slot-expanded-badge min" v-if="item.expandedSlotTotal > 0">
+                          <v-icon x-small dark>mdi-airplane</v-icon>
+                          <span>+{{ item.expandedSlotTotal }}</span>
                         </div>
                       </div>
                     </div>
@@ -498,6 +507,7 @@
                           lvMax: data.stockData.level === maxLevel,
                           lv100: data.stockData.level !== maxLevel && data.stockData.level > 99,
                           lv99: data.stockData.level === 99,
+                          'slot-expanded': data.expandedSlotTotal > 0,
                         }"
                         @click.stop="showEditDialog(data)"
                         @keypress.enter="showEditDialog(data)"
@@ -507,55 +517,69 @@
                         @blur="clearTooltip"
                       >
                         <template v-if="data.count">
-                          <div class="basic-status-cols">
-                            <div class="status-col sm">
-                              <div class="d-sm-none">Lv.</div>
-                              <div>{{ data.level }}</div>
+                          <div class="detail-row-main">
+                            <div class="basic-status-cols">
+                              <div class="status-col sm">
+                                <div class="d-sm-none">Lv.</div>
+                                <div>{{ data.level }}</div>
+                              </div>
+                              <div class="status-col">
+                                <img class="align-self-center" :src="`./img/util/status_hp.png`" height="16" alt="hp" />
+                                <div class="align-self-center" :class="{ bold: data.impHP }">{{ data.hp }}</div>
+                              </div>
+                              <div class="status-col">
+                                <img class="align-self-center" :src="`./img/util/status_asw.png`" height="16" alt="asw" />
+                                <div class="align-self-center" :class="{ bold: data.impAsw }">{{ data.asw }}</div>
+                              </div>
+                              <div class="status-col">
+                                <img class="align-self-center" :src="`./img/util/status_luck.png`" height="16" alt="luck" />
+                                <div class="align-self-center" :class="{ bold: data.impLuck }">{{ data.luck }}</div>
+                              </div>
                             </div>
-                            <div class="status-col">
-                              <img class="align-self-center" :src="`./img/util/status_hp.png`" height="16" alt="hp" />
-                              <div class="align-self-center" :class="{ bold: data.impHP }">{{ data.hp }}</div>
+                            <div class="status-area-img" :class="{ 'exist-img': data.stockData.area > 0 }">
+                              <img
+                                v-if="data.stockData.area > 0"
+                                class="status-area-img"
+                                :src="`./img/tags/area${data.stockData.area}_min.webp`"
+                                :alt="`area-${data.stockData.area}`"
+                              />
                             </div>
-                            <div class="status-col">
-                              <img class="align-self-center" :src="`./img/util/status_asw.png`" height="16" alt="asw" />
-                              <div class="align-self-center" :class="{ bold: data.impAsw }">{{ data.asw }}</div>
+                            <div class="status-ex-img">
+                              <img
+                                v-if="data.stockData.releaseExpand"
+                                class="status-ex-img"
+                                :src="`./img/util/slot_ex.png`"
+                                height="24"
+                                width="24"
+                                alt="ex-slot"
+                              />
                             </div>
-                            <div class="status-col">
-                              <img class="align-self-center" :src="`./img/util/status_luck.png`" height="16" alt="luck" />
-                              <div class="align-self-center" :class="{ bold: data.impLuck }">{{ data.luck }}</div>
+                            <div
+                              class="status-item-img"
+                              :class="{ min: data.stockData.area <= 0 }"
+                              v-if="data.stockData.spEffectItems && data.stockData.spEffectItems.length"
+                            >
+                              <template v-if="data.stockData.area > 0">
+                                <v-img v-if="data.stockData.spEffectItems.some((v) => v.kind === 1)" :src="`./img/util/miiro.png`" height="40" width="16" />
+                                <v-img v-else :src="`./img/util/tasuki.png`" height="40" width="16" />
+                              </template>
+                              <template v-else>
+                                <v-img v-if="data.stockData.spEffectItems.some((v) => v.kind === 1)" :src="`./img/util/miiro_min.png`" height="24" width="14" />
+                                <v-img v-else :src="`./img/util/tasuki_min.png`" height="24" width="14" />
+                              </template>
                             </div>
                           </div>
-                          <div class="status-area-img" :class="{ 'exist-img': data.stockData.area > 0 }">
-                            <img
-                              v-if="data.stockData.area > 0"
-                              class="status-area-img"
-                              :src="`./img/tags/area${data.stockData.area}_min.webp`"
-                              :alt="`area-${data.stockData.area}`"
-                            />
-                          </div>
-                          <div class="status-ex-img">
-                            <img
-                              v-if="data.stockData.releaseExpand"
-                              class="status-ex-img"
-                              :src="`./img/util/slot_ex.png`"
-                              height="24"
-                              width="24"
-                              alt="ex-slot"
-                            />
-                          </div>
-                          <div
-                            class="status-item-img"
-                            :class="{ min: data.stockData.area <= 0 }"
-                            v-if="data.stockData.spEffectItems && data.stockData.spEffectItems.length"
-                          >
-                            <template v-if="data.stockData.area > 0">
-                              <v-img v-if="data.stockData.spEffectItems.some((v) => v.kind === 1)" :src="`./img/util/miiro.png`" height="40" width="16" />
-                              <v-img v-else :src="`./img/util/tasuki.png`" height="40" width="16" />
-                            </template>
-                            <template v-else>
-                              <v-img v-if="data.stockData.spEffectItems.some((v) => v.kind === 1)" :src="`./img/util/miiro_min.png`" height="24" width="14" />
-                              <v-img v-else :src="`./img/util/tasuki_min.png`" height="24" width="14" />
-                            </template>
+                          <div v-if="data.expandedSlotTotal > 0" class="detail-slot-expanded">
+                            <span class="detail-slot-expanded-badge">
+                              <v-icon x-small dark>mdi-airplane</v-icon>
+                              <span>+{{ data.expandedSlotTotal }}</span>
+                            </span>
+                            <span class="detail-slot-expanded-values text-truncate">
+                              <template v-for="(slot, sIdx) in data.slots">
+                                <span v-if="sIdx > 0" :key="`ds_sep_${sIdx}`">/</span>
+                                <span :class="{ bold: data.expandedSlotDiffs[sIdx] > 0 }" :key="`ds_val_${sIdx}`">{{ slot }}</span>
+                              </template>
+                            </span>
                           </div>
                         </template>
                         <template v-else>
@@ -1015,6 +1039,35 @@
   width: 18px;
   height: 30px;
 }
+.edit-stock-img .slot-expanded-badge {
+  position: absolute;
+  left: 0px;
+  bottom: 0px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 0 4px 0 0;
+  background-color: rgba(0, 121, 107, 0.92);
+  color: #fff;
+  font-size: 11px;
+  font-weight: bold;
+  line-height: 1;
+  pointer-events: none;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.55);
+}
+.edit-stock-img .slot-expanded-badge.min {
+  height: 13px;
+  padding: 0 3px;
+  font-size: 10px;
+}
+.edit-stock-img .slot-expanded-badge .v-icon {
+  font-size: 10px !important;
+}
+.slot-expanded-checkbox >>> .label {
+  white-space: nowrap;
+}
 
 .selected-area-btn {
   opacity: 0.4;
@@ -1110,11 +1163,50 @@
 }
 .detail-row {
   display: flex;
+  flex-direction: column;
+  position: relative;
+  min-height: 28px;
+}
+.detail-row.slot-expanded {
+  box-shadow: inset 3px 0 0 #00897b;
+}
+.detail-row-main {
+  display: flex;
   position: relative;
   align-items: center;
   justify-content: space-between;
+  width: 100%;
   min-height: 28px;
   padding: 1px 2px 1px 4px;
+}
+.detail-slot-expanded {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px 2px 6px;
+  font-size: 10px;
+  line-height: 1.2;
+}
+.detail-slot-expanded-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex-shrink: 0;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background-color: rgba(0, 121, 107, 0.92);
+  color: #fff;
+  font-weight: bold;
+}
+.detail-slot-expanded-badge .v-icon {
+  font-size: 10px !important;
+}
+.detail-slot-expanded-values {
+  min-width: 0;
+}
+.detail-slot-expanded-values .bold {
+  color: #00695c;
+  font-weight: bold;
 }
 .status-img {
   display: block;
@@ -1247,6 +1339,9 @@ interface ShipRowData {
   ci: number;
   manualValue: number;
   spEffectItemId: number;
+  slots: number[];
+  expandedSlotTotal: number;
+  expandedSlotDiffs: number[];
 }
 
 interface AltShipRowData {
@@ -1279,6 +1374,8 @@ export default Vue.extend({
     onlyNoStock: false,
     onlyReleaseExSlot: false,
     withoutReleaseExSlot: false,
+    onlySlotExpanded: false,
+    withoutSlotExpanded: false,
     includeInitial: true,
     includeIntermediate: true,
     includeFinal: true,
@@ -1659,6 +1756,16 @@ export default Vue.extend({
         this.onlyReleaseExSlot = true;
       }
     },
+    toggleSlotExpandedFilter() {
+      if (this.onlySlotExpanded) {
+        this.onlySlotExpanded = false;
+        this.withoutSlotExpanded = true;
+      } else if (this.withoutSlotExpanded) {
+        this.withoutSlotExpanded = false;
+      } else {
+        this.onlySlotExpanded = true;
+      }
+    },
     closeFilterDialog() {
       this.filterDialog = false;
       this.filter();
@@ -1678,6 +1785,8 @@ export default Vue.extend({
       this.onlyMarriage = false;
       this.onlyReleaseExSlot = false;
       this.withoutReleaseExSlot = false;
+      this.onlySlotExpanded = false;
+      this.withoutSlotExpanded = false;
       this.isDaihatsu = false;
       this.isNotDaihatsu = false;
       this.isKamisha = false;
@@ -1774,6 +1883,9 @@ export default Vue.extend({
             ci: -1,
             manualValue: 0,
             spEffectItemId: 0,
+            slots: Ship.getSlots(undefined, base),
+            expandedSlotTotal: 0,
+            expandedSlotDiffs: [],
           });
         } else {
           // いるだけ回す
@@ -1791,6 +1903,9 @@ export default Vue.extend({
             const hp = stockData.improvement.hp + (stockData.level > 99 ? master.hp2 : master.hp);
             const luck = stockData.improvement.luck + master.luck;
             const avoid = Ship.getStatusFromLevel(stockData.level, master.maxAvoid, master.minAvoid);
+            const slots = Ship.getSlots(stockData.slots, master);
+            const expandedSlotDiffs = Ship.getExpandedSlotDiffs(slots, master);
+            const expandedSlotTotal = Ship.getExpandedSlotTotal(slots, master);
 
             let spEffectItemId = 0;
             if (stockData.spEffectItems && stockData.spEffectItems.length) {
@@ -1812,6 +1927,9 @@ export default Vue.extend({
               ci: Ship.getCIValue(stockData.level, luck),
               manualValue: 0,
               spEffectItemId,
+              slots,
+              expandedSlotTotal,
+              expandedSlotDiffs,
             });
           }
 
@@ -1911,6 +2029,9 @@ export default Vue.extend({
         // 補強増設開放で絞る
         if (this.onlyReleaseExSlot && !stockData.releaseExpand) return false;
         if (this.withoutReleaseExSlot && stockData.releaseExpand) return false;
+        // 格納庫増設で絞る
+        if (this.onlySlotExpanded && row.expandedSlotTotal <= 0) return false;
+        if (this.withoutSlotExpanded && row.expandedSlotTotal > 0) return false;
         // 出撃海域で絞る
         if (!this.visibleNoArea && stockData.area < 1) return false;
         if (stockData.area && !this.selectedArea.includes(stockData.area)) return false;
@@ -2135,6 +2256,7 @@ export default Vue.extend({
           hp: ship.hp,
           luck: ship.luck,
           asw: ship.asw,
+          slots: ship.slots,
         });
         this.tooltipShip = toolTipShip;
         this.enabledTooltip = true;

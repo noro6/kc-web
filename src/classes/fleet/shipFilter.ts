@@ -132,6 +132,12 @@ export default class ShipFilter {
   /** 補強増設なし限定 */
   public isNotReleaseExSlotOnly = false;
 
+  /** 格納庫増設あり限定 */
+  public isSlotExpandedOnly = false;
+
+  /** 格納庫増設なし限定 */
+  public isNotSlotExpandedOnly = false;
+
   /** 自動先制対潜のみ */
   public onlyAutoOASW = false;
 
@@ -252,10 +258,12 @@ export default class ShipFilter {
     const keys = Object.keys(data);
     // 最新設定ファイル
     const filter = new ShipFilter();
+    const optionalKeys = ['isSlotExpandedOnly', 'isNotSlotExpandedOnly'];
+    const filterKeys = Object.keys(filter);
     let isLack = false;
-    // 最新設定ファイルのキーがすべて含まれているかチェック
-    Object.keys(filter).forEach((v) => {
-      if (!keys.includes(v)) {
+    // 最新設定ファイルのキーがすべて含まれているかチェック（新規追加キーは省略許容）
+    filterKeys.forEach((v) => {
+      if (!optionalKeys.includes(v) && !keys.includes(v)) {
         isLack = true;
       }
     });
@@ -264,10 +272,20 @@ export default class ShipFilter {
       return new ShipFilter();
     }
 
+    const source = data as unknown as Record<string, unknown>;
+    const target = filter as unknown as Record<string, unknown>;
+    filterKeys.forEach((v) => {
+      if (optionalKeys.includes(v)) {
+        target[v] = Boolean(source[v]);
+      } else {
+        target[v] = source[v];
+      }
+    });
+
     // Lv上限解放による補正
-    if (data.levelRange[1] === Const.PREVIOUS_MAX_LEVEL) {
-      data.levelRange[1] = Const.MAX_LEVEL;
+    if (filter.levelRange[1] === Const.PREVIOUS_MAX_LEVEL) {
+      filter.levelRange[1] = Const.MAX_LEVEL;
     }
-    return data;
+    return filter;
   }
 }

@@ -123,6 +123,20 @@
           </span>
         </div>
       </div>
+      <template v-if="hasAnySlots">
+        <v-divider class="my-1" />
+        <div class="slot-row">
+          <div class="grey--text text--lighten-1">{{ $t("Common.搭載数") }}</div>
+          <div class="slot-values">
+            <template v-for="(item, i) in slotItems">
+              <span v-if="i > 0" class="slot-sep" :key="`slot_sep_${i}`">/</span>
+              <span :class="{ 'expanded-slot': item.diff > 0 }" :key="`slot_val_${i}`">
+                {{ item.slot }}<span v-if="item.diff > 0">(+{{ item.diff }})</span>
+              </span>
+            </template>
+          </div>
+        </div>
+      </template>
       <template v-if="specialAttacks.length">
         <v-divider class="my-1" />
         <div class="special-attack-table">
@@ -233,6 +247,25 @@
   color: #fff460;
 }
 
+.slot-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9em;
+}
+.slot-values {
+  text-align: right;
+}
+.slot-sep {
+  margin: 0 3px;
+  color: rgba(255, 255, 255, 0.45);
+}
+.expanded-slot {
+  color: #4db6ac;
+  font-weight: bold;
+}
+
 .special-attack-table {
   display: grid;
   grid-template-columns: repeat(3, auto);
@@ -321,6 +354,14 @@ export default Vue.extend({
     },
     buffLuck(): number {
       return this.value.luck - this.baseLuck;
+    },
+    slotItems(): { slot: number; diff: number }[] {
+      const slots = Ship.getSlots(this.value.slots, this.value.data);
+      const diffs = Ship.getExpandedSlotDiffs(this.value.slots, this.value.data);
+      return slots.map((slot, index) => ({ slot, diff: diffs[index] ?? 0 }));
+    },
+    hasAnySlots(): boolean {
+      return this.slotItems.some((v) => v.slot > 0);
     },
     taihaRate(): string {
       // ワンパン大破率

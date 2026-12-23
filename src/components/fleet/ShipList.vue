@@ -187,6 +187,7 @@
               selected: data.batchListIndex >= 0,
               'blue-ribbon': data.spEffectItemId === 1,
               'white-ribbon': data.spEffectItemId === 2,
+              'slot-expanded': data.expandedSlotTotal > 0 && !data.spEffectItemId,
               'has-special-partner': !isBatchMode && hasSpecialAttackPartnerHint(data.ship.id),
             }"
             v-ripple="{ class: data.count ? 'info--text' : 'red--text' }"
@@ -206,6 +207,10 @@
               <div class="sp-item-img" v-if="data.spEffectItemId">
                 <v-img v-if="data.spEffectItemId === 1" :src="`./img/util/miiro_min.png`" height="30" width="18" />
                 <v-img v-else :src="`./img/util/tasuki_min.png`" height="30" width="18" />
+              </div>
+              <div class="slot-expanded-badge" v-if="data.expandedSlotTotal > 0">
+                <v-icon x-small dark>mdi-airplane</v-icon>
+                <span>+{{ data.expandedSlotTotal }}</span>
               </div>
               <div class="bookmarked-icon" v-if="data.isBookmarked"><v-icon small color="pink lighten-2">mdi-heart</v-icon></div>
             </div>
@@ -235,7 +240,12 @@
             </div>
             <div v-if="data.batchListIndex >= 0" class="batch-index">{{ data.batchListIndex + 1 }}</div>
             <template v-if="!multiLine">
-              <div class="ship-status" v-for="i in 5" :key="`ship_slot${i - 1}`">
+              <div
+                class="ship-status"
+                :class="{ 'slot-expanded-value': data.expandedSlotDiffs[i - 1] > 0 }"
+                v-for="i in 5"
+                :key="`ship_slot${i - 1}`"
+              >
                 {{ data.slots[i - 1] ? data.slots[i - 1] : "" }}
               </div>
             </template>
@@ -413,6 +423,14 @@
               :toggle="toggleExSlotFilter"
               :disabled="!isStockOnly"
               >{{ $t("Fleet.開放") }}</manual-checkbox
+            >
+            <manual-checkbox
+              :ok="shipFilter.isSlotExpandedOnly"
+              :ng="shipFilter.isNotSlotExpandedOnly"
+              :toggle="toggleSlotExpandedFilter"
+              :disabled="!isStockOnly"
+              class="slot-expanded-checkbox"
+              >{{ $t("Fleet.格納庫増設") }}</manual-checkbox
             >
           </div>
           <div class="filter-input-container">
@@ -1046,6 +1064,10 @@
   border: 2px solid rgb(128, 128, 128);
   padding: 0.4px 2.8px;
 }
+.ship-list.slot-expanded {
+  border: 2px solid rgb(0, 168, 150);
+  padding: 0.4px 2.8px;
+}
 
 /** 装備一覧の装備ボーナス（has-bonus）と同系のシアンで、特殊攻撃の組み合わせ候補を示す */
 .ship-list.has-special-partner {
@@ -1135,6 +1157,29 @@
   width: 18px;
   height: 30px;
 }
+.slot-expanded-badge {
+  position: absolute;
+  left: 0px;
+  bottom: 0px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 0 4px 0 0;
+  background-color: rgba(0, 121, 107, 0.92);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+  pointer-events: none;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.55);
+}
+.slot-expanded-badge .v-icon {
+  font-size: 10px !important;
+}
+.slot-expanded-checkbox >>> .label {
+  white-space: nowrap;
+}
 
 .ship-caption {
   font-size: 11px;
@@ -1199,6 +1244,12 @@
   text-align: right;
   width: 9%;
   font-size: 0.8em;
+}
+.ship-status.slot-expanded-value {
+  color: #00897b;
+}
+.theme--dark .ship-status.slot-expanded-value {
+  color: #4db6ac;
 }
 .ship-status-header .ship-status {
   font-size: 11px;
@@ -1331,6 +1382,10 @@ export interface ViewShip {
   asw: number;
   /** 艦娘個体ごとの最大搭載数 */
   slots: number[];
+  /** 格納庫増設による総増加機数 */
+  expandedSlotTotal: number;
+  /** 各スロットの格納庫増設増加機数 */
+  expandedSlotDiffs: number[];
   /** 補強増設空いてるかどうか */
   expanded: boolean;
   /** ソート用ステータス */
@@ -1690,6 +1745,16 @@ export default Vue.extend({
         this.shipFilter.isReleaseExSlotOnly = true;
       }
     },
+    toggleSlotExpandedFilter() {
+      if (this.shipFilter.isSlotExpandedOnly) {
+        this.shipFilter.isSlotExpandedOnly = false;
+        this.shipFilter.isNotSlotExpandedOnly = true;
+      } else if (this.shipFilter.isNotSlotExpandedOnly) {
+        this.shipFilter.isNotSlotExpandedOnly = false;
+      } else {
+        this.shipFilter.isSlotExpandedOnly = true;
+      }
+    },
     toggleAllNationality() {
       // いずれか1つでも未チェックがあれば全チェック => 全チェック状態だった場合のみチェックを解除ということ。
       const checked = this.shipFilter.nationalities.some((v) => !v.isChecked);
@@ -2045,6 +2110,9 @@ export default Vue.extend({
           const ships: ViewShip[] = [];
           for (let j = 0; j < stockData.length; j += 1) {
             const shipData = stockData[j];
+            const slots = Ship.getSlots(shipData.slots, master);
+            const expandedSlotDiffs = Ship.getExpandedSlotDiffs(slots, master);
+            const expandedSlotTotal = Ship.getExpandedSlotTotal(slots, master);
             const viewShip: ViewShip = {
               ship: master,
               count: 1,
@@ -2052,7 +2120,9 @@ export default Vue.extend({
               hp: shipData.improvement.hp + (shipData.level > 99 ? master.hp2 : master.hp),
               luck: shipData.improvement.luck + master.luck,
               asw: shipData.improvement.asw,
-              slots: shipData.slots?.length ? shipData.slots : master.slots,
+              slots,
+              expandedSlotTotal,
+              expandedSlotDiffs,
               area: shipData.area <= this.maxAreas ? Math.max(shipData.area, 0) : 0,
               expanded: shipData.releaseExpand,
               sortValue: 0,
@@ -2075,6 +2145,13 @@ export default Vue.extend({
             if (!this.disabledDetailFilter) {
               if ((this.shipFilter.isReleaseExSlotOnly && !viewShip.expanded) || (this.shipFilter.isNotReleaseExSlotOnly && viewShip.expanded)) {
                 // 補強増設開放済み検索
+                continue;
+              }
+              if (
+                (this.shipFilter.isSlotExpandedOnly && viewShip.expandedSlotTotal <= 0)
+                || (this.shipFilter.isNotSlotExpandedOnly && viewShip.expandedSlotTotal > 0)
+              ) {
+                // 格納庫増設検索
                 continue;
               }
               if (
@@ -2212,6 +2289,7 @@ export default Vue.extend({
             }
           }
 
+          const slots = Ship.getSlots(undefined, master);
           viewShips.push({
             ship: master,
             count: 1,
@@ -2220,7 +2298,9 @@ export default Vue.extend({
             luck: master.luck,
             area: -1,
             asw: 0,
-            slots: master.slots,
+            slots,
+            expandedSlotTotal: 0,
+            expandedSlotDiffs: slots.map(() => 0),
             expanded: false,
             sortValue: 0,
             uniqueId: 0,
