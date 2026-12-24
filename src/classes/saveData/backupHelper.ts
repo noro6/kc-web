@@ -1,5 +1,10 @@
+import LZString from 'lz-string';
 import ItemStock from '../item/itemStock';
 import ShipStock from '../fleet/shipStock';
+import SaveData from './saveData';
+
+/** バックアップ通知の間隔 (1ヵ月) */
+export const BACKUP_PROMPT_INTERVAL = 1000 * 60 * 60 * 24 * 30;
 
 export interface BackupManualMeta {
   shipStockHasManual?: boolean;
@@ -23,6 +28,137 @@ export interface BackupPayload extends BackupManualMeta {
   outputHistories: unknown;
   quests: unknown;
   ver: number;
+}
+
+export interface ParsedBackupData extends BackupManualMeta {
+  ver?: number;
+  savedata?: SaveData;
+  shipStock?: string;
+  itemStock?: string;
+  outputHistories?: unknown;
+  quests?: unknown;
+}
+
+/**
+ * デフォルトのバックアップファイル名を生成する
+ */
+export function createDefaultBackupFileName(now = new Date()): string {
+  const year = now.getFullYear();
+  const month = `${now.getMonth() + 1}`.padStart(2, '0');
+  const day = `${now.getDate()}`.padStart(2, '0');
+  return `seiku-simulator-backup_${year}${month}${day}`;
+}
+
+/**
+ * ユーザー入力のバックアップファイル名を安全な形式に正規化する
+ */
+export function resolveBackupFileName(name: string, now = new Date()): string {
+  const sanitized = Array.from(name.trim())
+    .map((char) => {
+      const code = char.charCodeAt(0);
+      if (code < 32 || '\\/:*?"<>|'.includes(char)) {
+        return '_';
+      }
+      return char;
+    })
+    .join('')
+    .replace(/^[. ]+|[. ]+$/g, '');
+  if (!sanitized) {
+    return createDefaultBackupFileName(now);
+  }
+  // Windows の予約デバイス名は拡張子付きでも保存できない
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(sanitized)) {
+    return `_${sanitized}`;
+  }
+  return sanitized;
+}
+
+/**
+ * バックアップペイロードを LZString (UTF-16) 形式で圧縮する
+ */
+export function compressBackupPayload(payload: BackupPayload): string {
+  return LZString.compressToUTF16(JSON.stringify(payload));
+}
+
+/**
+ * 圧縮済みバックアップ文字列を復号し、v1〜v4 の形式を検証して返す
+ */
+export function parseBackupText(compressedText: string): ParsedBackupData {
+  const dataString = LZString.decompressFromUTF16(compressedText) ?? '{}';
+  const data = JSON.parse(dataString);
+  if (data && typeof data === 'object') {
+    if (
+      data.ver === 4
+      && data.savedata
+      && SaveData.IsSaveData(data.savedata as SaveData)
+      && data.shipStock
+      && data.itemStock
+      && data.outputHistories
+      && data.quests
+    ) {
+      // 艦隊 装備分析 戦果任務データチェック
+      return data as ParsedBackupData;
+    }
+    if (
+      data.ver === 3
+      && data.savedata
+      && SaveData.IsSaveData(data.savedata as SaveData)
+      && data.shipStock
+      && data.itemStock
+      && data.outputHistories
+    ) {
+      // 艦隊 装備分析データチェック
+      return data as ParsedBackupData;
+    }
+    if (
+      data.ver === 2
+      && data.savedata
+      && SaveData.IsSaveData(data.savedata as SaveData)
+      && data.shipStock
+      && data.itemStock
+    ) {
+      // 艦隊 装備分析データチェック
+      return data as ParsedBackupData;
+    }
+    if (SaveData.IsSaveData(data as SaveData)) {
+      // セーブデータとして復元できるかチェック
+      return data as ParsedBackupData;
+    }
+  }
+  throw new Error('復号に失敗');
+}
+
+/**
+ * セーブデータツリー内に編成ファイルが1件以上存在するかを判定する
+ */
+export function hasAnyBackupSaveData(saveData: SaveData): boolean {
+  if (!saveData.isDirectory) {
+    return true;
+  }
+  return saveData.childItems.some((v) => hasAnyBackupSaveData(v));
+}
+
+/**
+ * 定期バックアップ通知を表示すべきかを判定する
+ */
+export function shouldShowAutoBackupPrompt(params: {
+  hasTargetData: boolean;
+  firstVisitedAt?: number;
+  lastBackupCreatedAt?: number;
+  lastBackupPromptAt?: number;
+  now?: number;
+}): boolean {
+  if (!params.hasTargetData) {
+    return false;
+  }
+  const now = params.now ?? Date.now();
+  // 初回訪問から1か月未満は出さない。0 は機能追加前からの利用者なので対象外。
+  const firstVisitedAt = params.firstVisitedAt ?? 0;
+  if (firstVisitedAt && now - firstVisitedAt < BACKUP_PROMPT_INTERVAL) {
+    return false;
+  }
+  const lastActionAt = Math.max(params.lastBackupCreatedAt ?? 0, params.lastBackupPromptAt ?? 0);
+  return !lastActionAt || now - lastActionAt >= BACKUP_PROMPT_INTERVAL;
 }
 
 /**

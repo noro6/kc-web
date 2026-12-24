@@ -12,6 +12,7 @@
 
 - `src/components/database/statics/AdmiralCarteTab.vue`・`src/components/item/ItemList.vue`・`src/components/fleet/FleetAll.vue`・`src/components/fleet/ShipList.vue`・`src/App.vue`・`src/components/database/Ships.vue` は数千行規模。全文を読まず、シンボル検索＋必要範囲の読み取りで差分を最小化する。
 - 純粋計算や整形ロジックを新しく足す場合は SFC を肥大化させず `src/classes/` に切り出し、`tests/` で単体テストする。
+- **切り出し時の短絡評価解除に注意**: 元テンプレートで `v-if` や `||` / `&&` の短絡評価に守られていた式を子コンポーネントの prop へ移すと常時評価になり、`store` 購読値や `as T` キャストで隠れた `undefined` により実行時クラッシュし得る。`npx tsc --noEmit` は `<template>` を検査しないため、prop へ渡す値は nullable を考慮した `computed` でガードし、評価条件の変化を目視で確認する。
 
 ## UI・状態・翻訳の連動
 
