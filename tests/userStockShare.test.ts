@@ -1,6 +1,11 @@
 import { equal } from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { AnalyzeResultV2, DistStatV2, validateAnalyzeResultV2 } from '../src/classes/saveData/userStockShare';
+import {
+  AnalyzeResultV2,
+  AnalyzeSlotExpansionV2,
+  DistStatV2,
+  validateAnalyzeResultV2,
+} from '../src/classes/saveData/userStockShare';
 
 const PCTS = [1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 99];
 
@@ -176,5 +181,110 @@ describe('userStockShare validateAnalyzeResultV2', () => {
     const badShipExp = createValidPayload();
     badShipExp.ships[0].edv = Number.POSITIVE_INFINITY;
     equal(validateAnalyzeResultV2(badShipExp), false);
+  });
+
+  it('slotExpansion を含む正常データ（toc/town あり・なし）と省略データを受け入れる', () => {
+    const withSe = createValidPayload();
+    withSe.slotExpansion = {
+      admirals: 40,
+      topAdmirals: 10,
+      totalSlots: 120,
+      totalShips: 60,
+      totalSlotsDist: makeDist(3),
+      expandedShipsDist: makeDist(1),
+      byShipType: [
+        { idx: 0, oc: 30, tc: 45, tot: 90, share: 75 },
+      ],
+      ships: [
+        {
+          i: 1,
+          own: 35,
+          oc: 20,
+          tc: 25,
+          mc: 5,
+          tot: 50,
+          mx: 4,
+          dd: [10, 10, 3, 2],
+          sc: [20, 10, 0, 0],
+          ss: [35, 15, 0, 0],
+          pt: [
+            { d: [2, 0, 0, 0], c: 12 },
+            { d: [1, 1, 0, 0], c: 8 },
+          ],
+          toc: 8,
+          town: 10,
+        },
+      ],
+    };
+    equal(validateAnalyzeResultV2(withSe), true);
+
+    delete withSe.slotExpansion.ships[0].toc;
+    delete withSe.slotExpansion.ships[0].town;
+    equal(validateAnalyzeResultV2(withSe), true);
+
+    delete withSe.slotExpansion;
+    equal(validateAnalyzeResultV2(withSe), true);
+  });
+
+  it('slotExpansion の不正値を拒否する', () => {
+    const makeWithSe = (): { payload: AnalyzeResultV2; slotExpansion: AnalyzeSlotExpansionV2 } => {
+      const payload = createValidPayload();
+      const slotExpansion: AnalyzeSlotExpansionV2 = {
+        admirals: 40,
+        topAdmirals: 10,
+        totalSlots: 120,
+        totalShips: 60,
+        totalSlotsDist: makeDist(3),
+        expandedShipsDist: makeDist(1),
+        byShipType: [{ idx: 0, oc: 30, tc: 45, tot: 90, share: 75 }],
+        ships: [
+          {
+            i: 1,
+            own: 35,
+            oc: 20,
+            tc: 25,
+            mc: 5,
+            tot: 50,
+            mx: 4,
+            dd: [10, 10, 3, 2],
+            sc: [20, 10, 0, 0],
+            ss: [35, 15, 0, 0],
+            pt: [{ d: [2, 0, 0, 0], c: 12 }],
+            toc: 8,
+            town: 10,
+          },
+        ],
+      };
+      payload.slotExpansion = slotExpansion;
+      return { payload, slotExpansion };
+    };
+
+    const negAdmirals = makeWithSe();
+    negAdmirals.slotExpansion.admirals = -1;
+    equal(validateAnalyzeResultV2(negAdmirals.payload), false);
+
+    const badDistLen = makeWithSe();
+    badDistLen.slotExpansion.totalSlotsDist.p = [1, 2];
+    equal(validateAnalyzeResultV2(badDistLen.payload), false);
+
+    const badDdLen = makeWithSe();
+    (badDdLen.slotExpansion.ships[0] as unknown as { dd: number[] }).dd = [10, 10, 5];
+    equal(validateAnalyzeResultV2(badDdLen.payload), false);
+
+    const mismatchSlotLen = makeWithSe();
+    mismatchSlotLen.slotExpansion.ships[0].ss = [35, 15];
+    equal(validateAnalyzeResultV2(mismatchSlotLen.payload), false);
+
+    const negPattern = makeWithSe();
+    negPattern.slotExpansion.ships[0].pt[0].d = [-1, 0, 0, 0];
+    equal(validateAnalyzeResultV2(negPattern.payload), false);
+
+    const nanPatternCount = makeWithSe();
+    nanPatternCount.slotExpansion.ships[0].pt[0].c = Number.NaN;
+    equal(validateAnalyzeResultV2(nanPatternCount.payload), false);
+
+    const nanToc = makeWithSe();
+    nanToc.slotExpansion.ships[0].toc = Number.NaN;
+    equal(validateAnalyzeResultV2(nanToc.payload), false);
   });
 });

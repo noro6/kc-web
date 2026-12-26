@@ -154,8 +154,8 @@
         </template>
 
         <!-- ===== 艦娘 改装形態別モード ===== -->
-        <template v-else-if="mode === 'ship' && shipStat">
-          <v-simple-table dense class="compact-table mb-3">
+        <template v-else-if="mode === 'ship' && (shipStat || slotExpansionShipStat)">
+          <v-simple-table v-if="shipStat" dense class="compact-table mb-3">
             <tbody>
               <tr v-for="(row, idx) in shipDetailRows" :key="`sr_${idx}`">
                 <td class="caption">{{ $t(`Database.${row.header}`) }}</td>
@@ -163,12 +163,97 @@
               </tr>
             </tbody>
           </v-simple-table>
-          <v-divider class="my-2" />
-          <div class="d-flex align-center">
-            <span class="caption mr-3">{{ $t('Database.Lv偏差値計算') }}</span>
-            <v-text-field v-model.number="manualLevel" type="number" dense hide-details label="Lv" :max="maxLevel" min="1" class="manual-lv-input" />
-            <div class="ml-auto font-weight-medium">{{ deviationValue }}</div>
+
+          <!-- 格納庫増設詳細 -->
+          <div v-if="slotExpansionShipStat && shipMaster && analyzeResult.slotExpansion" class="mb-3">
+            <v-divider v-if="shipStat" class="my-2" />
+            <div class="d-flex flex-wrap align-center mb-2">
+              <v-icon small color="primary" class="mr-1">mdi-airplane</v-icon>
+              <span class="caption font-weight-bold">{{ $t('Database.格納庫増設') }}</span>
+              <span class="ml-auto caption text--secondary">
+                {{ slotExpansionBaseNote }}
+              </span>
+            </div>
+
+            <v-simple-table dense class="compact-table mb-3">
+              <tbody>
+                <tr v-for="(row, idx) in slotExpansionSummaryRows" :key="`ser_${idx}`">
+                  <td class="caption">{{ $t(`Database.${row.header}`) }}</td>
+                  <td class="text-right caption">{{ row.value }}</td>
+                </tr>
+              </tbody>
+            </v-simple-table>
+
+            <!-- スロット別内訳 -->
+            <div v-if="slotExpansionSlotRows.length" class="mb-3">
+              <div class="caption font-weight-medium mb-1">{{ $t('Database.スロット別内訳') }}</div>
+              <div v-for="slot in slotExpansionSlotRows" :key="`ses_${slot.slotIndex}`" class="mb-2">
+                <div class="d-flex flex-wrap align-center caption slot-detail-header">
+                  <div class="text-no-wrap">
+                    #{{ slot.slotIndex + 1 }} ({{ $t('Database.初期搭載数') }} {{ slot.baseSlot }})
+                  </div>
+                  <div class="ml-auto text-no-wrap">
+                    <span class="font-weight-medium">{{ slot.adoptedRate.toFixed(1) }}%</span>
+                    <span class="text--secondary ml-2">
+                      +{{ slot.avgAddedAll.toFixed(2) }} (→{{ slot.avgResultSlot.toFixed(1) }})
+                    </span>
+                  </div>
+                </div>
+                <v-progress-linear height="6" rounded color="primary" :value="slot.adoptedRate" class="mt-1" />
+              </div>
+              <div class="caption text--secondary text-right">
+                {{ slotAdoptedAvgNote }}
+              </div>
+            </div>
+
+            <!-- 配分パターン TOP 5 -->
+            <div v-if="slotExpansionPatternRows.length" class="mb-3">
+              <div class="caption font-weight-medium mb-1">{{ $t('Database.配分パターン上位') }}</div>
+              <div v-for="(pat, idx) in slotExpansionPatternRows" :key="`sep_${idx}`" class="mb-2">
+                <div class="d-flex flex-wrap align-center caption pattern-detail-header">
+                  <div class="pattern-detail-label">
+                    <span class="font-weight-medium mr-1">{{ pat.diffText }}</span>
+                    <span class="text--secondary">[{{ pat.resultText }}]</span>
+                  </div>
+                  <div class="ml-auto text--secondary text-no-wrap">
+                    {{ pat.count.toLocaleString() }} ({{ pat.rate.toFixed(1) }}%)
+                  </div>
+                </div>
+                <v-progress-linear height="6" rounded color="teal" :value="pat.rate" class="mt-1" />
+              </div>
+            </div>
+
+            <!-- 1隻あたり増設機数分布 -->
+            <div v-if="slotExpansionDepthSegments.length" class="mb-1">
+              <div class="caption font-weight-medium mb-1">{{ $t('Database.増設機数分布') }}</div>
+              <div class="dist-stack-bar">
+                <div
+                  v-for="(seg, idx) in slotExpansionDepthSegments"
+                  :key="`sed_${idx}`"
+                  class="dist-stack-seg"
+                  :style="{ width: `${seg.rate}%`, backgroundColor: seg.color }"
+                  :title="`${seg.label}: ${seg.rate}% (${seg.count.toLocaleString()})`"
+                >
+                  <span v-if="seg.rate >= 11">{{ seg.label }} {{ seg.rate }}%</span>
+                </div>
+              </div>
+              <div class="d-flex flex-wrap mt-1 caption text--secondary dist-legend">
+                <div v-for="(seg, idx) in slotExpansionDepthSegments" :key="`sedl_${idx}`" class="mr-3 d-flex align-center">
+                  <span class="legend-dot mr-1" :style="{ backgroundColor: seg.color }" />
+                  <span>{{ seg.label }}: {{ seg.rate }}% ({{ seg.count.toLocaleString() }})</span>
+                </div>
+              </div>
+            </div>
           </div>
+
+          <template v-if="shipStat">
+            <v-divider class="my-2" />
+            <div class="d-flex align-center">
+              <span class="caption mr-3">{{ $t('Database.Lv偏差値計算') }}</span>
+              <v-text-field v-model.number="manualLevel" type="number" dense hide-details label="Lv" :max="maxLevel" min="1" class="manual-lv-input" />
+              <div class="ml-auto font-weight-medium">{{ deviationValue }}</div>
+            </div>
+          </template>
         </template>
 
         <!-- ===== 装備モード ===== -->
@@ -310,11 +395,21 @@
 .remodel-mine {
   width: 32px;
 }
+.slot-detail-header,
+.pattern-detail-header {
+  column-gap: 8px;
+  row-gap: 2px;
+}
+.pattern-detail-label {
+  min-width: 0;
+  word-break: break-word;
+}
 </style>
 
 <script lang="ts">
 import Vue, { PropType } from 'vue';
 import Const from '@/classes/const';
+import Ship from '@/classes/fleet/ship';
 import ShipMaster from '@/classes/fleet/shipMaster';
 import ShipStock from '@/classes/fleet/shipStock';
 import ItemMaster from '@/classes/item/itemMaster';
@@ -324,8 +419,15 @@ import {
   AnalyzeOrigShipV2,
   AnalyzeResultV2,
   AnalyzeShipV2,
+  AnalyzeSlotExpansionShipV2,
 } from '@/classes/saveData/userStockShare';
 import { appendDistinctFormSuffix, calcDeviation } from '@/classes/fleet/fleetStaticsHelper';
+import {
+  buildSlotExpansionPatternBreakdowns,
+  buildSlotExpansionSlotBreakdowns,
+  SlotExpansionPatternBreakdown,
+  SlotExpansionSlotBreakdown,
+} from '@/classes/fleet/slotExpansionStaticsHelper';
 import StaticsBarChart from './StaticsBarChart.vue';
 
 const COUNT_DIST_COLORS = ['#1976D2', '#26A69A', '#FFA726', '#EC407A'];
@@ -380,6 +482,10 @@ export default Vue.extend({
       if (this.mode !== 'ship') return null;
       return this.analyzeResult.ships.find((v) => v.i === this.targetId) || null;
     },
+    slotExpansionShipStat(): AnalyzeSlotExpansionShipV2 | null {
+      if (this.mode !== 'ship' || !this.analyzeResult.slotExpansion) return null;
+      return this.analyzeResult.slotExpansion.ships.find((v) => v.i === this.targetId) || null;
+    },
     itemStat(): AnalyzeItemV2 | null {
       if (this.mode !== 'item') return null;
       return this.analyzeResult.items.find((v) => v.i === this.targetId) || null;
@@ -393,7 +499,7 @@ export default Vue.extend({
       return this.itemMasterMap.get(this.targetId) || null;
     },
     hasTarget(): boolean {
-      return !!(this.origStat || this.shipStat || this.itemStat);
+      return !!(this.origStat || this.shipStat || this.slotExpansionShipStat || this.itemStat);
     },
     myOrigStocks(): ShipStock[] {
       if (this.mode !== 'orig' || !this.shipStock.length) return [];
@@ -443,7 +549,11 @@ export default Vue.extend({
       if (this.mode === 'ship' && this.shipStock.length) {
         if (!this.myShipStocks.length) return `${this.$t('Database.あなたのデータ')}: ${this.$t('Database.未着任')}`;
         const maxLv = Math.max(...this.myShipStocks.map((s) => s.level));
-        return `${this.$t('Database.あなたのデータ')}: ${this.myShipStocks.length} / Max Lv.${maxLv}`;
+        const baseText = `${this.$t('Database.あなたのデータ')}: ${this.myShipStocks.length} / Max Lv.${maxLv}`;
+        if (this.myShipExpandedTotal > 0) {
+          return `${baseText} / ${this.$t('Database.格納庫増設')} +${this.myShipExpandedTotal}`;
+        }
+        return baseText;
       }
       if (this.mode === 'item' && this.itemStock.length) {
         if (!this.myItemStock) return `${this.$t('Database.あなたのデータ')}: 0`;
@@ -580,6 +690,75 @@ export default Vue.extend({
         rows.push({ header: '合算EXP標準偏差', value: Math.round(s.edv).toLocaleString() });
       }
       return rows;
+    },
+    myShipExpandedTotal(): number {
+      if (this.mode !== 'ship' || !this.shipMaster || !this.myShipStocks.length) return 0;
+      let total = 0;
+      for (let i = 0; i < this.myShipStocks.length; i += 1) {
+        const diffs = Ship.getExpandedSlotDiffs(this.myShipStocks[i].slots, this.shipMaster);
+        total += diffs.reduce((acc, d) => acc + d, 0);
+      }
+      return total;
+    },
+    slotExpansionBaseNote(): string {
+      const se = this.analyzeResult.slotExpansion;
+      if (!se) return '';
+      return `${this.$t('Database.格納庫増設母数短', { count: se.admirals.toLocaleString() })}`;
+    },
+    slotExpansionSummaryRows(): { header: string; value: string }[] {
+      const s = this.slotExpansionShipStat;
+      const se = this.analyzeResult.slotExpansion;
+      if (!s || !se) return [];
+      const admirals = Math.max(1, se.admirals);
+      const owners = Math.max(1, s.own);
+      const expOwners = Math.max(1, s.oc);
+      const totalShips = Math.max(1, s.tc);
+      const totalSlots = Math.max(1, se.totalSlots);
+      const unit = `${this.$t('Database.機')}`;
+      const rows: { header: string; value: string }[] = [
+        { header: '増設実施率_全体', value: `${((100 * s.oc) / admirals).toFixed(1)} % (${s.oc.toLocaleString()})` },
+        { header: '増設実施率_所持者', value: `${((100 * s.oc) / owners).toFixed(1)} % (${s.oc.toLocaleString()} / ${s.own.toLocaleString()})` },
+      ];
+      if (s.toc !== undefined && s.town !== undefined && s.town > 0) {
+        rows.push({
+          header: '上位20%増設実施率',
+          value: `${((100 * s.toc) / s.town).toFixed(1)} % (${s.toc.toLocaleString()} / ${s.town.toLocaleString()})`,
+        });
+      }
+      rows.push(
+        { header: '平均増設機数', value: `+${(s.tot / totalShips).toFixed(2)}${unit}` },
+        { header: '単体最多増設機数', value: `+${s.mx}${unit}` },
+        { header: 'サブ艦増設率', value: `${((100 * s.mc) / expOwners).toFixed(1)} % (${s.mc.toLocaleString()})` },
+        { header: '総増設機数シェア', value: `${((100 * s.tot) / totalSlots).toFixed(1)} % (${s.tot.toLocaleString()}${unit})` },
+      );
+      return rows;
+    },
+    slotExpansionSlotRows(): SlotExpansionSlotBreakdown[] {
+      if (!this.slotExpansionShipStat || !this.shipMaster) return [];
+      return buildSlotExpansionSlotBreakdowns(this.slotExpansionShipStat, this.shipMaster);
+    },
+    slotAdoptedAvgNote(): string {
+      if (!this.slotExpansionSlotRows.length) return '';
+      const parts = this.slotExpansionSlotRows
+        .filter((s) => s.adoptedCount > 0)
+        .map((s) => `#${s.slotIndex + 1}: +${s.avgAddedAdopted.toFixed(2)}`);
+      if (!parts.length) return '';
+      return `${this.$t('Database.採用者平均')}: ${parts.join(' / ')}`;
+    },
+    slotExpansionPatternRows(): SlotExpansionPatternBreakdown[] {
+      if (!this.slotExpansionShipStat || !this.shipMaster) return [];
+      return buildSlotExpansionPatternBreakdowns(this.slotExpansionShipStat, this.shipMaster);
+    },
+    slotExpansionDepthSegments(): { label: string; count: number; rate: number; color: string }[] {
+      const s = this.slotExpansionShipStat;
+      if (!s || s.tc <= 0) return [];
+      const labels = ['+1', '+2', '+3', '+4+'];
+      return s.dd.map((cnt, idx) => ({
+        label: labels[idx],
+        count: cnt,
+        rate: Math.round((1000 * cnt) / s.tc) / 10,
+        color: COUNT_DIST_COLORS[idx],
+      })).filter((seg) => seg.count > 0);
     },
     itemCohortComparison(): { label: string; allVal: string; topVal: string }[] {
       if (!this.itemStat) return [];

@@ -154,6 +154,77 @@ export interface AnalyzeTopCohortV2 {
   items: Record<string, [number, number, number]>;
 }
 
+/** 格納庫増設の配分パターン */
+export interface AnalyzeSlotExpansionPatternV2 {
+  /** 各スロットの増設機数 [1スロ, 2スロ, ...]（長さ = master.slotCount） */
+  d: number[];
+  /** 該当個体数 */
+  c: number;
+}
+
+/** 改装形態別の格納庫増設統計（増設実績が1隻以上ある shipId のみ出力） */
+export interface AnalyzeSlotExpansionShipV2 {
+  /** shipId（改装形態ID） */
+  i: number;
+  /** 対象提督（admirals）のうち、この改装形態を1隻以上所持している提督数 */
+  own: number;
+  /** この改装形態を1隻以上増設している提督数 */
+  oc: number;
+  /** この改装形態の増設済み総隻数（サブ艦含む） */
+  tc: number;
+  /** この改装形態を2隻以上に増設している提督数 */
+  mc: number;
+  /** 投入された総増設機数 */
+  tot: number;
+  /** 単体での最多増設機数 */
+  mx: number;
+  /** 1隻あたり増設機数分布 [+1, +2, +3, +4+] の個体数 */
+  dd: [number, number, number, number];
+  /** スロット別の増設個体数（+1以上の個体数、長さ = master.slotCount） */
+  sc: number[];
+  /** スロット別の増設機数合計（長さ = master.slotCount） */
+  ss: number[];
+  /** 配分パターン上位（最大5件、個体数降順） */
+  pt: AnalyzeSlotExpansionPatternV2[];
+  /** 上位20%提督（topAdmirals）のうちこの艦を増設している提督数 */
+  toc?: number;
+  /** 上位20%提督（topAdmirals）のうちこの艦を所持している提督数 */
+  town?: number;
+}
+
+/** 艦種グループ別の格納庫増設シェア（Const.SHIP_TYPES_ALT2 の idx に一致） */
+export interface AnalyzeSlotExpansionShipTypeV2 {
+  idx: number;
+  /** この艦種に1隻以上増設している提督数 */
+  oc: number;
+  /** 増設済み総隻数 */
+  tc: number;
+  /** 投入された総増設機数 */
+  tot: number;
+  /** 全体総増設機数に占めるシェア (%) */
+  share: number;
+}
+
+/** 格納庫増設統計（未再集計データ互換のためオプショナル） */
+export interface AnalyzeSlotExpansionV2 {
+  /** 母数: 1機でも格納庫増設を実施している提督数 */
+  admirals: number;
+  /** うち topCohort（上位20%提督）に該当する増設実施提督数 */
+  topAdmirals: number;
+  /** 全対象提督の合計増設機数 */
+  totalSlots: number;
+  /** 全対象提督の合計増設隻数 */
+  totalShips: number;
+  /** 1提督あたり総増設機数の分布（母数 = admirals） */
+  totalSlotsDist: DistStatV2;
+  /** 1提督あたり増設済み隻数の分布（母数 = admirals） */
+  expandedShipsDist: DistStatV2;
+  /** 艦種グループ別シェア */
+  byShipType: AnalyzeSlotExpansionShipTypeV2[];
+  /** 改装形態別統計（増設実績ありのみ、oc 降順） */
+  ships: AnalyzeSlotExpansionShipV2[];
+}
+
 export interface AnalyzeResultV2 {
   v: 2;
   updatedAt: string;
@@ -200,6 +271,7 @@ export interface AnalyzeResultV2 {
   items: AnalyzeItemV2[];
   topCohort: AnalyzeTopCohortV2;
   titles?: AnalyzeTitleStatV2[];
+  slotExpansion?: AnalyzeSlotExpansionV2;
 }
 
 /** 失敗時の status は HTTP ステータスで、通信エラー（CORS で止められた場合を含む）は 0 */
@@ -238,6 +310,15 @@ function isValidNumberArray(val: unknown, minLen?: number): val is number[] {
   if (minLen !== undefined && val.length < minLen) return false;
   for (let i = 0; i < val.length; i += 1) {
     if (!isFiniteNumber(val[i])) return false;
+  }
+  return true;
+}
+
+function isValidNonNegativeNumberArray(val: unknown, exactLen?: number): val is number[] {
+  if (!Array.isArray(val)) return false;
+  if (exactLen !== undefined && val.length !== exactLen) return false;
+  for (let i = 0; i < val.length; i += 1) {
+    if (!isNonNegativeNumber(val[i])) return false;
   }
   return true;
 }
@@ -438,6 +519,66 @@ export function validateAnalyzeResultV2(raw: unknown): raw is AnalyzeResultV2 {
         || !isFiniteNumber(t.earnedRate)
       ) {
         return false;
+      }
+    }
+  }
+
+  if (raw.slotExpansion !== undefined) {
+    if (!isRecord(raw.slotExpansion)) return false;
+    const se = raw.slotExpansion;
+    if (
+      !isNonNegativeNumber(se.admirals)
+      || !isNonNegativeNumber(se.topAdmirals)
+      || !isNonNegativeNumber(se.totalSlots)
+      || !isNonNegativeNumber(se.totalShips)
+      || !isValidDistStat(se.totalSlotsDist, pctLen)
+      || !isValidDistStat(se.expandedShipsDist, pctLen)
+      || !Array.isArray(se.byShipType)
+      || !Array.isArray(se.ships)
+    ) {
+      return false;
+    }
+
+    for (let i = 0; i < se.byShipType.length; i += 1) {
+      const st = se.byShipType[i];
+      if (
+        !isRecord(st)
+        || !isFiniteNumber(st.idx)
+        || !isNonNegativeNumber(st.oc)
+        || !isNonNegativeNumber(st.tc)
+        || !isNonNegativeNumber(st.tot)
+        || !isFiniteNumber(st.share)
+      ) {
+        return false;
+      }
+    }
+
+    for (let i = 0; i < se.ships.length; i += 1) {
+      const s = se.ships[i];
+      if (
+        !isRecord(s)
+        || !isFiniteNumber(s.i)
+        || !isNonNegativeNumber(s.own)
+        || !isNonNegativeNumber(s.oc)
+        || !isNonNegativeNumber(s.tc)
+        || !isNonNegativeNumber(s.mc)
+        || !isNonNegativeNumber(s.tot)
+        || !isNonNegativeNumber(s.mx)
+        || !isValidNonNegativeNumberArray(s.dd, 4)
+        || !isValidNonNegativeNumberArray(s.sc)
+        || !isValidNonNegativeNumberArray(s.ss)
+        || s.sc.length !== s.ss.length
+        || !Array.isArray(s.pt)
+        || (s.toc !== undefined && !isNonNegativeNumber(s.toc))
+        || (s.town !== undefined && !isNonNegativeNumber(s.town))
+      ) {
+        return false;
+      }
+      for (let j = 0; j < s.pt.length; j += 1) {
+        const p = s.pt[j];
+        if (!isRecord(p) || !isValidNonNegativeNumberArray(p.d) || !isNonNegativeNumber(p.c)) {
+          return false;
+        }
       }
     }
   }

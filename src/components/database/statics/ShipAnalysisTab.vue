@@ -16,6 +16,10 @@
             <v-icon left x-small>mdi-chart-scatter-plot</v-icon>
             {{ $t('Database.散布図分析') }}
           </v-btn>
+          <v-btn value="slotExpansion" small>
+            <v-icon left x-small>mdi-airplane</v-icon>
+            {{ $t('Database.格納庫増設') }}
+          </v-btn>
         </v-btn-toggle>
 
         <v-btn-toggle v-if="subView === 'table'" v-model="unitMode" mandatory class="ml-sm-2">
@@ -34,7 +38,7 @@
           <v-btn value="exp" small>{{ $t('Database.列_練度やり込み') }}</v-btn>
         </v-btn-toggle>
 
-        <div class="ml-auto d-flex align-center caption text--secondary">
+        <div v-if="subView !== 'slotExpansion'" class="ml-auto d-flex align-center caption text--secondary">
           <span>{{ filteredCount }} / {{ totalCount }}</span>
           <v-btn
             v-if="hasActiveFilters"
@@ -42,6 +46,16 @@
             text
             color="primary"
             class="ml-1"
+            @click="resetFilters"
+          >
+            {{ $t('Database.フィルタ解除') }}
+          </v-btn>
+        </div>
+        <div v-else-if="hasActiveFilters" class="ml-auto d-flex align-center caption text--secondary">
+          <v-btn
+            small
+            text
+            color="primary"
             @click="resetFilters"
           >
             {{ $t('Database.フィルタ解除') }}
@@ -62,7 +76,7 @@
             :placeholder="$t('Database.艦娘検索プレースホルダ')"
           />
         </div>
-        <div v-if="hasMyShips" class="my-filter-field">
+        <div v-if="hasMyShips && subView !== 'slotExpansion'" class="my-filter-field">
           <v-select
             v-model="myFilter"
             :items="myFilterOptions"
@@ -367,7 +381,7 @@
     </div>
 
     <!-- ===== サブビュー3: 投資傾向マトリクス散布図 ===== -->
-    <v-card v-else outlined class="pa-3">
+    <v-card v-else-if="subView === 'scatter'" outlined class="pa-3">
       <div class="d-flex flex-wrap align-center gap-2 mb-2">
         <div class="scatter-select">
           <v-select
@@ -417,6 +431,21 @@
         @select-orig="$emit('open-detail', { mode: 'orig', id: $event })"
       />
     </v-card>
+
+    <!-- ===== サブビュー4: 格納庫増設 ===== -->
+    <slot-expansion-view
+      v-else-if="subView === 'slotExpansion'"
+      :analyze-result="analyzeResult"
+      :ship-master-map="shipMasterMap"
+      :ship-stock="shipStock"
+      :keyword="keyword"
+      :selected-type-set="selectedTypeSet"
+      :my-expansion-filter="myExpansionFilter"
+      :need-trans="needTrans"
+      :is-not-japanese="isNotJapanese"
+      @update:my-expansion-filter="myExpansionFilter = $event"
+      @open-detail="$emit('open-detail', $event)"
+    />
   </div>
 </template>
 
@@ -570,8 +599,9 @@ import {
   ConvertDisplayRow,
 } from '@/classes/fleet/fleetStaticsHelper';
 import StaticsScatterChart, { ScatterShipPoint } from './StaticsScatterChart.vue';
+import SlotExpansionView, { MyExpansionFilter } from './SlotExpansionView.vue';
 
-type SubView = 'table' | 'convert' | 'scatter';
+type SubView = 'table' | 'convert' | 'scatter' | 'slotExpansion';
 type UnitMode = 'orig' | 'id';
 type TablePreset = 'summary' | 'invest' | 'exp';
 type MyFilter = 'all' | 'owned' | 'unowned' | 'ownedNoEx' | 'ownedNoLuck' | 'ownedSingle';
@@ -666,7 +696,7 @@ const HEAT_RGBA: Record<string, string> = {
 
 export default Vue.extend({
   name: 'ShipAnalysisTab',
-  components: { StaticsScatterChart },
+  components: { StaticsScatterChart, SlotExpansionView },
   props: {
     analyzeResult: { type: Object as PropType<AnalyzeResultV2>, required: true },
     shipMasterMap: { type: Map as PropType<Map<number, ShipMaster>>, required: true },
@@ -682,6 +712,7 @@ export default Vue.extend({
     keyword: '',
     selectedTypeIndices: [] as number[],
     myFilter: 'all' as MyFilter,
+    myExpansionFilter: 'all' as MyExpansionFilter,
     includeInitial: true,
     includeIntermediate: true,
     includeFinal: true,
@@ -735,6 +766,9 @@ export default Vue.extend({
       return this.analyzeResult.origShips.some((s) => s.hpoc !== undefined);
     },
     hasActiveFilters(): boolean {
+      if (this.subView === 'slotExpansion') {
+        return !!(this.keyword || this.selectedTypeIndices.length || (this.hasMyShips && this.myExpansionFilter !== 'all'));
+      }
       return !!(this.keyword || this.selectedTypeIndices.length || this.myFilter !== 'all');
     },
     selectedTypeSet(): Set<number> | null {
@@ -1130,6 +1164,10 @@ export default Vue.extend({
     resetFilters() {
       this.keyword = '';
       this.selectedTypeIndices = [];
+      if (this.subView === 'slotExpansion') {
+        this.myExpansionFilter = 'all';
+        return;
+      }
       this.myFilter = 'all';
       this.includeInitial = true;
       this.includeIntermediate = true;
