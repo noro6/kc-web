@@ -113,6 +113,7 @@ describe('SiteSetting v3 fields compatibility', () => {
     delete legacy.themeMode;
     delete legacy.densityMode;
     delete legacy.shipBannerStyle;
+    delete legacy.airCalcLayout;
 
     const restored = new SiteSetting(legacy as unknown as SiteSetting);
     equal(restored.id, 'setting');
@@ -120,6 +121,7 @@ describe('SiteSetting v3 fields compatibility', () => {
     equal(restored.themeMode, 'dark');
     equal(restored.densityMode, 'compact');
     equal(restored.shipBannerStyle, 'remodel');
+    equal(restored.airCalcLayout, 'modern');
   });
 
   it('新フィールド明示保存時は復元し、不正値は安全にフォールバックする', () => {
@@ -129,11 +131,13 @@ describe('SiteSetting v3 fields compatibility', () => {
       themeMode: 'light',
       densityMode: 'comfortable',
       shipBannerStyle: 'banner',
+      airCalcLayout: 'legacy',
     } as SiteSetting);
     equal(valid.themeColor, 'yellow');
     equal(valid.themeMode, 'light');
     equal(valid.densityMode, 'comfortable');
     equal(valid.shipBannerStyle, 'banner');
+    equal(valid.airCalcLayout, 'legacy');
 
     const invalid = new SiteSetting({
       themeDetail: 'pink',
@@ -141,10 +145,28 @@ describe('SiteSetting v3 fields compatibility', () => {
       themeMode: 'sepia' as unknown as SiteSetting['themeMode'],
       densityMode: 'ultra' as unknown as SiteSetting['densityMode'],
       shipBannerStyle: 'full' as unknown as SiteSetting['shipBannerStyle'],
+      airCalcLayout: 'grid' as unknown as SiteSetting['airCalcLayout'],
     } as SiteSetting);
     equal(invalid.themeColor, 'red');
     equal(invalid.themeMode, 'light');
     equal(invalid.densityMode, 'compact');
     equal(invalid.shipBannerStyle, 'remodel');
+    equal(invalid.airCalcLayout, 'modern');
+  });
+});
+
+describe('SiteSetting.simulationCount default and migration flag', () => {
+  it('新規作成は 10,000 回かつ移行済みフラグ true、旧データ欠損時は 10,000 回・false になる', () => {
+    const fresh = new SiteSetting();
+    equal(fresh.simulationCount, 10000);
+    equal(fresh.simulationCountMigratedTo10k, true);
+
+    const legacy = JSON.parse(JSON.stringify(fresh)) as Record<string, unknown>;
+    delete legacy.simulationCount;
+    delete legacy.simulationCountMigratedTo10k;
+
+    const restored = new SiteSetting(legacy as unknown as SiteSetting);
+    equal(restored.simulationCount, 10000);
+    equal(restored.simulationCountMigratedTo10k, false);
   });
 });

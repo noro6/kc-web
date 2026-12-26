@@ -1,6 +1,6 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router';
 import HomeView from '@/views/HomeView.vue';
-import AirCalcPocView from '@/views/AirCalcPocView.vue';
+import AirCalculatorView from '@/views/AirCalculatorView.vue';
 
 const routes: RouteRecordRaw[] = [
   {
@@ -11,7 +11,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/aircalc',
     name: 'AirCalculator',
-    component: AirCalcPocView,
+    component: AirCalculatorView,
   },
   {
     path: '/manager',

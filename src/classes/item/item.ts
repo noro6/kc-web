@@ -177,6 +177,14 @@ export default class Item {
   /** 最大搭載数から1までの防空制空値を計算し終えた配列 機体のみ有効 計算用 */
   private readonly calculatedDefenseAirPower: number[];
 
+  public getCalculatedAirPowerTable(): readonly number[] {
+    return this.calculatedAirPower;
+  }
+
+  public getCalculatedDefenseAirPowerTable(): readonly number[] {
+    return this.calculatedDefenseAirPower;
+  }
+
   /** 航空戦雷装ボーナス 艦娘インスタンス化時限定変更 */
   public attackerTorpedoBonus = 0;
 
@@ -221,6 +229,9 @@ export default class Item {
 
   /** 補給前搭載数分布 */
   public dist: number[] = [];
+
+  /** 補給前搭載数ヒストグラム（index = 残存機数、value = 出現回数） */
+  public slotHistogram: number[] = [];
 
   /** 棒立ち率特定のための親識別用index => FleetクラスのallPlaneに突っ込む際、装備者がわからなくなるため特定したい */
   public parentIndex = -1;

@@ -1,0 +1,378 @@
+import cloneDeep from 'lodash/cloneDeep';
+import { markRaw, ref, shallowRef, triggerRef } from 'vue';
+import { defineStore } from 'pinia';
+import {
+  applySimulationOutput,
+  extractSimulationInput,
+} from '@/classes/aerialCombat/simulationRunner';
+import type AirbaseInfo from '@/classes/airbase/airbaseInfo';
+import CalcManager from '@/classes/calcManager';
+import BattleInfo from '@/classes/enemy/battleInfo';
+import EnemyFleet from '@/classes/enemy/enemyFleet';
+import FleetInfo from '@/classes/fleet/fleetInfo';
+import Optimizer from '@/classes/fleet/optimizer';
+import type ShipStock from '@/classes/fleet/shipStock';
+import type ItemStock from '@/classes/item/itemStock';
+import SaveData from '@/classes/saveData/saveData';
+import i18n from '@/i18n';
+import { airCalcWorkerClient } from '@/lib/airCalcWorkerClient';
+import { useMasterStore } from './master';
+import { useSaveDataStore } from './saveData';
+import { useSettingStore } from './setting';
+import { useStockStore } from './stock';
+import { useUiStore } from './ui';
+
+const INDICATOR_DELAY_MS = 50;
+
+export const useAirCalcStore = defineStore('airCalc', () => {
+  // Vue 3 Proxy による計算・DataClone 障害を避けるため shallowRef + markRaw で保持
+  const calcManager = shallowRef<CalcManager>(markRaw(new CalcManager()));
+  const loadedDeckId = ref<string | null>(null);
+  // 読込時点の外部更新回数（saveData.externalDeckRevisions と比較して再読込を判定）
+  let loadedExternalRevision = 0;
+  const calcRevision = ref(0);
+
+  const isCalculating = ref(false);
+  const showCalculatingIndicator = ref(false);
+  const lastDurationMs = ref(0);
+  const lastSimulationCount = ref(0);
+  const moreCalculateRequested = ref(false);
+  const lastError = ref('');
+
+  const isDragging = ref(false);
+  const pendingRecalcAfterDrag = ref(false);
+  let pendingHistoryAfterDrag = false;
+
+  let indicatorTimer: ReturnType<typeof setTimeout> | null = null;
+  let activeRunToken = 0;
+
+  function clearIndicatorTimer(): void {
+    if (indicatorTimer !== null) {
+      clearTimeout(indicatorTimer);
+      indicatorTimer = null;
+    }
+  }
+
+  function startCalculatingIndicator(token: number): void {
+    clearIndicatorTimer();
+    isCalculating.value = true;
+    indicatorTimer = setTimeout(() => {
+      if (token === activeRunToken && isCalculating.value) {
+        showCalculatingIndicator.value = true;
+      }
+    }, INDICATOR_DELAY_MS);
+  }
+
+  function stopCalculatingIndicator(token: number): void {
+    if (token !== activeRunToken) return;
+    clearIndicatorTimer();
+    isCalculating.value = false;
+    showCalculatingIndicator.value = false;
+  }
+
+  function bumpRevision(): void {
+    triggerRef(calcManager);
+    calcRevision.value += 1;
+  }
+
+  function replaceManager(next: CalcManager): void {
+    const raw = markRaw(next);
+    calcManager.value = raw;
+    useSaveDataStore().setCalcManager(raw);
+    bumpRevision();
+  }
+
+  /** 編集内容を履歴・自動保存へ確定する（計算の完了・キャンセルに左右されない） */
+  async function commitEdit(): Promise<void> {
+    if (!loadedDeckId.value) return;
+    try {
+      await useSaveDataStore().commitCalcManagerUpdate(loadedDeckId.value, calcManager.value);
+    } catch (error) {
+      console.error(error);
+      lastError.value = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  async function simulate(requestedCount?: number): Promise<boolean> {
+    const { simulationCount } = useSettingStore().setting;
+    const count = Math.max(100, Math.floor(requestedCount ?? simulationCount));
+    const isMoreRun = Boolean(requestedCount && requestedCount > simulationCount);
+
+    activeRunToken += 1;
+    const token = activeRunToken;
+    lastError.value = '';
+    startCalculatingIndicator(token);
+
+    try {
+      const manager = calcManager.value;
+      const input = extractSimulationInput(manager, count);
+      const { cancelled, output } = await airCalcWorkerClient.run(input);
+      if (cancelled || !output || token !== activeRunToken) {
+        return false;
+      }
+
+      applySimulationOutput(manager, output);
+      lastDurationMs.value = output.durationMs;
+      lastSimulationCount.value = output.maxCount;
+      moreCalculateRequested.value = isMoreRun;
+      bumpRevision();
+      return true;
+    } catch (error) {
+      if (token === activeRunToken) {
+        console.error(error);
+        lastError.value = error instanceof Error ? error.message : String(error);
+      }
+      return false;
+    } finally {
+      stopCalculatingIndicator(token);
+    }
+  }
+
+  async function runCalculation(options?: {
+    count?: number;
+    recordHistory?: boolean;
+  }): Promise<boolean> {
+    const recordHistory = options?.recordHistory !== false;
+    if (isDragging.value) {
+      pendingRecalcAfterDrag.value = true;
+      pendingHistoryAfterDrag = pendingHistoryAfterDrag || recordHistory;
+      return false;
+    }
+
+    // simulate は計算待ちに入る前に入力抽出（基地目標の昇順化を含む）まで同期実行する。
+    // その直後に確定することで、後続操作で計算が破棄されても編集は失われない。
+    const running = simulate(options?.count);
+    const committing = recordHistory ? commitEdit() : Promise.resolve();
+    const completed = await running;
+    await committing;
+    return completed;
+  }
+
+  async function loadDeck(
+    deckId: string,
+    options?: { forceReloadFromRecord?: boolean },
+  ): Promise<void> {
+    const masterStore = useMasterStore();
+    const saveDataStore = useSaveDataStore();
+    const settingStore = useSettingStore();
+
+    if (!masterStore.completed) return;
+    const deck = saveDataStore.decks.find((d) => d.id === deckId);
+    if (!deck) return;
+
+    const history = saveDataStore.deckHistories.get(deckId);
+    let manager: CalcManager;
+    if (!options?.forceReloadFromRecord && history && history.index >= 0 && history.items[history.index]) {
+      manager = cloneDeep(history.items[history.index]);
+    } else if (deck.manager) {
+      try {
+        manager = SaveData.loadSaveDataManagerString(
+          deck.manager,
+          masterStore.items,
+          masterStore.ships,
+          masterStore.enemies,
+        );
+      } catch (error) {
+        console.error(error);
+        manager = new CalcManager();
+        manager.fleetInfo = new FleetInfo({ admiralLevel: settingStore.setting.admiralLevel });
+      }
+    } else {
+      manager = new CalcManager();
+      manager.fleetInfo = new FleetInfo({ admiralLevel: settingStore.setting.admiralLevel });
+    }
+
+    manager.mainBattle = Math.max(0, manager.battleInfo.fleets.length - 1);
+    loadedDeckId.value = deckId;
+    loadedExternalRevision = saveDataStore.externalDeckRevisions[deckId] ?? 0;
+    moreCalculateRequested.value = false;
+
+    if (options?.forceReloadFromRecord || !history || history.items.length === 0) {
+      saveDataStore.seedDeckHistory(deckId, manager, Boolean(options?.forceReloadFromRecord));
+    }
+
+    replaceManager(manager);
+    await runCalculation({ recordHistory: false });
+  }
+
+  function clearLoadedDeck(): void {
+    loadedDeckId.value = null;
+    loadedExternalRevision = 0;
+    moreCalculateRequested.value = false;
+    replaceManager(new CalcManager());
+  }
+
+  /**
+   * メイン編成の切替・外部更新を計算画面へ反映する。
+   * このタブ自身の保存や情報変更（editedDate の更新）では再読込しない。
+   */
+  async function syncMainDeck(): Promise<void> {
+    if (!useMasterStore().completed) return;
+    const saveDataStore = useSaveDataStore();
+    const deckId = saveDataStore.mainDeckId;
+    if (!deckId) {
+      if (loadedDeckId.value !== null) clearLoadedDeck();
+      return;
+    }
+    const isSameDeck = loadedDeckId.value === deckId;
+    const isReplaced = isSameDeck
+      && (saveDataStore.externalDeckRevisions[deckId] ?? 0) !== loadedExternalRevision;
+    if (!isSameDeck || isReplaced) {
+      await loadDeck(deckId, { forceReloadFromRecord: isReplaced });
+    }
+  }
+
+  async function updateAirbase(
+    next: AirbaseInfo,
+    options?: { recordHistory?: boolean },
+  ): Promise<void> {
+    calcManager.value.airbaseInfo = next;
+    calcManager.value.isDefense = next.isDefense;
+    bumpRevision();
+    await runCalculation({ recordHistory: options?.recordHistory ?? true });
+  }
+
+  async function updateFleet(
+    next: FleetInfo,
+    options?: { recordHistory?: boolean },
+  ): Promise<void> {
+    calcManager.value.fleetInfo = next;
+    bumpRevision();
+    await runCalculation({ recordHistory: options?.recordHistory ?? true });
+  }
+
+  async function updateBattle(
+    next: BattleInfo,
+    options?: { recordHistory?: boolean },
+  ): Promise<void> {
+    const prevLength = calcManager.value.battleInfo.fleets.length;
+    calcManager.value.battleInfo = next;
+    if (next.fleets.length !== prevLength) {
+      calcManager.value.mainBattle = Math.max(0, next.fleets.length - 1);
+    }
+    bumpRevision();
+    await runCalculation({ recordHistory: options?.recordHistory ?? true });
+  }
+
+  async function setMainBattle(index: number): Promise<void> {
+    const fleets = calcManager.value.battleInfo.fleets;
+    if (index < 0 || index >= fleets.length) return;
+    calcManager.value.mainBattle = index;
+    const formation = fleets[index].mainFleetFormation;
+    calcManager.value.fleetInfo = FleetInfo.getInfoWithChangedFormation(
+      calcManager.value.fleetInfo,
+      formation,
+    );
+    bumpRevision();
+    await runCalculation({ recordHistory: false });
+  }
+
+  async function changeFormation(formation: number): Promise<void> {
+    const manager = calcManager.value;
+    const index = manager.mainBattle;
+    const targetFleet = manager.battleInfo.fleets[index];
+    if (!targetFleet) return;
+
+    const nextEnemyFleets = manager.battleInfo.fleets.slice();
+    nextEnemyFleets[index] = new EnemyFleet({ fleet: targetFleet, mainFleetFormation: formation });
+    manager.battleInfo = new BattleInfo({ info: manager.battleInfo, fleets: nextEnemyFleets });
+    manager.fleetInfo = FleetInfo.getInfoWithChangedFormation(manager.fleetInfo, formation);
+    bumpRevision();
+    await runCalculation({ recordHistory: true });
+  }
+
+  async function runMoreSimulation(count = 100000): Promise<void> {
+    const ok = await runCalculation({ count, recordHistory: false });
+    if (ok) {
+      useUiStore().notify(i18n.global.t('UI.高精度計算が完了しました。'), 'success');
+    }
+  }
+
+  async function syncWithStock(options: { altMode: number; ignoreItem: boolean }): Promise<boolean> {
+    const stockStore = useStockStore();
+    if (!stockStore.shipStock.length || !stockStore.itemStock.length) {
+      return false;
+    }
+
+    const itemStock = JSON.parse(JSON.stringify(stockStore.itemStock)) as ItemStock[];
+    const shipStock = JSON.parse(JSON.stringify(stockStore.shipStock)) as ShipStock[];
+    const toEmpty = options.altMode === 1;
+
+    const result = Optimizer.reflectStockData(
+      calcManager.value,
+      shipStock,
+      itemStock,
+      toEmpty,
+      options.ignoreItem,
+    );
+    calcManager.value.airbaseInfo = result.airbaseInfo;
+    calcManager.value.fleetInfo = result.fleetInfo;
+    bumpRevision();
+    await runCalculation({ recordHistory: true });
+    return true;
+  }
+
+  async function applyRestored(deckId: string, restored: CalcManager | undefined): Promise<boolean> {
+    if (!restored) return false;
+    if (loadedDeckId.value !== deckId) {
+      // 計算画面を開かずにメイン編成だけ切り替えていた場合は、履歴の現在位置から読み込む
+      await loadDeck(deckId);
+      return true;
+    }
+    replaceManager(restored);
+    await runCalculation({ recordHistory: false });
+    return true;
+  }
+
+  // canUndo / canRedo と同じく、常にメイン編成を対象にする
+  async function undo(): Promise<boolean> {
+    const saveDataStore = useSaveDataStore();
+    const deckId = saveDataStore.mainDeckId;
+    if (!deckId || !saveDataStore.canUndo) return false;
+    return applyRestored(deckId, await saveDataStore.undoDeck(deckId));
+  }
+
+  async function redo(): Promise<boolean> {
+    const saveDataStore = useSaveDataStore();
+    const deckId = saveDataStore.mainDeckId;
+    if (!deckId || !saveDataStore.canRedo) return false;
+    return applyRestored(deckId, await saveDataStore.redoDeck(deckId));
+  }
+
+  function setDragging(dragging: boolean): void {
+    isDragging.value = dragging;
+    if (!dragging && pendingRecalcAfterDrag.value) {
+      pendingRecalcAfterDrag.value = false;
+      const recordHistory = pendingHistoryAfterDrag;
+      pendingHistoryAfterDrag = false;
+      void runCalculation({ recordHistory });
+    }
+  }
+
+  return {
+    calcManager,
+    loadedDeckId,
+    calcRevision,
+    isCalculating,
+    showCalculatingIndicator,
+    lastDurationMs,
+    lastSimulationCount,
+    moreCalculateRequested,
+    lastError,
+    isDragging,
+    loadDeck,
+    clearLoadedDeck,
+    syncMainDeck,
+    runCalculation,
+    runMoreSimulation,
+    updateAirbase,
+    updateFleet,
+    updateBattle,
+    setMainBattle,
+    changeFormation,
+    syncWithStock,
+    undo,
+    redo,
+    setDragging,
+  };
+});

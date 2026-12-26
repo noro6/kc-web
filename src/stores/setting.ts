@@ -1,10 +1,12 @@
 import { ref } from 'vue';
 import { defineStore } from 'pinia';
 import SiteSetting, {
+  DEFAULT_SIMULATION_COUNT,
   isDensityMode,
   isThemeColor,
   isThemeMode,
   toLegacyTheme,
+  type AirCalcLayout,
   type DensityMode,
   type ShipBannerStyle,
   type SiteTheme,
@@ -56,6 +58,9 @@ function applySettingEffects(next: SiteSetting): void {
     root.dataset.themeColor = next.themeColor;
     root.dataset.themeMode = next.themeMode;
     root.dataset.density = next.densityMode;
+    root.dataset.itemUiBorder = next.itemUI.border ? 'true' : 'false';
+    root.dataset.itemUiBold = next.itemUI.bold ? 'true' : 'false';
+    root.dataset.itemUiRadius = next.itemUI.radius ? 'true' : 'false';
   }
 
   applyAppLocale(next.locale);
@@ -74,7 +79,12 @@ function applySettingEffects(next: SiteSetting): void {
 function normalizeSetting(raw: SiteSetting): SiteSetting {
   const normalized = new SiteSetting(raw);
   normalized.id = 'setting';
-  normalized.simulationCount = clampNumber(normalized.simulationCount, 100, 100000, 5000);
+  normalized.simulationCount = clampNumber(
+    normalized.simulationCount,
+    100,
+    100000,
+    DEFAULT_SIMULATION_COUNT,
+  );
   normalized.popUpCount = clampNumber(normalized.popUpCount, 10, 10000, 400);
   normalized.admiralLevel = clampNumber(normalized.admiralLevel, 1, 120, 120);
   normalized.themeDetail = toLegacyTheme(normalized.themeColor, normalized.themeMode);
@@ -98,6 +108,9 @@ export const useSettingStore = defineStore('setting', () => {
     root.dataset.themeColor = initial.themeColor;
     root.dataset.themeMode = initial.themeMode;
     root.dataset.density = initial.densityMode;
+    root.dataset.itemUiBorder = initial.itemUI.border ? 'true' : 'false';
+    root.dataset.itemUiBold = initial.itemUI.bold ? 'true' : 'false';
+    root.dataset.itemUiRadius = initial.itemUI.radius ? 'true' : 'false';
   }
 
   function setDisabledDatabase(value: boolean): void {
@@ -111,6 +124,13 @@ export const useSettingStore = defineStore('setting', () => {
       const loaded = await targetDb.setting.get('setting');
       if (loaded) {
         const restored = normalizeSetting(loaded);
+        if (!loaded.simulationCountMigratedTo10k) {
+          if (restored.simulationCount <= DEFAULT_SIMULATION_COUNT) {
+            restored.simulationCount = DEFAULT_SIMULATION_COUNT;
+          }
+          restored.simulationCountMigratedTo10k = true;
+          await targetDb.setting.put(toPlainRecord(restored));
+        }
         setting.value = restored;
         applySettingEffects(restored);
       } else {
@@ -137,6 +157,7 @@ export const useSettingStore = defineStore('setting', () => {
     notifyTabSync = true,
   ): Promise<void> {
     const normalized = normalizeSetting(next);
+    normalized.simulationCountMigratedTo10k = true;
     setting.value = normalized;
     applySettingEffects(normalized);
 
@@ -209,6 +230,10 @@ export const useSettingStore = defineStore('setting', () => {
     await patchSetting({ shipBannerStyle: style }, db);
   }
 
+  async function setAirCalcLayout(layout: AirCalcLayout, db?: SettingDbLike): Promise<void> {
+    await patchSetting({ airCalcLayout: layout }, db);
+  }
+
   async function reloadFromTabSync(db?: SettingDbLike): Promise<void> {
     if (disabledDatabase.value) return;
     try {
@@ -241,6 +266,7 @@ export const useSettingStore = defineStore('setting', () => {
     toggleDensity,
     setLocale,
     setShipBannerStyle,
+    setAirCalcLayout,
     reloadFromTabSync,
   };
 });

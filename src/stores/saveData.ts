@@ -25,6 +25,7 @@ import {
   isDeckEditedInMap,
   markDeckHistorySaved,
   pushDeckHistory,
+  seedDeckHistoryInMap,
   stepDeckHistory,
 } from './saveDataHistory';
 import {
@@ -52,6 +53,9 @@ export const useSaveDataStore = defineStore('saveData', () => {
 
   // 他タブ競合中の編成 ID
   const conflictedDeckIds = ref<string[]>([]);
+
+  // 他タブ同期・復元など、このタブの操作以外で編成が差し替わった回数（計算画面の再読込判定用）
+  const externalDeckRevisions = ref<Record<string, number>>({});
 
   // 状態フラグ
   const saveDataLoadCompleted = ref(false);
@@ -267,6 +271,21 @@ export const useSaveDataStore = defineStore('saveData', () => {
     }
   }
 
+  /** 外部の内容で差し替わった編成の履歴を破棄し、計算画面へ再読込が必要なことを伝える */
+  function markDecksReplacedExternally(deckIds: readonly string[]): void {
+    if (deckIds.length === 0) return;
+    removeDeckHistories(deckIds);
+    const next = { ...externalDeckRevisions.value };
+    for (let i = 0; i < deckIds.length; i += 1) {
+      next[deckIds[i]] = (next[deckIds[i]] ?? 0) + 1;
+    }
+    externalDeckRevisions.value = next;
+  }
+
+  function isSameDeckRecord(a: DeckRecord | undefined, b: DeckRecord | undefined): boolean {
+    return !!a && !!b && a.manager === b.manager && a.editedDate === b.editedDate;
+  }
+
   async function loadSaveData(db?: SaveDataDbLike): Promise<void> {
     saveDataLoadCompleted.value = false;
     migratedFromLegacy.value = false;
@@ -328,8 +347,13 @@ export const useSaveDataStore = defineStore('saveData', () => {
       return;
     }
 
+    const loadedDeckMap = new Map(loadedDecks.map((d) => [d.id, d]));
+    const replacedDeckIds = decks.value
+      .filter((d) => !isSameDeckRecord(d, loadedDeckMap.get(d.id)))
+      .map((d) => d.id);
     folders.value = loadedFolders;
     decks.value = loadedDecks;
+    markDecksReplacedExternally(replacedDeckIds);
 
     const storedUi = readLocalUiState();
     if (storedUi) {
@@ -925,7 +949,6 @@ export const useSaveDataStore = defineStore('saveData', () => {
     }
 
     const settingStore = useSettingStore();
-    let autoSaved = false;
     if (target.isUnsaved || settingStore.setting.enabledAutoSave) {
       const updated: DeckRecord = {
         ...target,
@@ -935,17 +958,20 @@ export const useSaveDataStore = defineStore('saveData', () => {
       decks.value = decks.value.map((d) => (d.id === deckId ? updated : d));
       state = { ...state, savedIndex: state.index };
       nextHistories.set(deckId, state);
-      autoSaved = true;
+      // DB 書込の待機中に次の編集が来ても履歴を取りこぼさないよう、待機前に反映する
+      deckHistories.value = nextHistories;
+      bumpHistory();
 
       const wrote = await runDbWrite(options?.db, async (targetDb) => {
         await targetDb.decks.put(toPlainRecord(updated));
       });
       if (wrote) TabSync.notify('decks', { targetId: deckId, action: 'upsert' });
+      return { autoSaved: true };
     }
 
     deckHistories.value = nextHistories;
     bumpHistory();
-    return { autoSaved };
+    return { autoSaved: false };
   }
 
   function resolveSerializedManager(deck: DeckRecord): string {
@@ -1156,7 +1182,7 @@ export const useSaveDataStore = defineStore('saveData', () => {
         decks.value = exists
           ? decks.value.map((d) => (d.id === remote.id ? remote : d))
           : [...decks.value, remote];
-        removeDeckHistories([detail.targetId]);
+        markDecksReplacedExternally([detail.targetId]);
         return { conflicted: false };
       }
 
@@ -1168,7 +1194,7 @@ export const useSaveDataStore = defineStore('saveData', () => {
         return { conflicted: false };
       }
 
-      // bulk 同期: 編集中編成の変更衝突を保護し、未編集キャッシュをすべて破棄
+      // bulk 同期: 編集中編成の変更衝突を保護し、内容が変わった未編集編成のキャッシュを破棄
       const [nextFolders, nextDecks] = await Promise.all([
         targetDb.folders.toArray(),
         targetDb.decks.toArray(),
@@ -1176,19 +1202,20 @@ export const useSaveDataStore = defineStore('saveData', () => {
       const localDeckMap = new Map(decks.value.map((d) => [d.id, d]));
       const nextConflictIds = new Set(conflictedDeckIds.value);
       const protectedLocalDecks = new Map<string, DeckRecord>();
+      const nextDeckMap = new Map(nextDecks.map((d) => [d.id, d]));
       const staleHistoryIds: string[] = [];
       let foundConflict = false;
 
       deckHistories.value.forEach((_, deckId) => {
+        const local = localDeckMap.get(deckId);
+        const remote = nextDeckMap.get(deckId);
         if (isDeckEditedInMap(deckHistories.value, deckId)) {
-          const local = localDeckMap.get(deckId);
-          const remote = nextDecks.find((d) => d.id === deckId);
-          if (local && remote && (local.manager !== remote.manager || local.editedDate !== remote.editedDate)) {
+          if (local && remote && !isSameDeckRecord(local, remote)) {
             nextConflictIds.add(deckId);
             protectedLocalDecks.set(deckId, local);
             foundConflict = true;
           }
-        } else {
+        } else if (!isSameDeckRecord(local, remote)) {
           staleHistoryIds.push(deckId);
         }
       });
@@ -1196,7 +1223,7 @@ export const useSaveDataStore = defineStore('saveData', () => {
       folders.value = nextFolders;
       decks.value = nextDecks.map((d) => protectedLocalDecks.get(d.id) ?? d);
       conflictedDeckIds.value = Array.from(nextConflictIds);
-      removeDeckHistories(staleHistoryIds);
+      markDecksReplacedExternally(staleHistoryIds);
       pruneUiState();
       return { conflicted: foundConflict };
     } catch (error) {
@@ -1217,7 +1244,7 @@ export const useSaveDataStore = defineStore('saveData', () => {
           ? decks.value.map((d) => (d.id === remote.id ? remote : d))
           : [...decks.value, remote];
       }
-      removeDeckHistories([deckId]);
+      markDecksReplacedExternally([deckId]);
     } catch (error) {
       console.error(error);
     }
@@ -1264,6 +1291,7 @@ export const useSaveDataStore = defineStore('saveData', () => {
     mainDeckId.value = converted.uiState.mainDeckId ?? converted.uiState.activeDeckIds[0] ?? null;
     selectedNodeId.value = converted.uiState.selectedNodeId ?? mainDeckId.value;
     bumpHistory();
+    markDecksReplacedExternally(converted.decks.map((d) => d.id));
     pruneUiState();
 
     return {
@@ -1276,6 +1304,19 @@ export const useSaveDataStore = defineStore('saveData', () => {
     calcManager.value = value;
   }
 
+  function seedDeckHistory(deckId: string, initialManager: CalcManager, force = false): void {
+    const { nextHistories, changed } = seedDeckHistoryInMap(
+      deckHistories.value,
+      deckId,
+      initialManager,
+      force,
+    );
+    if (changed) {
+      deckHistories.value = nextHistories;
+      bumpHistory();
+    }
+  }
+
   return {
     folders,
     decks,
@@ -1286,6 +1327,7 @@ export const useSaveDataStore = defineStore('saveData', () => {
     deckHistories,
     historyVersion,
     conflictedDeckIds,
+    externalDeckRevisions,
     saveDataLoadCompleted,
     migratedFromLegacy,
     calcManager,
@@ -1339,6 +1381,7 @@ export const useSaveDataStore = defineStore('saveData', () => {
     saveCurrentDeck,
     undoDeck,
     redoDeck,
+    seedDeckHistory,
     syncFromTabSync,
     applyConflictedDeck,
     dismissConflictedDeck,

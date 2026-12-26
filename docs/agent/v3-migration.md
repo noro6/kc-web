@@ -154,7 +154,7 @@
 
 ## 7. 段階ロードマップと現在進捗
 
-- **現在ステータス**: `Phase 1 完了（ゲート 1 承認済み）・Phase 2 着手準備完了`
+- **現在ステータス**: `Phase 2 進行中（Step 2-1 完了・次は Step 2-2 から再開）`
 
 ### Phase 0：基盤構築 ＋ デザイン＆10 テーマ PoC（完了・承認済み）
 - [x] 旧 Vue 2 UI を `_legacy/` へ退避し、`tsconfig` / `vite` / `eslint` 対象外に設定
@@ -175,10 +175,13 @@
 - [x] `vue-gtag`（旧 `UA-152888142-2`）の GA4 対応または撤去をオーナー確認・反映（撤去確定・新構成に未導入）
 - [x] **【オーナー OK ゲート 1】**
 
-### Phase 2：メインシミュレータ移植＆責務分割（未着手）
-- [ ] 艦隊編成・艦娘/装備リスト（`@tanstack/vue-virtual`・`vue-draggable-plus`・高速フィルタ）の分割移植
-- [ ] 基地航空隊・出撃先/敵編成・計算結果（旧 `FleetAll`, `ShipList`, `ItemList`, `AirbaseAll`, `MainResult` 等）の分割移植
-- [ ] 設定画面の装備表示 UI 調整ライブプレビュー（実装備スロットコンポーネント使用）および `itemUI` CSS 反映
+### Phase 2：メインシミュレータ移植＆責務分割（進行中）
+- [x] Step 2-1: 計算エンジン最適化（最小 DTO・ホットループ事前インデックス化・常時 O(1) ヒストグラム集計）・Web Worker 化（最新優先制御・同期フォールバック）・`airCalc` ストア・モダン 2 ペイン / クラシック縦並び（順序入替＆最小化）骨格
+- [x] Step 2-1: 実装備スロット行（`ItemSlotRow`）・`ItemTooltip` / `ShipTooltip` / `EnemyTooltip`・`itemUI` CSS 反映・設定画面ライブプレビュー
+- [ ] Step 2-2: 基地航空隊（旧 `AirbaseAll` / `Airbase` / `AirbaseTarget`）の分割移植
+- [ ] Step 2-3: 自艦隊・艦娘/装備リスト（`@tanstack/vue-virtual`・`vue-draggable-plus`・高速フィルタ）の分割移植
+- [ ] Step 2-4: 出撃先/敵編成（旧 `WorldList` / `EnemyFleetAll` / `EditableEnemyList`）の分割移植
+- [ ] Step 2-5: 計算結果詳細（旧 `MainResult`・機体別詳細・触接・対空砲火・航空戦・支援・夜襲）の分割移植
 - [ ] `v-dialog` 多用箇所を Drawer / Popover / クイック検索へ適宜整理
 - [ ] **【オーナー OK ゲート 2】**
 
@@ -235,3 +238,6 @@
 | 2026-12-26 | 数値表示フォントを `font-mono`（`JetBrains Mono`）からサンセリフ（`Inter`）＋ `tabular-nums` に統一（小サイズで `0` のドットが `8` に誤認されるため）。`SaveDataTabBar` の全タブ閉じで外部データ一括削除（`includeExternal`、デフォルト ON）にも対応 |
 | 2026-12-26 | トップ画面（`/`：`HomeView.vue`）をミニマル・ランチャー型（優先順位：制空権シミュレータ＞艦娘/装備管理＞おまけ＞サイト設定＞みんなの編成、`neutral` でも視認性を保つ定型機能カラー適用＋更新履歴ダイジェスト＋引き継ぎ/サイト連携タブ切替）として実装（未移行メニューはモック表示）。`AppHeader` の仮 Vuetify ロゴ（`src/assets/logo.svg`）を削除しテキスト表記へ整理（正式ロゴ差し替え用 TODO 記載）、`/` と `/aircalc` のナビアクティブ状態を分離 |
 | 2026-12-26 | 好きな艦娘（推し艦・秘書艦）を設定して背景表示や設定画面サンプル表示等に活用する機能は、共通の艦娘選択 UI と全画面・10 テーマが揃う Phase 4 の仕上げとして実装する方針を記録（既存の攻略用 `bookmarkedShipIds` とは役割を分離する想定） |
+| 2026-12-26 | Phase 2 Step 2-1 完了：計算エンジンを `src/classes/aerialCombat/simulationRunner.ts` へ純粋化・高速化（`JSON.stringify` 廃止・最小 DTO・ホットループ事前インデックス化・常時 O(1) `slotHistogram` 集計）し、Web Worker（`airCalc.worker.ts` / `airCalcWorkerClient.ts`・最新優先キャンセル・同期フォールバック）へ切り出し。`@tanstack/vue-virtual` と `vue-draggable-plus` を導入。`SiteSetting.airCalcLayout`（`'modern'` / `'legacy'`）と `itemUI` CSS（`src/styles/item-ui.css`・`!important` なし）を追加。`useAirCalcStore`（`shallowRef` + `markRaw`・明示コマンド API・Undo/Redo 連動）・`ItemSlotRow`・各 Tooltip・設定画面ライブプレビュー・`/aircalc` 実データ接続骨格（モダン 2 ペイン / クラシック縦並び＋`VueDraggable` 順序入替＋最小化）を実装。固定乱数一致テストで旧アルゴリズムと 100% 一致・100,000 回 573.8ms を確認 |
+| 2026-12-26 | デフォルト計算回数を 5,000 → **10,000 回**へ引き上げ（`DEFAULT_SIMULATION_COUNT = 10000`）。`SiteSetting.simulationCountMigratedTo10k` フラグを導入し、v6 移行時（初回読込時）に 10,000 以下だった既存設定を 1 回限り 10,000 回へ自動補正（10,000 超や移行後の手動変更値は保護）。次セッションは Step 2-2（実装備スロット編集 UI・共通装備ピッカー基盤・基地航空隊完全移植）から再開 |
+| 2026-12-26 | Step 2-1 レビュー指摘対応：①編集の履歴・自動保存を計算完了から切り離し、計算が破棄されても編集を失わない構造へ変更（`runCalculation` が入力抽出直後に `commitEdit`） ②計算画面の再読込判定を `editedDate` 比較から `saveData.externalDeckRevisions`（他タブ同期・競合反映・復元時のみ加算）＋ `airCalcStore.syncMainDeck()` へ変更。**外部の内容で編成を差し替える処理を追加するときは `markDecksReplacedExternally` を必ず呼ぶ** ③Undo/Redo の対象を常にメイン編成へ統一 ④Worker の生成・読込失敗時も同期実行へフォールバック ⑤基地の装備行は防空札のときだけ防空制空値を表示、陣形選択は旧版同様に全陣形を表示 ⑥旧アルゴリズム一致テストのマスタキー誤り（対空・雷装等が 0 になっていた）を修正し、確保〜喪失の全状態を通す 3 ケースへ拡張、`tests/airCalcStore.test.ts` を追加。`npm test` 291/291・`vue-tsc`・`eslint` エラー 0 |

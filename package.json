@@ -15,6 +15,7 @@
     "deploy": "gh-pages -d dist"
   },
   "dependencies": {
+    "@tanstack/vue-virtual": "^3.14.4",
     "axios": "^1.18.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -30,6 +31,7 @@
     "tailwind-merge": "^3.0.2",
     "uuid": "^9.0.1",
     "vue": "^3.5.13",
+    "vue-draggable-plus": "^0.6.1",
     "vue-i18n": "^11.1.2",
     "vue-router": "^4.5.0"
   },

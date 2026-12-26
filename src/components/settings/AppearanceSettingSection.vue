@@ -2,13 +2,49 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import IconTranslate from '~icons/mdi/translate';
+import Item from '@/classes/item/item';
+import ItemMaster from '@/classes/item/itemMaster';
+import type { MasterItem } from '@/classes/interfaces/master';
 import { type SupportedLocale } from '@/i18n';
+import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
+import ItemSlotRow from '@/components/item/ItemSlotRow.vue';
 import { UiInput, UiSeparator, UiSwitch } from '@/components/ui';
 
 const { t } = useI18n();
+const masterStore = useMasterStore();
 const settingStore = useSettingStore();
 const setting = computed(() => settingStore.setting);
+
+function buildPreviewItem(
+  masterId: number,
+  fallback: MasterItem,
+  opts: { slot: number; remodel: number; level: number; deathRate: number },
+): Item {
+  const real = masterStore.items.find((v) => v.id === masterId);
+  const master = real ?? new ItemMaster(fallback);
+  const it = new Item({ master, slot: opts.slot, remodel: opts.remodel, level: opts.level });
+  it.deathRate = opts.deathRate;
+  return it;
+}
+
+const previewItems = computed(() => [
+  buildPreviewItem(
+    55,
+    { id: 55, name: '紫電改二', type: 6, itype: 6, antiAir: 9, canRemodel: 1 },
+    { slot: 18, remodel: 6, level: 100, deathRate: 0 },
+  ),
+  buildPreviewItem(
+    52,
+    { id: 52, name: '流星改', type: 8, itype: 8, torpedo: 13, antiAir: 2, canRemodel: 1 },
+    { slot: 24, remodel: 0, level: 100, deathRate: 14 },
+  ),
+  buildPreviewItem(
+    30,
+    { id: 30, name: '21号対空電探', type: 13, itype: 11, antiAir: 4, scout: 4, canRemodel: 1 },
+    { slot: 0, remodel: 4, level: 0, deathRate: 0 },
+  ),
+]);
 
 const popUpDraft = ref(String(setting.value.popUpCount));
 
@@ -122,6 +158,24 @@ function commitPopUpCount(): void {
           :disabled="!setting.showDeathRateIndicator"
           :label="t('Setting.図形で区別')"
           @update:model-value="(val) => settingStore.patchSetting({ isGraphicModeDeathRateIndicator: val })"
+        />
+      </div>
+
+      <!-- Live preview using real ItemSlotRow component -->
+      <div
+        class="mt-1 flex max-w-sm flex-col gap-0.5 rounded-md border border-border-subtle bg-elevated/60 p-2"
+        data-item-ui-scope
+        :data-item-ui-border="setting.itemUI.border ? 'true' : 'false'"
+        :data-item-ui-bold="setting.itemUI.bold ? 'true' : 'false'"
+        :data-item-ui-radius="setting.itemUI.radius ? 'true' : 'false'"
+      >
+        <div class="mb-1 text-[10px] font-medium text-text-muted">{{ t('UI.プレビュー') }}</div>
+        <ItemSlotRow
+          v-for="(item, idx) in previewItems"
+          :key="item.data.id || idx"
+          :item="item"
+          :index="idx"
+          readonly
         />
       </div>
     </div>

@@ -1,6 +1,7 @@
 import { onBeforeUnmount, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import i18n from '@/i18n';
+import { useAirCalcStore } from '@/stores/airCalc';
 import { useSaveDataStore } from '@/stores/saveData';
 import { useUiStore } from '@/stores/ui';
 
@@ -22,6 +23,7 @@ function hasOpenModal(): boolean {
  */
 export function useGlobalShortcuts(): void {
   const route = useRoute();
+  const airCalcStore = useAirCalcStore();
   const saveDataStore = useSaveDataStore();
   const ui = useUiStore();
 
@@ -58,13 +60,9 @@ export function useGlobalShortcuts(): void {
     if (!deckId) return;
 
     if (event.code === 'KeyZ' && saveDataStore.canUndo) {
-      void saveDataStore.undoDeck(deckId).then((restored) => {
-        if (restored) saveDataStore.setCalcManager(restored);
-      });
+      void airCalcStore.undo();
     } else if (event.code === 'KeyY' && saveDataStore.canRedo) {
-      void saveDataStore.redoDeck(deckId).then((restored) => {
-        if (restored) saveDataStore.setCalcManager(restored);
-      });
+      void airCalcStore.redo();
     }
   }
 

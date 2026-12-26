@@ -7,11 +7,13 @@ export type ThemeColor = 'neutral' | 'blue' | 'red' | 'green' | 'yellow';
 export type ThemeMode = 'light' | 'dark';
 export type DensityMode = 'comfortable' | 'compact';
 export type ShipBannerStyle = 'remodel' | 'banner';
+export type AirCalcLayout = 'modern' | 'legacy';
 
 const VALID_THEME_COLORS = new Set<ThemeColor>(['neutral', 'blue', 'red', 'green', 'yellow']);
 const VALID_THEME_MODES = new Set<ThemeMode>(['light', 'dark']);
 const VALID_DENSITY_MODES = new Set<DensityMode>(['comfortable', 'compact']);
 const VALID_SHIP_BANNER_STYLES = new Set<ShipBannerStyle>(['remodel', 'banner']);
+const VALID_AIR_CALC_LAYOUTS = new Set<AirCalcLayout>(['modern', 'legacy']);
 
 export function isThemeColor(value: unknown): value is ThemeColor {
   return typeof value === 'string' && VALID_THEME_COLORS.has(value as ThemeColor);
@@ -27,6 +29,10 @@ export function isDensityMode(value: unknown): value is DensityMode {
 
 export function isShipBannerStyle(value: unknown): value is ShipBannerStyle {
   return typeof value === 'string' && VALID_SHIP_BANNER_STYLES.has(value as ShipBannerStyle);
+}
+
+export function isAirCalcLayout(value: unknown): value is AirCalcLayout {
+  return typeof value === 'string' && VALID_AIR_CALC_LAYOUTS.has(value as AirCalcLayout);
 }
 
 /** 旧 SiteSetting.themeDetail（6 種）を新 10 テーマの (color, mode) へ後方互換マッピングする */
@@ -95,6 +101,9 @@ export interface CardProudItemPick {
  * 保存済みの seenFeatureNoticeId と違う利用者にだけ赤点が出る。
  */
 export const FEATURE_NOTICE_ID = 'fleet-statics-renewal';
+
+/** 制空計算シミュレーション回数のデフォルト値 */
+export const DEFAULT_SIMULATION_COUNT = 10000;
 
 /** 装備一覧のステータスフィルタで選べるキー。未知のキーはどの装備とも一致せず一覧が空になる */
 const ITEM_STATUS_FILTER_KEYS = new Set([
@@ -181,6 +190,9 @@ export default class SiteSetting {
   /** v3 艦娘バナー表示スタイル */
   public shipBannerStyle: ShipBannerStyle;
 
+  /** v3 メインシミュレータレイアウト */
+  public airCalcLayout: AirCalcLayout;
+
   /** サイドバー固定表示 */
   public fixedDrawer: boolean;
 
@@ -222,6 +234,9 @@ export default class SiteSetting {
 
   /** シミュ回数 */
   public simulationCount: number;
+
+  /** v6 移行時に 10,000 回以下だった設定を 10,000 回へ 1 回限り補正済みか */
+  public simulationCountMigratedTo10k: boolean;
 
   /** 司令部レベル */
   public admiralLevel: number;
@@ -361,7 +376,8 @@ export default class SiteSetting {
       this.isMinimizedEnemy = !!setting.isMinimizedEnemy;
       this.isMinimizedResult = !!setting.isMinimizedResult;
       this.isMinimizedDescription = !!setting.isMinimizedDescription;
-      this.simulationCount = setting.simulationCount ? setting.simulationCount : 5000;
+      this.simulationCount = setting.simulationCount ? setting.simulationCount : DEFAULT_SIMULATION_COUNT;
+      this.simulationCountMigratedTo10k = Boolean(setting.simulationCountMigratedTo10k);
       this.admiralLevel = setting.admiralLevel ? setting.admiralLevel : 120;
       this.userName = setting.userName ? setting.userName : '';
       this.themeDetail = setting.themeDetail ? setting.themeDetail : 'dark';
@@ -370,6 +386,7 @@ export default class SiteSetting {
       this.themeMode = isThemeMode(setting.themeMode) ? setting.themeMode : mappedTheme.mode;
       this.densityMode = isDensityMode(setting.densityMode) ? setting.densityMode : 'compact';
       this.shipBannerStyle = isShipBannerStyle(setting.shipBannerStyle) ? setting.shipBannerStyle : 'remodel';
+      this.airCalcLayout = isAirCalcLayout(setting.airCalcLayout) ? setting.airCalcLayout : 'modern';
       this.visibleItemStockAllCount = !!setting.visibleItemStockAllCount;
       this.isShipView2Line = !!setting.isShipView2Line;
       this.isShow12Ships = setting.isShow12Ships ?? true;
@@ -460,7 +477,8 @@ export default class SiteSetting {
       this.isMinimizedEnemy = false;
       this.isMinimizedResult = false;
       this.isMinimizedDescription = false;
-      this.simulationCount = 5000;
+      this.simulationCount = DEFAULT_SIMULATION_COUNT;
+      this.simulationCountMigratedTo10k = true;
       this.admiralLevel = 120;
       this.userName = '';
       this.themeDetail = 'dark';
@@ -468,6 +486,7 @@ export default class SiteSetting {
       this.themeMode = 'dark';
       this.densityMode = 'compact';
       this.shipBannerStyle = 'remodel';
+      this.airCalcLayout = 'modern';
       this.visibleItemStockAllCount = false;
       this.isShipView2Line = false;
       this.isShow12Ships = true;

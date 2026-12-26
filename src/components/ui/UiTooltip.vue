@@ -5,18 +5,23 @@ import { cn } from '@/lib/utils';
 interface Props {
   text?: string;
   side?: 'top' | 'right' | 'bottom' | 'left';
+  delayDuration?: number;
+  disabled?: boolean;
   class?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   text: '',
   side: 'top',
+  delayDuration: undefined,
+  disabled: false,
   class: '',
 });
 </script>
 
 <template>
-  <TooltipRoot>
+  <slot v-if="props.disabled" />
+  <TooltipRoot v-else :delay-duration="props.delayDuration">
     <TooltipTrigger as-child>
       <slot />
     </TooltipTrigger>

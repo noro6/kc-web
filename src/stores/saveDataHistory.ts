@@ -76,6 +76,24 @@ export function markDeckHistorySaved(
   return nextHistories;
 }
 
+export function seedDeckHistoryInMap(
+  histories: ReadonlyMap<string, DeckHistoryState>,
+  deckId: string,
+  initialManager: CalcManager,
+  force = false,
+): { nextHistories: Map<string, DeckHistoryState>; changed: boolean } {
+  if (!force && histories.has(deckId)) {
+    return { nextHistories: new Map(histories), changed: false };
+  }
+  const nextHistories = new Map(histories);
+  nextHistories.set(deckId, {
+    items: [cloneDeep(initialManager)],
+    index: 0,
+    savedIndex: 0,
+  });
+  return { nextHistories, changed: true };
+}
+
 export function deleteDeckHistories(
   histories: ReadonlyMap<string, DeckHistoryState>,
   deckIds: readonly string[],

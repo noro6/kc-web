@@ -318,6 +318,28 @@ describe('Pinia stores (Phase 1 / Dexie v6)', () => {
     await settingStore.loadSetting(emptyMem.db);
     ok(emptyMem.store.has('setting'));
 
+    // v6 移行時 10,000 回補正: 1) 10,000 以下（5,000）は 10,000 へ補正＆フラグ永続化
+    const lowSimMem = createMemorySettingDb({ id: 'setting', simulationCount: 5000 } as SiteSetting);
+    await settingStore.loadSetting(lowSimMem.db);
+    equal(settingStore.setting.simulationCount, 10000);
+    equal(settingStore.setting.simulationCountMigratedTo10k, true);
+    equal(lowSimMem.store.get('setting')?.simulationCount, 10000);
+    equal(lowSimMem.store.get('setting')?.simulationCountMigratedTo10k, true);
+
+    // 2) 10,000 超（25,000）は維持＆フラグ永続化
+    const highSimMem = createMemorySettingDb({ id: 'setting', simulationCount: 25000 } as SiteSetting);
+    await settingStore.loadSetting(highSimMem.db);
+    equal(settingStore.setting.simulationCount, 25000);
+    equal(settingStore.setting.simulationCountMigratedTo10k, true);
+    equal(highSimMem.store.get('setting')?.simulationCount, 25000);
+    equal(highSimMem.store.get('setting')?.simulationCountMigratedTo10k, true);
+
+    // 3) 移行後にユーザーが 3,000 へ変更して再読込した場合は維持される
+    await settingStore.patchSetting({ simulationCount: 3000 }, lowSimMem.db, false);
+    await settingStore.loadSetting(lowSimMem.db);
+    equal(settingStore.setting.simulationCount, 3000);
+    equal(settingStore.setting.simulationCountMigratedTo10k, true);
+
     const brokenMem = createMemorySettingDb(undefined, true);
     await settingStore.loadSetting(brokenMem.db);
     equal(settingStore.disabledDatabase, true);

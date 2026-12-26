@@ -21,6 +21,7 @@ import IconFolderOutline from '~icons/mdi/folder-outline';
 import IconShapeOutline from '~icons/mdi/shape-outline';
 import { THEME_COLOR_OPTIONS, THEME_MODE_OPTIONS, useTheme } from '@/composables/useTheme';
 import type { SupportedLocale } from '@/i18n';
+import { useAirCalcStore } from '@/stores/airCalc';
 import { useMasterStore } from '@/stores/master';
 import { useSaveDataStore } from '@/stores/saveData';
 import { useSettingStore } from '@/stores/setting';
@@ -33,6 +34,7 @@ const emit = defineEmits<{
 
 const route = useRoute();
 const { t } = useI18n();
+const airCalcStore = useAirCalcStore();
 const masterStore = useMasterStore();
 const saveDataStore = useSaveDataStore();
 const settingStore = useSettingStore();
@@ -90,17 +92,13 @@ function handleSaveAs(): void {
 }
 
 async function handleUndo(): Promise<void> {
-  const deckId = saveDataStore.mainDeckId;
-  if (!deckId || !saveDataStore.canUndo) return;
-  const restored = await saveDataStore.undoDeck(deckId);
-  if (restored) saveDataStore.setCalcManager(restored);
+  if (!saveDataStore.canUndo) return;
+  await airCalcStore.undo();
 }
 
 async function handleRedo(): Promise<void> {
-  const deckId = saveDataStore.mainDeckId;
-  if (!deckId || !saveDataStore.canRedo) return;
-  const restored = await saveDataStore.redoDeck(deckId);
-  if (restored) saveDataStore.setCalcManager(restored);
+  if (!saveDataStore.canRedo) return;
+  await airCalcStore.redo();
 }
 </script>
 

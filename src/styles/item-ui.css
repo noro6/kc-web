@@ -1,0 +1,179 @@
+/* Equipment slot row appearance (synced with SiteSetting.itemUI without !important) */
+.kc-item-slot {
+  --item-type-border: color-mix(in oklch, var(--border-strong) 80%, transparent);
+  --item-type-glow: transparent;
+  --item-type-glow-hover: color-mix(in oklch, var(--accent) 14%, transparent);
+  border-style: solid;
+  border-width: 0 0 1px 0;
+  border-color: color-mix(in oklch, var(--border-subtle) 85%, transparent);
+  border-radius: 0;
+  box-shadow: inset 0 0 22px var(--item-type-glow);
+  transition: background-color 120ms ease, box-shadow 140ms ease, border-color 120ms ease;
+}
+
+.kc-item-slot:hover {
+  box-shadow: inset 0 0 24px var(--item-type-glow-hover);
+}
+
+/* Global itemUI flags on <html> (and local override scope for live preview) */
+:is(html[data-item-ui-border='true'], [data-item-ui-scope][data-item-ui-border='true']) .kc-item-slot {
+  border-width: 1px;
+  border-color: var(--item-type-border);
+  margin: 1px 0;
+}
+
+:is(
+  html[data-item-ui-border='true'][data-item-ui-bold='true'],
+  [data-item-ui-scope][data-item-ui-border='true'][data-item-ui-bold='true']
+) .kc-item-slot {
+  border-width: 2px;
+}
+
+:is(
+  html[data-item-ui-border='true'][data-item-ui-radius='true'],
+  [data-item-ui-scope][data-item-ui-border='true'][data-item-ui-radius='true']
+) .kc-item-slot {
+  border-radius: 4px;
+}
+
+:is(
+  html[data-item-ui-border='true'][data-item-ui-bold='true'][data-item-ui-radius='true'],
+  [data-item-ui-scope][data-item-ui-border='true'][data-item-ui-bold='true'][data-item-ui-radius='true']
+) .kc-item-slot {
+  border-radius: 5px;
+}
+
+/* Explicit reset when a local preview disables borders while global has borders enabled */
+[data-item-ui-scope][data-item-ui-border='false'] .kc-item-slot {
+  border-width: 0 0 1px 0;
+  border-color: color-mix(in oklch, var(--border-subtle) 85%, transparent);
+  border-radius: 0;
+  margin: 0;
+}
+
+/* Equipment icon type color palette (ported from _legacy/src/css/common.css) */
+.kc-item-slot:is(.type-1, .type-2, .type-3, .type-7, .type-58) {
+  --item-type-border: rgb(247, 110, 110);
+  --item-type-glow: rgba(255, 0, 0, 0.14);
+  --item-type-glow-hover: rgba(255, 0, 0, 0.34);
+}
+
+.kc-item-slot:is(.type-4, .type-9, .type-19, .type-39, .type-40) {
+  --item-type-border: rgb(235, 185, 20);
+  --item-type-glow: rgba(255, 230, 50, 0.14);
+  --item-type-glow-hover: rgba(255, 230, 50, 0.34);
+}
+
+.kc-item-slot:is(.type-5, .type-8, .type-46) {
+  --item-type-border: rgb(90, 180, 245);
+  --item-type-glow: rgba(0, 190, 255, 0.14);
+  --item-type-glow-hover: rgba(0, 190, 255, 0.34);
+}
+
+.kc-item-slot:is(.type-6, .type-15, .type-16, .type-21, .type-38, .type-45, .type-56, .type-57) {
+  --item-type-border: rgb(90, 195, 110);
+  --item-type-glow: rgba(0, 235, 95, 0.14);
+  --item-type-glow-hover: rgba(0, 235, 95, 0.34);
+}
+
+.kc-item-slot:is(.type-10, .type-33, .type-43, .type-50, .type-51) {
+  --item-type-border: rgb(135, 200, 145);
+  --item-type-glow: rgba(86, 255, 122, 0.14);
+  --item-type-glow-hover: rgba(86, 255, 122, 0.34);
+}
+
+.kc-item-slot.type-11 {
+  --item-type-border: rgb(210, 150, 70);
+  --item-type-glow: rgba(210, 120, 20, 0.14);
+  --item-type-glow-hover: rgba(210, 120, 20, 0.34);
+}
+
+.kc-item-slot:is(.type-13, .type-14, .type-34) {
+  --item-type-border: rgb(175, 175, 175);
+  --item-type-glow: rgba(180, 180, 180, 0.18);
+  --item-type-glow-hover: rgba(180, 180, 180, 0.34);
+}
+
+.kc-item-slot:is(.type-17, .type-1700, .type-18, .type-22, .type-42) {
+  --item-type-border: rgb(110, 205, 245);
+  --item-type-glow: rgba(27, 187, 255, 0.14);
+  --item-type-glow-hover: rgba(27, 187, 255, 0.34);
+}
+
+.kc-item-slot:is(.type-20, .type-36, .type-52) {
+  --item-type-border: rgb(155, 165, 95);
+  --item-type-glow: rgba(155, 165, 95, 0.14);
+  --item-type-glow-hover: rgba(155, 165, 95, 0.34);
+}
+
+.kc-item-slot.type-23 {
+  --item-type-border: rgb(150, 125, 175);
+  --item-type-glow: rgba(150, 125, 175, 0.2);
+  --item-type-glow-hover: rgba(150, 125, 175, 0.38);
+}
+
+.kc-item-slot:is(.type-24, .type-27) {
+  --item-type-border: rgb(240, 130, 60);
+  --item-type-glow: rgba(240, 130, 60, 0.14);
+  --item-type-glow-hover: rgba(240, 130, 60, 0.34);
+}
+
+.kc-item-slot:is(.type-25, .type-54, .type-55, .type-59, .type-60) {
+  --item-type-border: rgb(128, 128, 128);
+  --item-type-glow: rgba(128, 128, 128, 0.18);
+  --item-type-glow-hover: rgba(128, 128, 128, 0.34);
+}
+
+.kc-item-slot:is(.type-26, .type-29) {
+  --item-type-border: rgb(205, 165, 100);
+  --item-type-glow: rgba(205, 165, 100, 0.14);
+  --item-type-glow-hover: rgba(205, 165, 100, 0.34);
+}
+
+.kc-item-slot.type-28 {
+  --item-type-border: rgb(140, 120, 170);
+  --item-type-glow: rgba(140, 120, 170, 0.14);
+  --item-type-glow-hover: rgba(140, 120, 170, 0.34);
+}
+
+.kc-item-slot.type-30 {
+  --item-type-border: rgb(135, 150, 75);
+  --item-type-glow: rgba(135, 150, 75, 0.14);
+  --item-type-glow-hover: rgba(135, 150, 75, 0.34);
+}
+
+.kc-item-slot:is(.type-12, .type-31) {
+  --item-type-border: rgb(245, 70, 70);
+  --item-type-glow: rgba(255, 55, 55, 0.14);
+  --item-type-glow-hover: rgba(255, 55, 55, 0.34);
+}
+
+.kc-item-slot.type-32 {
+  --item-type-border: rgb(155, 210, 115);
+  --item-type-glow: rgba(170, 225, 130, 0.15);
+  --item-type-glow-hover: rgba(170, 225, 130, 0.34);
+}
+
+.kc-item-slot.type-35 {
+  --item-type-border: rgb(95, 195, 155);
+  --item-type-glow: rgba(95, 195, 155, 0.14);
+  --item-type-glow-hover: rgba(95, 195, 155, 0.34);
+}
+
+.kc-item-slot:is(.type-37, .type-41, .type-48, .type-49) {
+  --item-type-border: rgb(60, 170, 30);
+  --item-type-glow: rgba(53, 199, 17, 0.14);
+  --item-type-glow-hover: rgba(53, 199, 17, 0.34);
+}
+
+.kc-item-slot.type-44 {
+  --item-type-border: rgb(135, 215, 150);
+  --item-type-glow: rgba(36, 255, 91, 0.14);
+  --item-type-glow-hover: rgba(36, 255, 91, 0.34);
+}
+
+.kc-item-slot.type-47 {
+  --item-type-border: rgb(110, 135, 205);
+  --item-type-glow: rgba(0, 110, 255, 0.14);
+  --item-type-glow-hover: rgba(0, 110, 255, 0.34);
+}
