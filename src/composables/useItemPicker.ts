@@ -181,6 +181,7 @@ export function useItemPicker() {
       options.parent,
       options.slotIndex,
       options.catalogMode,
+      Boolean(options.batchMax && options.batchMax > 0),
     );
     baseItems.value = base;
     const types = getEnabledItemTypes(base);

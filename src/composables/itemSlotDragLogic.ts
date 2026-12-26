@@ -24,6 +24,10 @@ export interface ItemSlotDropResult {
 
 const LARGE_FLYING_BOAT_API_TYPE = 41;
 
+export function createRemovedSlotItem(source: ItemSlotContext): Item {
+  return new Item(source.dragSlot ? {} : { slot: source.item.fullSlot });
+}
+
 export function canDropItemToTarget(
   sourceItem: Item,
   targetParent: ItemSlotOwner | undefined,
@@ -101,7 +105,7 @@ export function resolveItemSlotDrop(
         target.item.remodel,
       );
       if (!canSwap) {
-        nextSourceItem = new Item(source.dragSlot ? {} : { slot: source.item.fullSlot });
+        nextSourceItem = createRemovedSlotItem(source);
       } else {
         let swapSlot: number | undefined;
         if (!source.dragSlot) {
@@ -132,7 +136,7 @@ export function resolveItemSlotDrop(
       nextSourceItem = new Item({ item: target.item });
     }
   } else {
-    nextSourceItem = new Item(source.dragSlot ? {} : { slot: source.item.fullSlot });
+    nextSourceItem = createRemovedSlotItem(source);
   }
 
   return {

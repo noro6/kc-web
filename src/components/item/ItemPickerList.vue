@@ -119,6 +119,8 @@ const virtualizer = useVirtualizer(computed(() => {
       if (kind === 'header') return 26;
       return kind === 'grid' ? 36 : singleHeight;
     },
+    // 行数が同じまま見出しの位置だけ変わったときも行の高さを計算し直させるため、毎回新しい関数を渡す
+    getItemKey: (index: number) => virtualRows.value[index]?.key ?? index,
     overscan: 10,
   };
 }));

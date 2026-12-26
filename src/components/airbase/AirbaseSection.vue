@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { VueDraggable } from 'vue-draggable-plus';
 import { useI18n } from 'vue-i18n';
 import IconAirplaneTakeoff from '~icons/mdi/airplane-takeoff';
@@ -294,7 +294,8 @@ function handleBulkUpdate(next: AirbaseInfo): void {
 async function captureAirbase(): Promise<void> {
   if (!captureRef.value) return;
   capturing.value = true;
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await nextTick();
+  await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   try {
     const canvas = await captureElement(captureRef.value);
     const imageType = settingStore.setting.imageType === 'png' ? 'png' : 'jpg';
@@ -481,7 +482,7 @@ async function captureAirbase(): Promise<void> {
 
     <!-- Capture target -->
     <!-- 画面幅に関係なく 3 部隊が横に並ぶ幅で撮影する -->
-    <div ref="captureRef" :class="capturing ? 'w-[75rem] bg-surface p-2' : ''">
+    <div ref="captureRef" :class="capturing ? 'w-[75rem] bg-surface p-2.5' : ''">
       <!-- Mobile active unit -->
       <div v-if="!capturing" class="md:hidden">
         <AirbaseUnitCard

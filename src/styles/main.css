@@ -115,6 +115,10 @@ html[data-density='compact'] {
   font-size: var(--density-text);
 }
 
+[data-kc-capturing='true'] .kc-capture-hide {
+  display: none;
+}
+
 /* UI overlay / popup motions (Reka UI Presence waits for animationend) */
 :root {
   --ease-ui-out: cubic-bezier(0.16, 1, 0.3, 1);

@@ -163,20 +163,23 @@ function commitPopUpCount(): void {
 
       <!-- Live preview using real ItemSlotRow component -->
       <div
-        class="mt-1 flex max-w-sm flex-col gap-0.5 rounded-md border border-border-subtle bg-elevated/60 p-2"
+        class="mt-1 flex max-w-sm flex-col rounded-md border border-border-subtle bg-elevated/60 p-2"
         data-item-ui-scope
         :data-item-ui-border="setting.itemUI.border ? 'true' : 'false'"
         :data-item-ui-bold="setting.itemUI.bold ? 'true' : 'false'"
         :data-item-ui-radius="setting.itemUI.radius ? 'true' : 'false'"
       >
         <div class="mb-1 text-[10px] font-medium text-text-muted">{{ t('UI.プレビュー') }}</div>
-        <ItemSlotRow
-          v-for="(item, idx) in previewItems"
-          :key="item.data.id || idx"
-          :item="item"
-          :index="idx"
-          readonly
-        />
+        <div class="flex flex-col">
+          <div class="kc-item-slot-top-divider" aria-hidden="true"></div>
+          <ItemSlotRow
+            v-for="(item, idx) in previewItems"
+            :key="item.data.id || idx"
+            :item="item"
+            :index="idx"
+            readonly
+          />
+        </div>
       </div>
     </div>
 

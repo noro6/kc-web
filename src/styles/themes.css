@@ -17,7 +17,7 @@ html[data-theme-mode='light'] {
 
   /* KanColle air state & equipment semantic colors (light) */
   --air-as-plus: oklch(0.53 0.15 152);
-  --air-as: oklch(0.52 0.14 235);
+  --air-as: oklch(0.6 0.16 128);
   --air-ap: oklch(0.58 0.12 85);
   --air-ad: oklch(0.59 0.15 55);
   --air-ai: oklch(0.53 0.19 25);
@@ -38,7 +38,7 @@ html[data-theme-mode='dark'] {
 
   /* KanColle air state & equipment semantic colors (dark) */
   --air-as-plus: oklch(0.76 0.15 152);
-  --air-as: oklch(0.74 0.13 235);
+  --air-as: oklch(0.79 0.16 128);
   --air-ap: oklch(0.82 0.12 92);
   --air-ad: oklch(0.76 0.15 55);
   --air-ai: oklch(0.7 0.18 25);

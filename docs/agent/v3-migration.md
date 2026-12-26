@@ -154,7 +154,7 @@
 
 ## 7. 段階ロードマップと現在進捗
 
-- **現在ステータス**: `Phase 2 進行中（Step 2-2 完了・次は Step 2-3 から再開）`
+- **現在ステータス**: `Phase 2 進行中（Step 2-3 完了・次は Step 2-4 から再開）`
 
 ### Phase 0：基盤構築 ＋ デザイン＆10 テーマ PoC（完了・承認済み）
 - [x] 旧 Vue 2 UI を `_legacy/` へ退避し、`tsconfig` / `vite` / `eslint` 対象外に設定
@@ -179,7 +179,7 @@
 - [x] Step 2-1: 計算エンジン最適化（最小 DTO・ホットループ事前インデックス化・常時 O(1) ヒストグラム集計）・Web Worker 化（最新優先制御・同期フォールバック）・`airCalc` ストア・モダン 2 ペイン / クラシック縦並び（順序入替＆最小化）骨格
 - [x] Step 2-1: 実装備スロット行（`ItemSlotRow`）・`ItemTooltip` / `ShipTooltip` / `EnemyTooltip`・`itemUI` CSS 反映・設定画面ライブプレビュー
 - [x] Step 2-2: 基地航空隊（旧 `AirbaseAll` / `Airbase` / `AirbaseTarget`）・実装備スロット編集（搭載数・改修値・熟練度・D&D）・共通装備ピッカー基盤（`@tanstack/vue-virtual`・比較・ブラックリスト・プリセット）の分割移植
-- [ ] Step 2-3: 自艦隊・艦娘/装備リスト（`@tanstack/vue-virtual`・`vue-draggable-plus`・高速フィルタ）の分割移植
+- [x] Step 2-3: 自艦隊・艦娘/装備リスト（`@tanstack/vue-virtual`・`vue-draggable-plus`・高速フィルタ）の分割移植
 - [ ] Step 2-4: 出撃先/敵編成（旧 `WorldList` / `EnemyFleetAll` / `EditableEnemyList`）の分割移植
 - [ ] Step 2-5: 計算結果詳細（旧 `MainResult`・機体別詳細・触接・対空砲火・航空戦・支援・夜襲）の分割移植
 - [ ] `v-dialog` 多用箇所を Drawer / Popover / クイック検索へ適宜整理
@@ -243,3 +243,5 @@
 | 2026-12-26 | Step 2-1 レビュー指摘対応：①編集の履歴・自動保存を計算完了から切り離し、計算が破棄されても編集を失わない構造へ変更（`runCalculation` が入力抽出直後に `commitEdit`） ②計算画面の再読込判定を `editedDate` 比較から `saveData.externalDeckRevisions`（他タブ同期・競合反映・復元時のみ加算）＋ `airCalcStore.syncMainDeck()` へ変更。**外部の内容で編成を差し替える処理を追加するときは `markDecksReplacedExternally` を必ず呼ぶ** ③Undo/Redo の対象を常にメイン編成へ統一 ④Worker の生成・読込失敗時も同期実行へフォールバック ⑤基地の装備行は防空札のときだけ防空制空値を表示、陣形選択は旧版同様に全陣形を表示 ⑥旧アルゴリズム一致テストのマスタキー誤り（対空・雷装等が 0 になっていた）を修正し、確保〜喪失の全状態を通す 3 ケースへ拡張、`tests/airCalcStore.test.ts` を追加。`npm test` 291/291・`vue-tsc`・`eslint` エラー 0 |
 | 2026-12-26 | Phase 2 Step 2-2 完了：①`UiDialog` に `hideHeader` / `bodyClass` 追加、`airCalc` ストアに基地クリップボード状態追加 ②装備スロット D&D ロジック（`itemSlotDragLogic.ts`・`useItemSlotDrag.ts`）と `ItemSlotRow.vue` 完全編集化（搭載数・改修値・熟練度 Popover、特効タグ、D&D 交換/移動/Ctrl コピー、Popover/D&D 中 Tooltip 抑止） ③共通装備ピッカー基盤（`itemPickerFilter.ts`・`useItemPicker.ts`・`@tanstack/vue-virtual` 対応の `ItemPickerList` ほか 8 分割コンポーネント：比較/ブラックリスト/在庫確認/プリセット含む） ④Airbase 系 7 コンポーネント分割移植（`AirStatusResultBar` / `AirbaseTargetDialog` / `AirbaseBulkUpdateDialog` / `AirbaseClipboardDialog` / `AirbaseDetailDialog`（軽量 SVG 残機数ヒストグラム＆触接ドーナツ）/ `AirbaseUnitCard` / `AirbaseSection`）を `AirCalculatorView.vue` に接続し、旧 `CalcAirbasePreviewSection.vue` を削除 ⑤3 言語 `UI.*` キー同期・`tests/itemSlotDrag.test.ts` & `tests/itemPickerFilter.test.ts` 追加。`npm test` 304/304・`vue-tsc`・`eslint` 全 0 エラー確認済み（次は Step 2-3 自艦隊・艦娘リスト移植） |
 | 2026-12-26 | Step 2-2 レビュー指摘対応・旧機能パリティ確保：①基地詳細に旧版の火力計算（陸偵補正・触接・特効・クリティカル・残機数分布、内訳ツールチップ）を復元。計算は `src/classes/aerialCombat/airstrikeDamage.ts` へ純粋化（計算式は無変更） ②詳細画面の編集は `useAirbaseDetail.ts` の作業コピーで再計算し、閉じたときにだけ編成へ反映 ③画像保存を `src/lib/captureElement.ts` へ集約（`html2canvas` が読めない OKLCH を撮影時だけ rgba へ置換）。**画面の画像保存は必ずこれを使う** ④装備ピッカーの並べ替えパネル・絞り込みチップ・スマホ用シート・検索語保持・補強増設の比較元を復元し、一覧を行 / グリッドの部品へ分割 ⑤計算完了後も画面が古い結果のままになる不具合を修正。Vue 3.4 以降の `computed` は同じ参照を返すと下流へ通知しないため、**計算結果が書き戻されるインスタンスを `calcRevision` 経由で読むときは `computed` ではなく `toRef(() => …)` を使う**（基地だけはストア側で参照を更新） |
+| 2026-12-27 | Phase 2 Step 2-3 完了：①`airCalc` ストアに `renewFleetReferences`（艦隊・艦娘・装備・連合艦隊の参照更新）および艦娘・艦隊クリップボード状態を追加、`itemPickerFilter` の艦娘一括配備時に補強増設装備も母集団へ含めるよう対応 ②純粋ロジック＆composable 層整備（`shipDragLogic` / `useShipDrag` / `fleetMutations` / `fleetWarnings` / `shipPickerFilter` / `useShipPicker` / `useAutoEquip`） ③共通艦娘ピッカー 5 部品（`@tanstack/vue-virtual`・`ResizeObserver` 自動列数・`UiDrawer` 詳細絞り込み・お気に入り編集）、`ShipTooltip` 旧版パリティ完全化、`ShipCard`（`remodel` / `banner` 切替・ステータス編集・装備スロット D&D・艦娘スワップ D&D・装備置き場）、`FleetInfoBar` / `FleetDetailDialog` / `FleetStatusPanel`（遠征チェッカー）、`AutoEquipDialog`、補助ダイアログ 6 種（一括設定・艦娘/艦隊クリップボード・お札一括更新・艦隊名・`gkcoi` 画像出力）、`FleetUnitPanel` / `FleetSection` を分割移植し、`AirCalculatorView.vue` に接続（旧 `CalcFleetPreviewSection.vue` 削除） ④3 言語 `UI.*` キー同期、単体テスト追加（`shipPickerFilter` / `fleetMutations` / `fleetWarnings` / `shipDragLogic` ほか）。`npm test` 338/338・`vue-tsc --noEmit`・`npm run lint` 全 0 エラー確認済み（次は Step 2-4 出撃先/敵編成移植） |
+| 2026-12-27 | Step 2-3 レビュー指摘対応・旧機能パリティ確保：①数値入力を `UiNumberInput`（`src/lib/numberInput.ts`）へ共通化。打鍵ごとの補正で値を打ち込めない不具合を解消し、**補正が必要な数値入力欄は `UiInput type="number"` ではなく必ずこれを使う** ②`ShipCard` のステータス編集を `ShipStatusEditor` へ分離（未変更なら履歴・再計算を発生させない。開閉だけで Lv99 以下の耐久改修が失われる旧版由来の不具合も解消） ③`@tanstack/vue-virtual` は行数が同じだと行高を再計算しないため、**行高が混在する一覧では `getItemKey` を options の `computed` 内で毎回生成して渡す** ④スマホ幅の艦隊撮影で艦隊情報が写らない問題、画像出力タブの選択内容・生成画像の消失、艦娘 ID 975 の配置演出、回転翼機フィルタの無効化、空の艦娘クリップボード、艦隊名の無変更確定・IME 確定、12 隻表示時の随伴艦隊タブを修正。`npm test` 350/350・`vue-tsc --noEmit`・`eslint` エラー 0 |

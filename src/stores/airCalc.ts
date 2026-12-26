@@ -12,7 +12,9 @@ import CalcManager from '@/classes/calcManager';
 import BattleInfo from '@/classes/enemy/battleInfo';
 import EnemyFleet from '@/classes/enemy/enemyFleet';
 import FleetInfo from '@/classes/fleet/fleetInfo';
+import type Fleet from '@/classes/fleet/fleet';
 import Optimizer from '@/classes/fleet/optimizer';
+import type Ship from '@/classes/fleet/ship';
 import type ShipStock from '@/classes/fleet/shipStock';
 import type ItemStock from '@/classes/item/itemStock';
 import SaveData from '@/classes/saveData/saveData';
@@ -37,6 +39,25 @@ function renewAirbaseReferences(info: AirbaseInfo): AirbaseInfo {
   return Object.assign(clone(info), { airbases });
 }
 
+/**
+ * 計算結果は既存インスタンスへ書き戻されるため、艦隊・艦娘・装備の参照も浅く複製して下流の computed / props へ通知する。
+ */
+export function renewFleetReferences(info: FleetInfo): FleetInfo {
+  const fleets = info.fleets.map((fleet) => {
+    const ships = fleet.ships.map((ship) => Object.assign(clone(ship), {
+      items: ship.items.map((item) => clone(item)),
+      exItem: clone(ship.exItem),
+    }));
+    return Object.assign(clone(fleet), { ships });
+  });
+  const unionFleet = info.unionFleet
+    ? Object.assign(clone(info.unionFleet), {
+      ships: (fleets[0]?.ships ?? []).concat(fleets[1]?.ships ?? []),
+    })
+    : undefined;
+  return Object.assign(clone(info), { fleets, unionFleet });
+}
+
 export const useAirCalcStore = defineStore('airCalc', () => {
   // Vue 3 Proxy による計算・DataClone 障害を避けるため shallowRef + markRaw で保持
   const calcManager = shallowRef<CalcManager>(markRaw(new CalcManager()));
@@ -56,8 +77,10 @@ export const useAirCalcStore = defineStore('airCalc', () => {
   const pendingRecalcAfterDrag = ref(false);
   let pendingHistoryAfterDrag = false;
 
-  // セッション内一時保持の基地クリップボード
+  // セッション内一時保持の基地・艦娘・艦隊クリップボード
   const tempAirbaseList = shallowRef<Airbase[]>([]);
+  const tempShipList = shallowRef<Ship[]>([]);
+  const tempFleetList = shallowRef<Fleet[]>([]);
 
   let indicatorTimer: ReturnType<typeof setTimeout> | null = null;
   let activeRunToken = 0;
@@ -129,6 +152,7 @@ export const useAirCalcStore = defineStore('airCalc', () => {
 
       applySimulationOutput(manager, output);
       manager.airbaseInfo = renewAirbaseReferences(manager.airbaseInfo);
+      manager.fleetInfo = renewFleetReferences(manager.fleetInfo);
       lastDurationMs.value = output.durationMs;
       lastSimulationCount.value = output.maxCount;
       moreCalculateRequested.value = isMoreRun;
@@ -382,6 +406,38 @@ export const useAirCalcStore = defineStore('airCalc', () => {
     tempAirbaseList.value = [];
   }
 
+  function pushTempShip(ship: Ship): void {
+    tempShipList.value = [...tempShipList.value, markRaw(cloneDeep(ship))];
+  }
+
+  function deleteTempShip(index: number): void {
+    tempShipList.value = tempShipList.value.filter((_, i) => i !== index);
+  }
+
+  function clearTempShipList(): void {
+    tempShipList.value = [];
+  }
+
+  function pushTempFleet(fleet: Fleet): void {
+    tempFleetList.value = [...tempFleetList.value, markRaw(cloneDeep(fleet))];
+  }
+
+  function pushTempFleets(fleets: Fleet[]): void {
+    if (!fleets.length) return;
+    tempFleetList.value = [
+      ...tempFleetList.value,
+      ...fleets.map((f) => markRaw(cloneDeep(f))),
+    ];
+  }
+
+  function deleteTempFleet(index: number): void {
+    tempFleetList.value = tempFleetList.value.filter((_, i) => i !== index);
+  }
+
+  function clearTempFleetList(): void {
+    tempFleetList.value = [];
+  }
+
   return {
     calcManager,
     loadedDeckId,
@@ -394,6 +450,8 @@ export const useAirCalcStore = defineStore('airCalc', () => {
     lastError,
     isDragging,
     tempAirbaseList,
+    tempShipList,
+    tempFleetList,
     loadDeck,
     clearLoadedDeck,
     syncMainDeck,
@@ -411,5 +469,12 @@ export const useAirCalcStore = defineStore('airCalc', () => {
     pushTempAirbase,
     pushTempAirbases,
     clearTempAirbaseList,
+    pushTempShip,
+    deleteTempShip,
+    clearTempShipList,
+    pushTempFleet,
+    pushTempFleets,
+    deleteTempFleet,
+    clearTempFleetList,
   };
 });

@@ -15,7 +15,55 @@ import { serializeCalcManagerToString, type DeckRecord } from '../src/classes/sa
 import TabSync from '../src/classes/tabSync';
 import { AirCalcWorkerClient } from '../src/lib/airCalcWorkerClient';
 import type { SaveDataDbLike } from '../src/lib/database';
-import { useAirCalcStore } from '../src/stores/airCalc';
+import { FLEET_TYPE } from '../src/classes/const';
+import Fleet from '../src/classes/fleet/fleet';
+import FleetInfo from '../src/classes/fleet/fleetInfo';
+import Ship from '../src/classes/fleet/ship';
+import ShipMaster from '../src/classes/fleet/shipMaster';
+import type { MasterShip } from '../src/classes/interfaces/master';
+import { renewFleetReferences, useAirCalcStore } from '../src/stores/airCalc';
+
+function makeShipMaster(partial: Partial<MasterShip>): ShipMaster {
+  return new ShipMaster({
+    id: 1,
+    album: 1,
+    type: 2,
+    name: 'A',
+    yomi: 'あ',
+    s_count: (partial.slots ?? []).length,
+    slots: [],
+    final: 1,
+    orig: 1,
+    ver: 1,
+    range: 1,
+    type2: 1,
+    hp: 30,
+    hp2: 35,
+    max_hp: 40,
+    fire: 50,
+    torpedo: 50,
+    anti_air: 50,
+    armor: 50,
+    luck: 10,
+    max_luck: 50,
+    min_scout: 10,
+    scout: 30,
+    min_asw: 20,
+    asw: 60,
+    min_avoid: 30,
+    avoid: 70,
+    speed: 10,
+    before: 0,
+    next_lv: 0,
+    sort: 1,
+    fuel: 15,
+    ammo: 20,
+    blueprints: 0,
+    reports: 0,
+    catapults: 0,
+    ...partial,
+  });
+}
 import { useMasterStore } from '../src/stores/master';
 import { useSaveDataStore } from '../src/stores/saveData';
 import { useSettingStore } from '../src/stores/setting';
@@ -196,6 +244,46 @@ describe('useAirCalcStore', () => {
     equal(historyCount(), 2);
     equal(saveDataStore.isDeckEdited('deck-2'), true);
     equal(saveDataStore.deckHistories.get('deck-2')?.index, 1);
+  });
+
+  it('renewFleetReferences で艦隊・艦娘・装備・連合艦隊の参照を更新する', () => {
+    const master = makeShipMaster({ id: 1, name: 'A', type: 2, slots: [0, 0], s_count: 2 });
+    const item = new Item({ master: new ItemMaster({ id: 2, name: 'gun', type: 1, itype: 1 }) });
+    const info = new FleetInfo({
+      isUnion: true,
+      fleetType: FLEET_TYPE.CTF,
+      fleets: [new Fleet({ ships: [new Ship({ master, items: [item] })] }), new Fleet()],
+    });
+
+    const renewed = renewFleetReferences(info);
+    ok(renewed !== info);
+    ok(renewed.fleets[0] !== info.fleets[0]);
+    ok(renewed.fleets[0].ships[0] !== info.fleets[0].ships[0]);
+    ok(renewed.fleets[0].ships[0].items[0] !== info.fleets[0].ships[0].items[0]);
+    ok(renewed.unionFleet !== info.unionFleet);
+    equal(renewed.unionFleet?.ships[0], renewed.fleets[0].ships[0]);
+  });
+
+  it('艦娘・艦隊クリップボードの追加・削除・クリアが動作する', () => {
+    const airCalcStore = useAirCalcStore();
+    const ship = new Ship({ master: makeShipMaster({ id: 1, name: 'A', type: 2 }) });
+    const fleet = new Fleet({ ships: [ship] });
+
+    airCalcStore.pushTempShip(ship);
+    equal(airCalcStore.tempShipList.length, 1);
+    airCalcStore.deleteTempShip(0);
+    equal(airCalcStore.tempShipList.length, 0);
+    airCalcStore.pushTempShip(ship);
+    airCalcStore.clearTempShipList();
+    equal(airCalcStore.tempShipList.length, 0);
+
+    airCalcStore.pushTempFleet(fleet);
+    airCalcStore.pushTempFleets([fleet]);
+    equal(airCalcStore.tempFleetList.length, 2);
+    airCalcStore.deleteTempFleet(0);
+    equal(airCalcStore.tempFleetList.length, 1);
+    airCalcStore.clearTempFleetList();
+    equal(airCalcStore.tempFleetList.length, 0);
   });
 });
 

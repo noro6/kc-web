@@ -4,7 +4,7 @@ import { defineStore } from 'pinia';
 import CellMaster, { type RawCell } from '@/classes/enemy/cellMaster';
 import EnemyMaster from '@/classes/enemy/enemyMaster';
 import ShipMaster from '@/classes/fleet/shipMaster';
-import ShipValidation from '@/classes/fleet/shipValidation';
+import ShipValidation, { type ShipValidationMasterProvider } from '@/classes/fleet/shipValidation';
 import type * as Master from '@/classes/interfaces/master';
 import ItemMaster from '@/classes/item/itemMaster';
 import { useStockStore } from './stock';
@@ -61,6 +61,20 @@ export const useMasterStore = defineStore('master', () => {
     return list;
   });
 
+  let validationSnapshot: ShipValidationMasterProvider = {
+    equipShips: equipShips.value,
+    shipTypes: shipTypes.value,
+    exSlotEquipShips: exSlotEquipShips.value,
+  };
+
+  function syncValidationSnapshot(): void {
+    validationSnapshot = {
+      equipShips: equipShips.value,
+      shipTypes: shipTypes.value,
+      exSlotEquipShips: exSlotEquipShips.value,
+    };
+  }
+
   function applyMasterPayload(master: Master.Master): void {
     const nextItems: ItemMaster[] = [];
     for (let i = 0; i < (master.items?.length ?? 0); i += 1) {
@@ -86,6 +100,7 @@ export const useMasterStore = defineStore('master', () => {
     exSlotEquipShips.value = master.api_mst_equip_exslot_ship ?? {};
     equipShips.value = master.api_mst_equip_ship ?? {};
     shipTypes.value = master.api_mst_stype ?? [];
+    syncValidationSnapshot();
     worlds.value = master.worlds ?? [];
     maps.value = master.maps ?? [];
     cellInfos.value = master.cells ?? [];
@@ -104,11 +119,8 @@ export const useMasterStore = defineStore('master', () => {
    * ShipValidation のマスタプロバイダをこのストアへ接続する
    */
   function connectShipValidation(): void {
-    ShipValidation.configureMasterProvider(() => ({
-      equipShips: equipShips.value,
-      shipTypes: shipTypes.value,
-      exSlotEquipShips: exSlotEquipShips.value,
-    }));
+    syncValidationSnapshot();
+    ShipValidation.configureMasterProvider(() => validationSnapshot);
   }
 
   async function loadMasterData(fetcher: MasterFetcher = defaultMasterFetcher): Promise<void> {

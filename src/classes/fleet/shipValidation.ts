@@ -16,6 +16,30 @@ const emptyMasterProvider = (): ShipValidationMasterProvider => ({
   exSlotEquipShips: {},
 });
 
+const EXPANDED_ITEM_TYPE_SET = new Set<number>(Const.EXPANDED_ITEM_TYPE);
+
+let cachedShipTypesRef: MasterShipType[] | null = null;
+let cachedShipTypesLength = -1;
+let cachedShipTypeEquipMap = new Map<number, Set<number>>();
+
+function hasOwn(obj: Record<number, unknown> | null | undefined, key: number): boolean {
+  return obj != null && Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+function getShipTypeEquipSet(shipTypes: MasterShipType[], shipTypeId: number): Set<number> | undefined {
+  if (cachedShipTypesRef !== shipTypes || cachedShipTypesLength !== shipTypes.length) {
+    const nextMap = new Map<number, Set<number>>();
+    for (let i = 0; i < shipTypes.length; i += 1) {
+      const entry = shipTypes[i];
+      nextMap.set(entry.api_id, new Set<number>(entry.api_equip_type));
+    }
+    cachedShipTypesRef = shipTypes;
+    cachedShipTypesLength = shipTypes.length;
+    cachedShipTypeEquipMap = nextMap;
+  }
+  return cachedShipTypeEquipMap.get(shipTypeId);
+}
+
 let masterProvider: () => ShipValidationMasterProvider = emptyMasterProvider;
 
 /**
@@ -85,57 +109,51 @@ export default class ShipValidation {
      * 1: 装備可能カテゴリID
      * [1, 2, 3]: 装備可能カテゴリIDに対応する装備IDの配列、nullの場合、このカテゴリの装備は全て装備可能
      */
-    let apiEquipType: { [key: number]: number[] | null } | undefined = equipShips[ship.id]?.api_equip_type;
-    if (!apiEquipType) {
-      /**
-       * api_mst_stype から取得
-       * 例: { api_id: 1, api_name: '海防艦', api_equip_type: [1, 2, 3] } の配列
-       * api_id: 艦種ID
-       * api_name: 艦種名
-       * api_equip_type: 装備可能カテゴリIDの数値配列。数値配列なので、個別装備の情報は持っていない
-       */
-      const normal = shipTypes.find((v) => v.api_id === ship.type);
-      if (normal) {
-        apiEquipType = {};
-        // 通常艦種装備可能カテゴリから取得した場合は全て許可 => 元の作りが装備種別IDの配列なので、個別装備の情報がない
-        normal.api_equip_type.forEach((v) => {
-          // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-          apiEquipType![v] = null;
-        });
+    const customEquipType = equipShips[ship.id]?.api_equip_type;
+    let hasType = false;
+    let allowedItemIds: number[] | null = null;
+    if (customEquipType) {
+      hasType = hasOwn(customEquipType, item.apiTypeId);
+      if (hasType) {
+        allowedItemIds = customEquipType[item.apiTypeId] ?? null;
       }
+    } else {
+      /**
+       * api_mst_stype から事前インデックス化した Set を参照
+       * 通常艦種装備可能カテゴリは装備種別IDのみの定義なので個別装備制限はない
+       */
+      hasType = getShipTypeEquipSet(shipTypes, ship.type)?.has(item.apiTypeId) ?? false;
+    }
+
+    // 通常スロットで装備種別が許可されていない場合は補強増設を含めすべて不可
+    if (!hasType) {
+      return false;
     }
 
     // 補強増設枠かどうか
     if (slotIndex === Const.EXPAND_SLOT_INDEX) {
       /**
-       * api_ship_ids: 装備IDに対応する艦娘IDの配列、nullの場合はとりあえず装備不可
-       * api_stypes: 装備IDに対応する艦種ID（駆逐、海防...）の配列、nullの場合はとりあえず装備不可
-       * api_ctypes: 装備IDに対応する艦型ID（白露型、Fletcher級...）の配列、nullの場合はとりあえず装備不可
+       * api_ship_ids: 装備IDに対応する艦娘IDのマップ、nullの場合は該当なし
+       * api_stypes: 装備IDに対応する艦種ID（駆逐、海防...）のマップ、nullの場合は該当なし
+       * api_ctypes: 装備IDに対応する艦型ID（白露型、Fletcher級...）のマップ、nullの場合は該当なし
        * api_req_level: 装備IDに対応する最低限必要な改修値、このキーがない場合は制限なし
        */
       const exSlot = exSlotEquipShips[item.id];
       if (exSlot) {
-        const apiShipIds = Object.keys(exSlot.api_ship_ids || {});
-        const apiStypes = Object.keys(exSlot.api_stypes || {});
-        const apiCtypes = Object.keys(exSlot.api_ctypes || {});
-        let isOK = apiShipIds.includes(`${ship.id}`) || apiStypes.includes(`${ship.type}`) || apiCtypes.includes(`${ship.type2}`);
-        // 敗者復活 => タービンが stype:99 なのでようわからんけどそれ。ただし、海防艦のように api_equip_type に存在していなければアウト
-        isOK = isOK || (apiStypes.includes('99') && Object.keys(apiEquipType || {}).some((v) => v === `${item.apiTypeId}`));
+        // stype:99 はタービン等の特例（通常装備種別に存在する条件は上でチェック済み）
+        const isOK = hasOwn(exSlot.api_ship_ids, ship.id)
+          || hasOwn(exSlot.api_stypes, ship.type)
+          || hasOwn(exSlot.api_ctypes, ship.type2)
+          || hasOwn(exSlot.api_stypes, 99);
         if (isOK) {
           // 改修条件 => api_req_level がないか、またはちゃんと上回っているか
-          if (!exSlot.api_req_level || remodel >= exSlot.api_req_level) {
-            // 通常スロットで装備可能な装備種別かどうかもチェック
-            // 補強増設は通常装備できないものを特別に装備可能にするが、
-            // そもそも装備種別自体が許可されていないものは装備不可
-            if (Object.keys(apiEquipType || {}).includes(`${item.apiTypeId}`)) {
-              return true;
-            }
-          }
-          return false;
+          return !exSlot.api_req_level || remodel >= exSlot.api_req_level;
         }
       }
-      // 補強増設可能装備で絞る
-      apiEquipType = Object.fromEntries(Object.entries(apiEquipType || {}).filter(([key]) => Const.EXPANDED_ITEM_TYPE.includes(Number(key))));
+      // 補強増設可能装備種別で絞る
+      if (!EXPANDED_ITEM_TYPE_SET.has(item.apiTypeId)) {
+        return false;
+      }
     }
 
     // スロット番号制限チェック
@@ -150,20 +168,7 @@ export default class ShipValidation {
       }
     }
 
-    // 最終チェック
-    // 1. ちゃんと装備種別IDのキーがあるか
-    if (apiEquipType && Object.keys(apiEquipType).find((v) => v === `${item.apiTypeId}`)) {
-      // 2. 装備種別IDのキーがある場合はその装備種別IDの配列に装備IDが含まれているか
-      const itemIds = apiEquipType?.[item.apiTypeId];
-      if (itemIds) {
-        // 3. 装備種別IDの配列に該当の装備IDが含まれているか
-        return itemIds.includes(item.id);
-      }
-      // null なら問題なし
-      return true;
-    }
-
-    // 装備種別IDのキーすらない場合は終わり
-    return false;
+    // 個別装備IDリストがある場合は含まれているか、null なら問題なし
+    return allowedItemIds ? allowedItemIds.includes(item.id) : true;
   }
 }

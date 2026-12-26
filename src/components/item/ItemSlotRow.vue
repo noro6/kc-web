@@ -71,6 +71,7 @@ const slotPopoverOpen = ref(false);
 const slotDraft = ref(0);
 const remodelPopoverOpen = ref(false);
 const levelPopoverOpen = ref(false);
+const hoveringDeathIndicator = ref(false);
 const dragOverState = ref<'allowed' | 'forbidden' | null>(null);
 let dragEnterDepth = 0;
 
@@ -146,6 +147,7 @@ const tooltipDisabled = computed(() =>
   || setting.value.disabledItemTooltip
   || isNoItem.value
   || anyPopoverOpen.value
+  || hoveringDeathIndicator.value
   || drag.isAnyDragging.value,
 );
 
@@ -156,8 +158,9 @@ const slotClass = computed(() => [
   isNoItem.value ? 'text-text-muted' : 'text-text-primary',
   props.readonly ? 'cursor-default' : 'cursor-pointer',
   props.item.noStock ? 'ring-1 ring-inset ring-status-danger/40' : '',
-  dragOverState.value === 'allowed' ? 'bg-status-info-soft ring-2 ring-inset ring-status-info' : '',
-  dragOverState.value === 'forbidden' ? 'bg-status-danger-soft ring-2 ring-inset ring-status-danger' : '',
+  dragOverState.value === 'allowed' ? 'kc-drag-allowed' : '',
+  dragOverState.value === 'forbidden' ? 'kc-drag-forbidden' : '',
+  drag.isAnyDragging.value ? '[&>*]:pointer-events-none' : '',
 ]);
 
 const slotDraftInput = computed({
@@ -169,6 +172,20 @@ const slotDraftInput = computed({
     }
   },
 });
+
+watch(deathIndicatorClass, (val) => {
+  if (!val) hoveringDeathIndicator.value = false;
+});
+
+watch(
+  () => drag.isAnyDragging.value,
+  (dragging) => {
+    if (!dragging) {
+      dragEnterDepth = 0;
+      dragOverState.value = null;
+    }
+  },
+);
 
 watch(slotPopoverOpen, (open) => {
   if (open) {
@@ -236,6 +253,7 @@ function onDragEnter(e: DragEvent): void {
   dragEnterDepth += 1;
   const evaluation = drag.evaluateDrop(props.itemParent, props.index, effectiveSourceId.value);
   if (evaluation === 'allowed' || evaluation === 'forbidden') {
+    e.preventDefault();
     dragOverState.value = evaluation;
     if (e.dataTransfer) {
       e.dataTransfer.dropEffect = evaluation === 'allowed' ? (e.ctrlKey ? 'copy' : 'move') : 'none';
@@ -262,6 +280,7 @@ function onDragOver(e: DragEvent): void {
 }
 
 function onDragLeave(): void {
+  if (!drag.isAnyDragging.value) return;
   dragEnterDepth = Math.max(0, dragEnterDepth - 1);
   if (dragEnterDepth === 0) {
     dragOverState.value = null;
@@ -269,11 +288,11 @@ function onDragLeave(): void {
 }
 
 function onDrop(e: DragEvent): void {
+  if (props.readonly || !drag.isAnyDragging.value) return;
   e.preventDefault();
   e.stopPropagation();
   dragEnterDepth = 0;
   dragOverState.value = null;
-  if (props.readonly) return;
   drag.performDrop(buildContext(), e.ctrlKey, (next) => emit('update:item', next));
   drag.finishDrag();
 }
@@ -306,16 +325,16 @@ function onDragEnd(): void {
       @dragend="onDragEnd"
     >
       <!-- Slot count / Expand icon -->
-      <span v-if="!props.dense" class="flex w-5 shrink-0 items-center justify-end text-[10px] text-text-secondary tabular-nums">
-        <template v-if="props.isExpandSlot">
+      <span v-if="!props.dense" class="flex w-5 shrink-0 items-center justify-end text-[10px] font-medium text-text-secondary tabular-nums">
+        <span v-if="props.isExpandSlot" class="inline-flex h-5 w-full items-center justify-end pr-0.5">
           <IconCancel v-if="!props.isReleased" class="h-3.5 w-3.5 text-text-muted" />
           <IconWrench v-else class="h-3.5 w-3.5 text-text-muted" />
-        </template>
+        </span>
         <UiPopover v-else-if="canEditSlot" v-model:open="slotPopoverOpen" align="start" side="bottom" class="w-48 p-2.5">
           <template #trigger>
             <button
               type="button"
-              class="inline-flex h-5 w-5 cursor-pointer items-center justify-end rounded pr-0.5 text-[10px] font-medium text-text-secondary hover:bg-subtle hover:text-text-primary tabular-nums"
+              class="inline-flex h-5 w-full cursor-pointer items-center justify-end rounded pr-0.5 text-[10px] font-medium text-text-secondary hover:bg-subtle hover:text-text-primary tabular-nums"
               @click.stop
             >
               {{ props.item.fullSlot }}
@@ -343,9 +362,12 @@ function onDragEnd(): void {
             />
           </div>
         </UiPopover>
-        <template v-else-if="props.item.data.isPlane || props.item.fullSlot > 0">
+        <span
+          v-else-if="props.item.data.isPlane || props.item.fullSlot > 0"
+          class="inline-flex h-5 w-full items-center justify-end pr-0.5"
+        >
           {{ props.item.fullSlot }}
-        </template>
+        </span>
       </span>
 
       <!-- Icon -->
@@ -369,12 +391,12 @@ function onDragEnd(): void {
       </span>
 
       <!-- Remodel -->
-      <template v-if="!isNoItem && (!props.readonly || props.item.remodel > 0) && (props.item.remodel > 0 || !props.dense)">
+      <template v-if="!isNoItem && !props.isEnemy && (!props.dense || props.item.remodel > 0)">
         <UiPopover v-if="canEditRemodel" v-model:open="remodelPopoverOpen" align="end" side="bottom" class="w-auto p-1.5">
           <template #trigger>
             <button
               type="button"
-              class="inline-flex h-5 w-7 shrink-0 cursor-pointer items-center justify-end gap-0.5 rounded px-0.5 text-[10px] font-medium hover:bg-subtle tabular-nums"
+              class="inline-flex h-5 w-8 shrink-0 cursor-pointer items-center justify-start gap-0.5 rounded px-0.5 text-[10px] font-medium hover:bg-subtle tabular-nums"
               :class="[
                 remodelColorClass,
                 props.item.remodel === 0 && !props.item.data.canRemodel ? 'opacity-0 group-hover/slot:opacity-100' : '',
@@ -401,85 +423,120 @@ function onDragEnd(): void {
           </div>
         </UiPopover>
         <span
-          v-else
-          class="inline-flex w-6 shrink-0 items-center justify-end gap-0.5 text-[10px] font-medium tabular-nums"
-          :class="[remodelColorClass, props.item.remodel === 0 ? 'opacity-35' : '']"
+          v-else-if="props.item.remodel > 0"
+          class="inline-flex h-5 w-8 shrink-0 items-center justify-start gap-0.5 px-0.5 text-[10px] font-medium tabular-nums"
+          :class="remodelColorClass"
         >
           <IconStar class="h-2.5 w-2.5 shrink-0" />
           <span>{{ props.item.remodel }}</span>
         </span>
+        <span v-else class="inline-block h-5 w-8 shrink-0" aria-hidden="true"></span>
       </template>
 
-      <!-- Proficiency -->
-      <template v-if="!isNoItem && props.item.data.isPlane && !props.isExpandSlot && (!props.readonly || props.item.level > 0)">
-        <UiPopover v-if="canEditLevel" v-model:open="levelPopoverOpen" align="end" side="bottom" class="w-auto p-1.5">
-          <template #trigger>
-            <button
-              type="button"
-              class="relative flex h-5 w-4 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-subtle"
-              @click.stop
-            >
-              <img
-                :src="assetUrl(`img/util/prof${props.item.levelAlt}.png`)"
-                alt=""
-                class="h-4 w-3 object-contain"
-                draggable="false"
-              />
-              <span class="pointer-events-none absolute -bottom-0.5 right-0 rounded bg-surface/90 px-0.5 text-[8px] font-semibold leading-none text-text-primary opacity-0 transition-opacity group-hover/slot:opacity-100 tabular-nums">
-                {{ props.item.level }}
-              </span>
-            </button>
-          </template>
-          <div class="grid grid-cols-5 gap-1 sm:flex sm:flex-row" @click.stop>
-            <button
-              v-for="lv in 9"
-              :key="lv - 1"
-              type="button"
-              class="relative flex h-9 w-8 cursor-pointer flex-col items-center justify-center rounded transition-colors hover:bg-subtle"
-              :class="props.item.level === Const.PROF_LEVEL_BORDER[lv - 1] ? 'bg-accent-soft ring-1 ring-accent' : ''"
-              @click="applyLevel(lv - 1)"
-            >
-              <img :src="assetUrl(`img/util/prof${lv - 1}.png`)" alt="" class="h-5 w-4 object-contain" />
-              <span class="text-[9px] font-bold leading-none text-text-primary tabular-nums">
-                {{ Const.PROF_LEVEL_BORDER[lv - 1] }}
-              </span>
-            </button>
-          </div>
-        </UiPopover>
-        <span v-else class="flex w-4 shrink-0 items-center justify-center">
+      <!-- Proficiency: reserve the column so remodel stars stay aligned on non-planes -->
+      <span
+        v-if="!isNoItem && !props.isEnemy && (!props.dense || props.item.data.isPlane)"
+        class="flex w-4 shrink-0 items-center justify-center"
+      >
+        <template v-if="props.item.data.isPlane && !props.isExpandSlot && (!props.readonly || props.item.level > 0)">
+          <UiPopover v-if="canEditLevel" v-model:open="levelPopoverOpen" align="end" side="bottom" class="w-auto p-1.5">
+            <template #trigger>
+              <button
+                type="button"
+                class="relative flex h-5 w-4 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-subtle"
+                @click.stop
+              >
+                <img
+                  :src="assetUrl(`img/util/prof${props.item.levelAlt}.png`)"
+                  alt=""
+                  class="h-4 w-3 object-contain"
+                  draggable="false"
+                />
+                <span class="pointer-events-none absolute -bottom-0.5 right-0 rounded bg-surface/90 px-0.5 text-[8px] font-semibold leading-none text-text-primary opacity-0 transition-opacity group-hover/slot:opacity-100 tabular-nums">
+                  {{ props.item.level }}
+                </span>
+              </button>
+            </template>
+            <div class="grid grid-cols-5 gap-1 sm:flex sm:flex-row" @click.stop>
+              <button
+                v-for="lv in 9"
+                :key="lv - 1"
+                type="button"
+                class="relative flex h-9 w-8 cursor-pointer flex-col items-center justify-center rounded transition-colors hover:bg-subtle"
+                :class="props.item.level === Const.PROF_LEVEL_BORDER[lv - 1] ? 'bg-accent-soft ring-1 ring-accent' : ''"
+                @click="applyLevel(lv - 1)"
+              >
+                <img :src="assetUrl(`img/util/prof${lv - 1}.png`)" alt="" class="h-5 w-4 object-contain" />
+                <span class="text-[9px] font-bold leading-none text-text-primary tabular-nums">
+                  {{ Const.PROF_LEVEL_BORDER[lv - 1] }}
+                </span>
+              </button>
+            </div>
+          </UiPopover>
           <img
+            v-else
             :src="assetUrl(`img/util/prof${props.item.levelAlt}.png`)"
             alt=""
             class="h-4 w-3 object-contain"
             draggable="false"
           />
-        </span>
-      </template>
+        </template>
+      </span>
 
       <!-- Death rate indicator / Remove button -->
       <span
-        v-if="!isNoItem && (deathIndicatorClass || !props.readonly)"
-        class="flex w-4 shrink-0 items-center justify-center [@media(hover:none)]:w-auto [@media(hover:none)]:flex-row-reverse"
+        v-if="!isNoItem"
+        class="flex w-4 shrink-0 items-center justify-center"
+        :class="!props.readonly ? '[@media(hover:none)]:w-auto [@media(hover:none)]:flex-row-reverse' : ''"
+        @pointerenter="deathIndicatorClass && (hoveringDeathIndicator = true)"
+        @pointerleave="hoveringDeathIndicator = false"
       >
-        <!-- ホバーできない端末では常に表示する -->
-        <button
-          v-if="!props.readonly"
-          type="button"
-          class="hidden h-4 w-4 cursor-pointer items-center justify-center rounded hover:bg-subtle group-hover/slot:inline-flex [@media(hover:none)]:inline-flex [@media(hover:none)]:h-6 [@media(hover:none)]:w-6"
-          :class="deathIndicatorClass || 'text-text-muted hover:text-text-primary'"
-          :aria-label="t('Common.削除')"
-          @click.stop="emit('remove', props.index)"
-        >
-          <IconClose class="h-3 w-3" />
-        </button>
+        <template v-if="!props.readonly">
+          <UiTooltip
+            :disabled="!deathIndicatorClass"
+            :text="`${t('Result.全滅率')} ${props.item.deathRate}%`"
+            :delay-duration="200"
+            side="top"
+          >
+            <button
+              type="button"
+              class="group/remove h-4 w-4 cursor-pointer items-center justify-center rounded hover:bg-subtle [@media(hover:none)]:inline-flex [@media(hover:none)]:h-6 [@media(hover:none)]:w-6"
+              :class="deathIndicatorClass ? ['inline-flex', deathIndicatorClass] : 'hidden text-text-muted hover:text-text-primary group-hover/slot:inline-flex'"
+              :aria-label="t('Common.削除')"
+              @click.stop="emit('remove', props.index)"
+            >
+              <template v-if="deathIndicatorClass">
+                <IconTriangle
+                  v-if="isTriangleIcon"
+                  class="block h-2.5 w-2.5 group-hover/remove:hidden [@media(hover:none)]:hidden"
+                />
+                <IconRecord
+                  v-else
+                  class="block h-3 w-3 group-hover/remove:hidden [@media(hover:none)]:hidden"
+                />
+                <IconClose class="hidden h-3 w-3 group-hover/remove:block [@media(hover:none)]:block" />
+              </template>
+              <IconClose v-else class="h-3 w-3" />
+            </button>
+          </UiTooltip>
+          <span
+            v-if="deathIndicatorClass"
+            class="hidden h-4 w-4 items-center justify-center [@media(hover:none)]:inline-flex"
+            :class="deathIndicatorClass"
+          >
+            <IconTriangle v-if="isTriangleIcon" class="h-2.5 w-2.5" />
+            <IconRecord v-else class="h-3 w-3" />
+          </span>
+        </template>
         <UiTooltip
-          v-if="deathIndicatorClass"
+          v-else-if="deathIndicatorClass"
           :text="`${t('Result.全滅率')} ${props.item.deathRate}%`"
+          :delay-duration="200"
           side="top"
         >
           <span
             class="inline-flex h-4 w-4 items-center justify-center"
-            :class="[deathIndicatorClass, !props.readonly ? 'group-hover/slot:hidden' : '']"
+            :class="deathIndicatorClass"
           >
             <IconTriangle v-if="isTriangleIcon" class="h-2.5 w-2.5" />
             <IconRecord v-else class="h-3 w-3" />

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import Airbase from '../src/classes/airbase/airbase';
+import Const from '../src/classes/const';
+import Ship from '../src/classes/fleet/ship';
+import ShipMaster from '../src/classes/fleet/shipMaster';
+import ShipValidation from '../src/classes/fleet/shipValidation';
 import Item from '../src/classes/item/item';
 import ItemMaster from '../src/classes/item/itemMaster';
 import type ItemStock from '../src/classes/item/itemStock';
@@ -126,6 +130,65 @@ describe('itemPickerFilter', () => {
       isMultiLine: false,
     });
     assert.deepEqual(byId.entries.map((e) => e.item.data.id), [180]);
+  });
+
+  it('includes expansion-slot-only items when ship batch mode is enabled', () => {
+    ShipValidation.configureMasterProvider(() => ({
+      shipTypes: [{ api_id: 2, api_name: '駆逐艦', api_equip_type: [1, 23] }],
+      equipShips: {},
+      exSlotEquipShips: { 43: { api_ship_ids: null, api_stypes: { 2: 1 }, api_ctypes: null } },
+    }));
+    const dd = new Ship({
+      master: new ShipMaster({
+        id: 1,
+        album: 1,
+        name: 'DD',
+        yomi: 'でぃ',
+        type: 2,
+        type2: 12,
+        s_count: 3,
+        slots: [0, 0, 0],
+        final: 1,
+        orig: 1,
+        ver: 1,
+        range: 1,
+        hp: 30,
+        hp2: 35,
+        max_hp: 40,
+        fire: 50,
+        torpedo: 50,
+        anti_air: 50,
+        armor: 50,
+        luck: 10,
+        max_luck: 50,
+        min_scout: 10,
+        scout: 30,
+        min_asw: 20,
+        asw: 60,
+        min_avoid: 30,
+        avoid: 70,
+        speed: 10,
+        before: 0,
+        next_lv: 0,
+        sort: 1,
+        fuel: 15,
+        ammo: 20,
+        blueprints: 0,
+        reports: 0,
+        catapults: 0,
+      }),
+    });
+    const normalGun = makeMaster({ id: 2, name: 'Gun', type: 1, itype: 1 });
+    const exItem = makeMaster({ id: 43, name: 'Damecon', type: 23, itype: 14 });
+    try {
+      const exOnlyBase = getBaseItemMasters([normalGun, exItem], dd, Const.EXPAND_SLOT_INDEX, false, false);
+      assert.deepEqual(exOnlyBase.map((m) => m.id), [43]);
+
+      const batchBase = getBaseItemMasters([normalGun, exItem], dd, 0, false, true);
+      assert.deepEqual(batchBase.map((m) => m.id).sort((a, b) => a - b), [2, 43]);
+    } finally {
+      ShipValidation.configureMasterProvider(() => ({ equipShips: {}, shipTypes: [], exSlotEquipShips: {} }));
+    }
   });
 
   it('expands stock in remodel descending order and subtracts used & batch items', () => {

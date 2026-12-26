@@ -30,6 +30,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   'update:open': [value: boolean];
+  openAutoFocus: [event: Event];
 }>();
 </script>
 
@@ -43,6 +44,7 @@ const emit = defineEmits<{
             'ui-dialog pointer-events-auto relative w-[min(92vw,32rem)] rounded-xl border border-border-strong bg-surface text-text-primary shadow-2xl focus:outline-none',
             props.class,
           )"
+          @open-auto-focus="(event) => emit('openAutoFocus', event)"
         >
           <header
             v-if="!props.hideHeader"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import {
   TooltipContent,
   TooltipPortal,
@@ -58,8 +58,20 @@ const props = withDefaults(defineProps<Props>(), {
   class: '',
 });
 
+const isOpen = ref(false);
 let frozenPoint: { x: number; y: number } | null = null;
 let focusTargetRect: DOMRect | null = null;
+
+watch(
+  () => props.disabled,
+  (disabled) => {
+    if (disabled) {
+      isOpen.value = false;
+      frozenPoint = null;
+      focusTargetRect = null;
+    }
+  },
+);
 
 function pointToRect(x: number, y: number): DOMRect {
   return {
@@ -94,6 +106,7 @@ const effectiveSideOffset = computed(() =>
 );
 
 function handlePointerMove(e: PointerEvent): void {
+  if (props.disabled) return;
   if (!props.followCursor || e.pointerType === 'touch') return;
   focusTargetRect = null;
   globalPointer.x = e.clientX;
@@ -103,6 +116,7 @@ function handlePointerMove(e: PointerEvent): void {
 }
 
 function handleFocus(e: FocusEvent): void {
+  if (props.disabled) return;
   if (!props.followCursor) return;
   const recentPointer = Date.now() - globalPointer.lastPointerAt < 100;
   if (!recentPointer && e.currentTarget instanceof Element) {
@@ -113,6 +127,10 @@ function handleFocus(e: FocusEvent): void {
 }
 
 function handleOpenChange(open: boolean): void {
+  if (props.disabled && open) {
+    isOpen.value = false;
+    return;
+  }
   if (!props.followCursor) return;
   if (open) {
     if (!focusTargetRect && globalPointer.hasValue) {
@@ -126,8 +144,12 @@ function handleOpenChange(open: boolean): void {
 </script>
 
 <template>
-  <slot v-if="props.disabled" />
-  <TooltipRoot v-else :delay-duration="props.delayDuration" @update:open="handleOpenChange">
+  <TooltipRoot
+    v-model:open="isOpen"
+    :disabled="props.disabled"
+    :delay-duration="props.delayDuration"
+    @update:open="handleOpenChange"
+  >
     <TooltipTrigger
       as-child
       :reference="triggerReference"
@@ -137,7 +159,7 @@ function handleOpenChange(open: boolean): void {
     >
       <slot />
     </TooltipTrigger>
-    <TooltipPortal>
+    <TooltipPortal v-if="!props.disabled">
       <TooltipContent
         :side="props.side"
         :align="props.align"

@@ -31,6 +31,17 @@ export function useAirbaseDetail() {
   let airbaseIndex = 0;
   let sourceMode = 0;
   let runToken = 0;
+  let recalcScheduled = false;
+
+  function scheduleRecalculate(): void {
+    if (recalcScheduled) return;
+    recalcScheduled = true;
+    queueMicrotask(() => {
+      if (!recalcScheduled) return;
+      recalcScheduled = false;
+      void recalculate();
+    });
+  }
 
   function rebuild(current: Airbase, items: Item[]): Airbase {
     // 全装備を外すと待機札になるため、再配備したときに元の札へ戻す
@@ -54,6 +65,7 @@ export function useAirbaseDetail() {
 
   function open(source: Airbase, index: number): void {
     runToken += 1;
+    recalcScheduled = false;
     airbaseIndex = index;
     sourceMode = source.mode;
     isDirty.value = false;
@@ -105,7 +117,7 @@ export function useAirbaseDetail() {
     items[slotIndex] = item;
     airbase.value = rebuild(current, items);
     isDirty.value = true;
-    void recalculate();
+    scheduleRecalculate();
   }
 
   /** 編集中の内容を反映した使用装備一覧（装備ピッカーの在庫計算用） */
@@ -115,6 +127,7 @@ export function useAirbaseDetail() {
 
   function close(): void {
     runToken += 1;
+    recalcScheduled = false;
     isCalculating.value = false;
     workerClient.dispose();
   }

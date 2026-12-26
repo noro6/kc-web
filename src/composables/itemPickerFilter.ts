@@ -231,11 +231,18 @@ export function getBaseItemMasters(
   parent: Ship | Airbase | Enemy,
   slotIndex: number,
   catalogMode = false,
+  isBatchMode = false,
 ): ItemMaster[] {
   const sorted = allMasters.slice().sort((a, b) => a.apiTypeId - b.apiTypeId);
   const isExpand = slotIndex === Const.EXPAND_SLOT_INDEX;
 
   if (parent instanceof Ship && parent.data.id) {
+    if (isBatchMode) {
+      return sorted.filter((item) => (
+        ShipValidation.isValidItem(parent.data, item, -1, 10)
+        || ShipValidation.isValidItem(parent.data, item, Const.EXPAND_SLOT_INDEX, 10)
+      ));
+    }
     return sorted.filter((item) => ShipValidation.isValidItem(parent.data, item, slotIndex, 10));
   }
 
@@ -436,7 +443,9 @@ export function buildItemPickerEntries(params: BuildItemPickerParams): {
   const word = state.keyword.trim().toUpperCase();
   const disabledDetailFilter = Boolean(word) || (isBatchMode && state.isCheckedOnly);
   const isBatchListMax = isBatchMode && batchList.length >= batchMax;
-  const currentBatchIndex = batchList.length === batchMax - 1 ? Const.EXPAND_SLOT_INDEX : batchList.length;
+  const currentBatchIndex = parent instanceof Ship && batchList.length === batchMax - 1
+    ? Const.EXPAND_SLOT_INDEX
+    : batchList.length;
 
   let result = baseItems.slice();
 

@@ -1,11 +1,12 @@
 /* Equipment slot row appearance (synced with SiteSetting.itemUI without !important) */
 .kc-item-slot {
+  --item-slot-divider: color-mix(in oklch, var(--border-strong) 60%, transparent);
   --item-type-border: color-mix(in oklch, var(--border-strong) 80%, transparent);
   --item-type-glow: transparent;
   --item-type-glow-hover: color-mix(in oklch, var(--accent) 14%, transparent);
   border-style: solid;
   border-width: 0 0 1px 0;
-  border-color: color-mix(in oklch, var(--border-subtle) 85%, transparent);
+  border-color: var(--item-slot-divider);
   border-radius: 0;
   box-shadow: inset 0 0 22px var(--item-type-glow);
   transition: background-color 120ms ease, box-shadow 140ms ease, border-color 120ms ease;
@@ -15,10 +16,41 @@
   box-shadow: inset 0 0 24px var(--item-type-glow-hover);
 }
 
-/* html2canvas renders inset box-shadow much darker than browsers; swap to a subtle flat tint during capture */
+/* Top divider above the first ship equipment slot; inset to match slot rows */
+.kc-item-slot-top-divider {
+  border-bottom: 1px solid color-mix(in oklch, var(--border-strong) 60%, transparent);
+}
+
+:is(html[data-item-ui-border='true'], [data-item-ui-scope][data-item-ui-border='true']) .kc-item-slot-top-divider {
+  display: none;
+}
+
+[data-item-ui-scope][data-item-ui-border='false'] .kc-item-slot-top-divider {
+  display: block;
+}
+
+/* Equipment slot D&D hover highlight (overrides unlayered inset box-shadow cleanly) */
+.kc-item-slot.kc-drag-allowed,
+.kc-item-slot.kc-drag-allowed:hover {
+  background-color: color-mix(in oklch, var(--status-info) 34%, transparent);
+  box-shadow: inset 0 0 0 2px var(--status-info);
+}
+
+.kc-item-slot.kc-drag-forbidden,
+.kc-item-slot.kc-drag-forbidden:hover {
+  background-color: color-mix(in oklch, var(--status-danger) 34%, transparent);
+  box-shadow: inset 0 0 0 2px var(--status-danger);
+}
+
+/* html2canvas renders inset box-shadow much darker than browsers; emulate the soft edge glow with layered linear-gradients */
 [data-kc-capturing='true'] .kc-item-slot {
   box-shadow: none;
-  background-color: color-mix(in srgb, var(--item-type-glow) 55%, transparent);
+  background-color: color-mix(in srgb, var(--item-type-glow) 18%, transparent);
+  background-image:
+    linear-gradient(to bottom, color-mix(in srgb, var(--item-type-glow) 65%, transparent) 0%, transparent 55%),
+    linear-gradient(to top, color-mix(in srgb, var(--item-type-glow) 65%, transparent) 0%, transparent 55%),
+    linear-gradient(to right, color-mix(in srgb, var(--item-type-glow) 75%, transparent) 0%, transparent 24px),
+    linear-gradient(to left, color-mix(in srgb, var(--item-type-glow) 75%, transparent) 0%, transparent 24px);
 }
 
 /* Global itemUI flags on <html> (and local override scope for live preview) */
@@ -52,7 +84,7 @@
 /* Explicit reset when a local preview disables borders while global has borders enabled */
 [data-item-ui-scope][data-item-ui-border='false'] .kc-item-slot {
   border-width: 0 0 1px 0;
-  border-color: color-mix(in oklch, var(--border-subtle) 85%, transparent);
+  border-color: var(--item-slot-divider);
   border-radius: 0;
   margin: 0;
 }

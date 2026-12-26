@@ -95,7 +95,7 @@ const targetLabel = computed(() => {
     <!-- Header row -->
     <div class="mb-1 flex items-center justify-between gap-1.5">
       <div class="airbase-drag-handle flex min-w-0 cursor-move items-center gap-0.5 select-none">
-        <IconDragVertical class="h-3.5 w-3.5 shrink-0 text-text-muted" />
+        <IconDragVertical class="kc-capture-hide h-3.5 w-3.5 shrink-0 text-text-muted" />
         <span class="truncate text-xs font-semibold text-text-primary">
           {{ t('Airbase.第x航空隊', { number: props.index + 1 }) }}
         </span>
@@ -111,7 +111,7 @@ const targetLabel = computed(() => {
       </button>
 
       <!-- Action buttons -->
-      <div class="ml-auto flex shrink-0 items-center gap-0.5">
+      <div class="kc-capture-hide ml-auto flex shrink-0 items-center gap-0.5">
         <UiTooltip :text="t('Airbase.基地航空隊詳細')" side="top">
           <UiButton
             variant="ghost"
@@ -150,7 +150,7 @@ const targetLabel = computed(() => {
           type="button"
           class="cursor-pointer whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] transition-colors disabled:cursor-not-allowed disabled:opacity-40"
           :disabled="!hasItem"
-          :class="props.airbase.mode === opt.value ? opt.activeClass : 'text-text-muted hover:bg-subtle hover:text-text-primary'"
+          :class="props.airbase.mode === opt.value ? opt.activeClass : 'kc-capture-hide text-text-muted hover:bg-subtle hover:text-text-primary'"
           @click="emit('change-mode', opt.value)"
         >
           {{ t(opt.labelKey) }}
@@ -167,7 +167,7 @@ const targetLabel = computed(() => {
         </span>
       </div>
 
-      <UiButton v-else variant="ghost" size="sm" class="h-6 px-2 text-[11px] text-accent" @click="emit('open-batch')">
+      <UiButton v-else variant="ghost" size="sm" class="kc-capture-hide h-6 px-2 text-[11px] text-accent" @click="emit('open-batch')">
         {{ t('ItemList.一括配備') }}
       </UiButton>
     </div>

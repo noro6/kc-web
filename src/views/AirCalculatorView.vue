@@ -9,6 +9,7 @@ import IconSync from '~icons/mdi/sync';
 import IconViewDashboardOutline from '~icons/mdi/view-dashboard-outline';
 import IconViewSequentialOutline from '~icons/mdi/view-sequential-outline';
 import type { AirCalcLayout } from '@/classes/siteSetting';
+import { useItemSlotDrag } from '@/composables/useItemSlotDrag';
 import { useAirCalcStore } from '@/stores/airCalc';
 import { useMasterStore } from '@/stores/master';
 import { useSaveDataStore } from '@/stores/saveData';
@@ -16,10 +17,10 @@ import { useSettingStore } from '@/stores/setting';
 import { useUiStore } from '@/stores/ui';
 import AirbaseSection from '@/components/airbase/AirbaseSection.vue';
 import CalcEnemyPreviewSection from '@/components/aircalc/CalcEnemyPreviewSection.vue';
-import CalcFleetPreviewSection from '@/components/aircalc/CalcFleetPreviewSection.vue';
 import CalcRemarksCard from '@/components/aircalc/CalcRemarksCard.vue';
 import CalcResultSummary from '@/components/aircalc/CalcResultSummary.vue';
 import SyncCurrentDataDialog from '@/components/aircalc/SyncCurrentDataDialog.vue';
+import FleetSection from '@/components/fleet/FleetSection.vue';
 import { UiButton, UiCard } from '@/components/ui';
 
 type SectionId =
@@ -43,6 +44,7 @@ const masterStore = useMasterStore();
 const saveDataStore = useSaveDataStore();
 const settingStore = useSettingStore();
 const ui = useUiStore();
+const itemDrag = useItemSlotDrag();
 
 const syncDialogOpen = ref(false);
 const sortMode = ref(false);
@@ -144,10 +146,32 @@ function handleOpenRecentDeck(): void {
     saveDataStore.activateDeck(sorted[0].id);
   }
 }
+
+function onWorkspaceDragOver(e: DragEvent): void {
+  if (!itemDrag.isAnyDragging.value) return;
+  e.preventDefault();
+  if (e.dataTransfer) {
+    e.dataTransfer.dropEffect = e.ctrlKey ? 'none' : 'move';
+  }
+}
+
+function onWorkspaceDrop(e: DragEvent): void {
+  if (!itemDrag.isAnyDragging.value) return;
+  e.preventDefault();
+  if (e.ctrlKey) {
+    itemDrag.finishDrag();
+    return;
+  }
+  itemDrag.removeDraggingItem(false);
+}
 </script>
 
 <template>
-  <div class="flex flex-col density-gap p-2.5 sm:p-3">
+  <div
+    class="flex min-h-full flex-col density-gap p-2.5 sm:p-3"
+    @dragover="onWorkspaceDragOver"
+    @drop="onWorkspaceDrop"
+  >
     <!-- Loading state -->
     <UiCard v-if="!masterStore.completed" compact>
       <div class="flex h-36 flex-col items-center justify-center gap-2 text-xs text-text-secondary">
@@ -251,7 +275,7 @@ function handleOpenRecentDeck(): void {
           <div class="flex min-w-0 flex-col density-gap lg:col-span-8 xl:col-span-9">
             <CalcRemarksCard />
             <AirbaseSection @open-sync="syncDialogOpen = true" />
-            <CalcFleetPreviewSection v-if="!isDefense" />
+            <FleetSection v-if="!isDefense" @open-sync="syncDialogOpen = true" />
           </div>
           <div class="flex min-w-0 flex-col density-gap lg:col-span-4 xl:col-span-3">
             <CalcEnemyPreviewSection />
@@ -291,10 +315,11 @@ function handleOpenRecentDeck(): void {
               @minimize="setMinimized('airbase-content', true)"
               @open-sync="syncDialogOpen = true"
             />
-            <CalcFleetPreviewSection
+            <FleetSection
               v-else-if="item.id === 'fleet-content' && !isDefense && !setting.isMinimizedFleet"
               show-minimize
               @minimize="setMinimized('fleet-content', true)"
+              @open-sync="syncDialogOpen = true"
             />
             <CalcEnemyPreviewSection
               v-else-if="item.id === 'enemy-content' && !setting.isMinimizedEnemy"
