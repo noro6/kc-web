@@ -1,0 +1,214 @@
+# Vue 3 / Vite / ヘッドレス UI 移行設計書（v3-modernize）
+
+別チャットの AI が本ファイルを読むだけで、決定事項・技術スタック・制約・現在進捗を引き継いで作業できるマスター設計書です。  
+**Phase 進行時や重要な方針変更時は、必ず本ファイルの「現在ステータス」「チェックリスト」「決定履歴」を更新してください。**
+
+---
+
+## 1. 概要・目的と確定方針
+
+- **目的**: Vue 2.6 + Vuetify 2.6 + Vuex 3 + Vue CLI 5 という旧技術スタックから、**Vue 3 + Vite + Pinia + ヘッドレス UI + Tailwind CSS v4** へ全面刷新し、UI/UX と AI 主導での長期保守性を引き上げる。
+- **脱 Vuetify**: Vuetify は廃止する（Vuetify 2 は Vue 3 / `@vue/compat` で動作せず、Vuetify 3 でも高密度 UI との思想ミスマッチや `!important` 上書きが再発しやすいため）。ヘッドレス UI（Reka UI / `shadcn-vue` 方式）＋ Tailwind CSS v4 / CSS 変数で統一する。
+- **UI/UX モダン刷新**: 現行の見た目を無理に維持せずモダンに刷新する。ただし大枠（**基地航空隊・艦娘/艦隊・敵を設定し、計算結果を出す**）と既存機能・データ互換は維持する。
+- **オーナー承認ゲート方式**: **最終的なデザイン・機能の OK 判定はオーナー（ユーザー）が行う。** 各 Phase 完了時にローカル起動した画面をオーナーに確認してもらい、フィードバック反映・OK 承認後に次 Phase へ進む。
+- **責務分離の徹底**: 移行と同時に巨大 SFC（例: 旧 `AdmiralCarteTab.vue` 3,898 行、`ItemList.vue` 3,599 行、`FleetAll.vue` 3,385 行、`ShipList.vue` 2,593 行、`Ships.vue` 2,271 行）を解体し、保守性の高い小モジュール構成へ刷新する。
+
+### 移行対象の現状規模（分岐時点の実測）
+
+| 項目 | 規模 |
+| --- | --- |
+| `.vue` ファイル | 91 本（約 58,210 行） |
+| `src/**/*.ts`（巨大データ・辞書除く） | 85 本（約 26,072 行） |
+| `src/store/index.ts` | 596 行 |
+| `src/router/index.ts` | 5 ルート |
+| `v-*` タグ | 63 種類（`v-dialog`: 105、`v-tooltip`: 112、`v-data-table`: 9、`v-range-slider`: 21、`v-expansion-panel`: 21、`v-menu`: 13、`v-pagination`: 4、`v-autocomplete`: 1） |
+| `mdi-*` アイコン | 221 種類 |
+| `$vuetify` JS API 参照 | 24 箇所（`theme.dark` 15、`lang.current` 5 等） |
+
+---
+
+## 2. 確定技術スタック
+
+| 領域 | 移行前（現行） | 移行後（確定） | 採用理由・補足 |
+| --- | --- | --- | --- |
+| フレームワーク | Vue 2.6（Options API） | **Vue 3.5+**（`<script setup lang="ts">`） | 細粒度リアクティビティが高密度・多箇所連動 UI に最適。既存挙動・i18n の移植ロスが最小 |
+| ビルドツール | Vue CLI 5（Webpack 5） | **Vite** | 起動・HMR・ビルドの高速化。脆弱性パッチ用 `overrides` の負担を解消 |
+| 型検査 | TypeScript 4.9（`tsc`） | **TypeScript 5 + `vue-tsc`** | **テンプレート内まで完全型検査**し、AI がコードを書いても実行時エラーを機械検出 |
+| 状態管理 | Vuex 3 | **Pinia** | 責務別に 4〜5 ストアへ分割。TS 型推論と保守性が大幅向上 |
+| ルーティング | Vue Router 3 | **Vue Router 4** | 既存 5 ルート（`/`, `/aircalc`, `/manager`, `/list`, `/extra`）を継承 |
+| 多言語（i18n） | Vue I18n 8 | **Vue I18n 9+** | 既存 `src/lib/lang/Translations{JP,EN,CN}.ts` と KC3Kai 動的マージを継続 |
+| スタイリング | SCSS + Vuetify 2 + `common.css` | **Tailwind CSS v4**（OKLCH CSS 変数トークン） | AI 主導での生成・保守相性が最も高い。10 テーマを CSS 変数でクリーンに管理 |
+| ヘッドレス UI | Vuetify 2 | **Reka UI**（`shadcn-vue` 方式） | Dialog / Drawer / Popover / Tooltip / Select / Tabs / Slider（範囲対応）/ Accordion 等のアクセシビリティと挙動を委譲し、`src/components/ui/` に集約 |
+| データテーブル | `v-data-table`（9 箇所） | **`@tanstack/vue-table`** | ソート・検索・ページネーションを共通ラッパー 1 つで吸収 |
+| 仮想スクロール | なし | **`@tanstack/vue-virtual`** | 艦娘・装備の大量リスト描画を高速化 |
+| アイコン | `@mdi/font` + `v-icon` | **`unplugin-icons` + `@iconify-json/mdi`** | 既存 `mdi-*` 221 種の名前を活かしつつ使用分のみ軽量 SVG 化 |
+| グラフ | `vue-chart-3` + Chart.js 3 | **`chart.js` v4 + `vue-chartjs` v5** | Vue 3 正式対応版へ刷新 |
+| ドラッグ＆ドロップ | `vuedraggable` 2 | **`vue-draggable-plus`** | Vue 3 対応版へ刷新 |
+| Lint / 検証 | ESLint 7 (airbnb) / `node:test` | **ESLint 9 (Flat Config)** / `vue-tsc --noEmit` / **既存 `npm test`（`node:test`）** / **Playwright**（導入予定） | ロジックテストは維持し、主要画面の自動確認・回帰検知に Playwright を導入予定 |
+
+### Phase 1 での要確認事項
+
+- 現行 `src/main.ts` の `vue-gtag`（旧 `UA-152888142-2`）について、GA4 への移行または撤去要否をオーナーに確認する。
+
+---
+
+## 3. ブランチ運用とディレクトリ構成（3 層分離戦略）
+
+- **移行ブランチ**: `v3-modernize`（`main` コミット `b3cd08f8` から分岐。分岐時点で `develop` も同一コミット）
+- **運用方針**: 移行完了まで `main` の本番運用（艦これのイベント・装備更新対応等）は止めず、3 層分離で最小コンフリクト取り込みを実現する。
+
+| 層 | パス | 方針 |
+| --- | --- | --- |
+| **① 共有資産（現パス維持）** | `src/classes/`、`src/lib/lang/`、`tests/`、`public/` | **場所とファイル名を変えない**。`main` に入るゲームアプデ・装備ボーナス（`bonusData.ts`）・計算式修正・翻訳更新を `git merge` / `cherry-pick` で最小コンフリクトで取り込む |
+| **② 新 Vue 3 UI 層（ルート直下を Vite + Vue 3 化）** | `src/components/ui/`、`src/components/<feature>/`、`src/composables/`、`src/stores/`、`src/views/`、`src/styles/` | 最初から 100% Vue 3 + `<script setup lang="ts">` + Tailwind v4 のみで構成し、**常に `vue-tsc`・ESLint・Vite ビルドがグリーンな状態**を保つ |
+| **③ 旧 Vue 2 UI（一時退避・Phase 0 作成）** | `_legacy/`（旧 `src/components/`, `src/views/`, `src/App.vue`, `src/store/index.ts`, `src/css/`, `src/plugins/vuetify.ts` 等） | `tsconfig` / `vite` / `eslint` の対象外とし、**移植時の仕様参照専用（編集禁止）**として保持。全画面の移植・検証完了後にフォルダごと削除する |
+
+### `src/classes/` のストア依存解消方針
+
+- 既存例外である `src/classes/fleet/shipValidation.ts` の `@/store/index` 直接 import は、Phase 0〜1 で Pinia ストアまたは DI 可能な形へ安全に切り替える（`src/classes/` が Node 上の `npm test` で引き続き直接動作する互換性を維持すること）。
+
+---
+
+## 4. AI 主導開発のための保守・設計規約
+
+今後オーナーがコードを隅々まで目視しなくても品質と保守性を保てるよう、以下をルール化する。
+
+1. **SFC 粒度の制限**: 1 コンポーネントの目安は **300〜500 行以内**。巨大 SFC は絶対に再発させず、画面単位・セクション単位・部品単位へ分割する。
+2. **責務の 3 分離**:
+   - **純粋計算・ドメインモデル・永続化・API**: `src/classes/`（Vue / Pinia / window 非依存を原則維持）
+   - **UI 状態・操作ロジック・副作用**: `src/composables/`（および `src/stores/`）
+   - **表示・イベント配線**: `src/components/`・`src/views/`
+3. **UI プリミティブ統一**: 各画面は原則 `src/components/ui/`（Reka UI ベース 15〜20 種）を組み合わせる。画面ごとの場当たり的な CSS や `!important` 上書きを禁止する。
+4. **機械検証の徹底**: 変更ごとに以下を実行し、エラーを残さない。
+   - `npx vue-tsc --noEmit`（テンプレート含む完全型検査）
+   - ESLint チェック（対象ファイル or 全体）
+   - `npm test`（`src/classes/` 計算・互換ロジックの回帰検証）
+   - （Phase 0 以降適宜）Playwright による主要画面レンダリング・テーマ切替・コンソールエラー確認
+5. **多言語の同時更新**: 画面文言を追加・変更したら `src/lib/lang/TranslationsJP.ts`・`TranslationsEN.ts`・`TranslationsCN.ts` の 3 言語を同時更新する。
+
+---
+
+## 5. デザインシステムと 10 テーマ設計
+
+### デザイン思想
+
+- **高密度・高視認性・低クリック数のモダンツール UI**: 艦これシミュレータは情報密度と一覧性が命の専門ツールであるため、過剰な余白で一覧性を落とさず、Linear / Raycast / モダン分析ダッシュボードのような洗練された密度を目指す。
+- **PC・モバイル両対応**: PC では多ペインで一覧性を確保し、モバイルではボトムシート・タブ切替で快適に操作できるレスポンシブ設計を最初から組み込む。
+- **モーダル依存の解消**: 旧 `v-dialog` 105 箇所をすべてモーダルで再現せず、文脈を保てる **Drawer（Slide-over）**・**Popover**・**クイック検索** へ適宜整理する。
+
+### 10 テーマ（直交 2 軸：`color` 5 種 × `mode` 2 種）
+
+- **`color`（5 系統）**:
+  - `neutral`（黒白系）: 無彩色・最もニュートラルで情報が見やすい基準テーマ
+  - `blue`（青系）: 空・海・深海をイメージしたトーン
+  - `red`（赤系）: 桜・紅系（彩度を抑えた上品なローズ〜クリムゾン）
+  - `green`（緑系）: 翠・深緑系
+  - `yellow`（黄系）: ライトでも眩しくなく可読性を保つアンバー〜シャンパンゴールド調
+- **`mode`（2 種）**: `light` / `dark`（計 10 種類）
+- **実装方式**:
+  - `html[data-theme-color="..."][data-theme-mode="..."]` 属性で切替。
+  - Tailwind CSS v4 + **OKLCH 色空間の CSS 変数トークン**（`--bg-app`, `--bg-surface`, `--bg-elevated`, `--border-subtle`, `--border-strong`, `--text-primary`, `--text-secondary`, `--text-muted`, `--accent`, `--accent-foreground` 等）で定義し、10 テーマすべてで明度・コントラスト比を揃える。
+
+### 旧 `SiteSetting.themeDetail`（6 種）からの後方互換マッピング
+
+既存ユーザーの保存設定を初回読み込み時に新テーマへ自動マッピングする（`src/classes/siteSetting.ts` の既存互換を壊さない）。
+
+| 旧 `SiteTheme` | 新 `color` | 新 `mode` |
+| --- | --- | --- |
+| `'light'` | `neutral` | `light` |
+| `'dark'` / `''` | `neutral` | `dark` |
+| `'ice'` | `blue` | `light` |
+| `'deep-sea'` | `blue` | `dark` |
+| `'pink'` | `red` | `light` |
+| `'green'` | `green` | `light` |
+
+---
+
+## 6. 後方互換・外部契約・安全制約（厳守）
+
+詳細は `docs/agent/persistence-and-api.md` および `AGENTS.md` も必ず参照すること。
+
+1. **IndexedDB / 他タブ同期**:
+   - `KcWebDatabase`（DB 名 `kc-web-database`、Dexie `version(5)`、8 テーブル）を維持。**既存の `version(1)`〜`version(5)` は書き換えない**。
+   - `store.state.disabledDatabase` 相当の IndexedDB 利用不可環境分岐を維持。
+   - `TabSync`（`src/classes/tabSync.ts`、`BroadcastChannel` + `localStorage` フォールバック）の 8 テーブル同期を維持。
+2. **保存データ互換**:
+   - `SiteSetting` / `SaveData` / バックアップ JSON（`backupHelper.ts`）/ URL 共有圧縮文字列の互換を維持する。
+3. **`kc-web-server` 契約**:
+   - `deckShare`（`POST /api/deck-shares`, `GET /api/deck-shares/:code`）
+   - `stockShare`（`POST /api/stocks`, `GET /api/stocks/:code`、旧 Firebase 20 文字キー互換維持）
+   - `presetShare`（`POST /api/presets`, `GET /api/presets/search`）
+   - `userStockShare`（`POST /api/user-stocks`, `GET /api/analyze-result?v=2&period=...`、`validateAnalyzeResultV2` 維持）
+   - `firebaseManager.ts`（`POST /api/shorten` および LZString 圧縮配列の要素順序維持。ファイル名だけで死蔵扱いして削除しない）
+4. **環境変数・配信パス**:
+   - 既存 `.env*.local` の `VUE_APP_SHORTENER_BASE_URL` と互換を保つため、Vite の `envPrefix` 設定等で読み込めるようにする（`.env*.local` の実値は出力・コミットしない）。
+   - GitHub Pages 用の `base: '/kc-web/'` を維持する。
+5. **自動編集禁止・計算式保護・人間専用操作**:
+   - 自動編集禁止: `public/START2.json`, `public/img/**`, `public/master_bk/**`, `src/classes/item/bonusData.ts`
+   - 根拠・実測・指示なしに艦これ計算式や丸め順序を変更しない（特に対空砲火）。
+   - 人間専用操作: 明示指示がない限り `git commit`, `git push`, `git tag`, `npm run build`, `npm run deploy`, `siteVersion` 変更は行わない。
+
+---
+
+## 7. 段階ロードマップと現在進捗
+
+- **現在ステータス**: `Phase 0 着手前（移行ブランチ v3-modernize 作成・設計書整備完了）`
+
+### Phase 0：基盤構築 ＋ デザイン＆10 テーマ PoC（未着手）
+- [ ] 旧 Vue 2 UI を `_legacy/` へ退避し、`tsconfig` / `vite` / `eslint` 対象外に設定
+- [ ] Vite + Vue 3.5+ + TypeScript 5 + `vue-tsc` + Pinia + Vue Router 4 + Vue I18n 9+ + Tailwind CSS v4 + Reka UI + `unplugin-icons` (`@iconify-json/mdi`) セットアップ
+- [ ] `src/classes/` の疎通確認と `npm test` 全通過確認（`envPrefix` / `base: '/kc-web/'` 含む）
+- [ ] 10 テーマ（5 色系統 × light/dark）OKLCH CSS 変数トークン実装
+- [ ] 基本 UI プリミティブ（`src/components/ui/`）作成
+- [ ] シミュレータ主要画面（ヘッダー・サイドバー・基地・艦隊カード・敵・計算結果サマリー）の動くデザイン PoC 作成
+- [ ] **【オーナー OK ゲート 0】** ローカル起動した画面で 10 テーマ・レイアウト・情報密度・操作感を確認し承認を得る
+
+### Phase 1：アプリ骨格・Pinia ストア・永続化・設定（未着手）
+- [ ] 旧 `src/store/index.ts` を責務別 Pinia ストア（マスタ / 在籍・所持 / 編成・計算 / 設定 / UI・通知）へ分割
+- [ ] `shipValidation.ts` の `@/store/index` 直接依存を Node テスト互換を保ちつつ解消
+- [ ] Dexie v5・`TabSync`・i18n（KC3Kai 動的マージ）・10 テーマ切替（旧 6 テーマ互換マッピング含む）接続
+- [ ] グローバルナビ・設定画面・セーブデータ管理の基本導線を実装
+- [ ] `vue-gtag`（旧 `UA-152888142-2`）の GA4 対応または撤去をオーナー確認・反映
+- [ ] **【オーナー OK ゲート 1】**
+
+### Phase 2：メインシミュレータ移植＆責務分割（未着手）
+- [ ] 艦隊編成・艦娘/装備リスト（`@tanstack/vue-virtual`・`vue-draggable-plus`・高速フィルタ）の分割移植
+- [ ] 基地航空隊・出撃先/敵編成・計算結果（旧 `FleetAll`, `ShipList`, `ItemList`, `AirbaseAll`, `MainResult` 等）の分割移植
+- [ ] `v-dialog` 多用箇所を Drawer / Popover / クイック検索へ適宜整理
+- [ ] **【オーナー OK ゲート 2】**
+
+### Phase 3：艦隊管理・データ分析・鎮守府カルテ（未着手）
+- [ ] `@tanstack/vue-table` ベースの共通データテーブル実装
+- [ ] `chart.js` v4 + `vue-chartjs` v5 へのグラフ基盤刷新
+- [ ] 旧 `Ships.vue`・`AdmiralCarteTab.vue`・各種統計タブ（`ShipAnalysisTab`, `ItemAnalysisTab`, `SlotExpansionView` 等）の分割移植
+- [ ] **【オーナー OK ゲート 3】**
+
+### Phase 4：共有機能・その他ツール・互換性最終検証・クリーンアップ（未着手）
+- [ ] みんなの編成・URL 共有（`/d/:code`, `/f/:code`）・`SaveDataList`・`ExtraCalculator`・画像出力（`gkcoi` / `html2canvas`）移植
+- [ ] 既存ブラウザデータ（IndexedDB / 設定 / バックアップ JSON / URL 共有）引き継ぎ検証
+- [ ] モバイル表示検証・Playwright 回帰テスト整備
+- [ ] `_legacy/` 削除・`AGENTS.md` および `docs/agent/*.md` の Vue 3 向け最終更新
+- [ ] **【オーナー OK ゲート 4（リリース判定）】**
+
+---
+
+## 8. 別チャットでの AI 引き継ぎプロトコル
+
+新しいチャットセッションで移行作業を再開する場合、AI は最初に以下を行うこと。
+
+1. `git branch --show-current` で現在のブランチが **`v3-modernize`** であることを確認する。
+2. 本ドキュメント（`docs/agent/v3-migration.md`）の「現在ステータス」「確定方針」「決定履歴」を確認する。
+3. `git status -sb` と直近コミット（`git log -n 5 --oneline`）で作業状態を確認する。
+4. 現在の Phase と未完了タスクに沿って次の作業を提案・実行する（Phase 移行前には必ずオーナー OK ゲートを確認する）。
+5. 重要な決定・方針変更・Phase 完了があった場合は、本ドキュメントの進捗と下記の決定履歴を更新する。
+
+---
+
+## 9. 決定履歴
+
+| 日付 | 内容 |
+| --- | --- |
+| 2026-12-26 | Vue 3.5+ / Vite / Pinia / Vue Router 4 / Vue I18n 9+ / Tailwind CSS v4 / Reka UI（`shadcn-vue` 方式）への刷新方針を確定 |
+| 2026-12-26 | React / Svelte ではなく Vue 3 を採用（高密度連動 UI との相性・既存挙動/i18n の移植ロス最小化） |
+| 2026-12-26 | 3 層分離戦略（共有資産維持 / 新 Vue 3 UI 層 / `_legacy/` 一時退避）および 10 テーマ設計（`neutral`/`blue`/`red`/`green`/`yellow` × `light`/`dark`）を確定 |
+| 2026-12-26 | `main`（`b3cd08f8`）から移行ブランチ `v3-modernize` を作成し、本設計書を整備 |

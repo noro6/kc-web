@@ -27,6 +27,7 @@
 | `public/START2.json` | 大容量の最新正本マスタ。オンラインの `master.json` を参照できない場合は必要 ID・名称のみ部分抽出して使う（全文読込・編集禁止） |
 | `src/lib/lang/Translations{JP,EN,CN}.ts` | 数千行規模の辞書。対象キー周辺のみ読み書きする |
 | `docs/tasks/` | ローカル作業メモ（gitignore 対象）。仕様の正本にしない |
+| `_legacy/` | 移行期間中の一時退避 Vue 2 UI コード（Phase 0 で作成予定）。仕様参照時の部分読込のみ可・編集禁止 |
 
 ## 検証コマンドと推奨実行順
 
@@ -56,6 +57,7 @@
 
 | タスク条件 | 先に読むファイル | 内容（1 行要約） |
 | --- | --- | --- |
+| Vue 3 / Vite / ヘッドレス UI 移行作業（`v3-modernize` ブランチ全般） | `docs/agent/v3-migration.md` | 確定技術スタック・3 層構成・10 テーマ設計・AI 保守ルール・フェーズ進捗（必読） |
 | `src/classes/` の計算・モデル・定数・テストを触る | `docs/agent/classes-and-tests.md` | UI 非依存原則と例外、定数配置、計算モジュール地図、テスト方針 |
 | `.vue`（`src/components/`・`src/views/`・`src/App.vue`）を触る | `docs/agent/vue-ui.md` | Vue 2 テンプレート露出罠、グラフ系例外、巨大 SFC と翻訳連動 |
 | IndexedDB・他タブ同期・保存データ・共有 URL・統計 API・`store` 永続化を触る | `docs/agent/persistence-and-api.md` | Dexie v5、`TabSync`、後方互換、`kc-web-server` 契約、外部データ |
