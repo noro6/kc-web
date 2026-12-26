@@ -1,3 +1,4 @@
+import clone from 'lodash/clone';
 import cloneDeep from 'lodash/cloneDeep';
 import { markRaw, ref, shallowRef, triggerRef } from 'vue';
 import { defineStore } from 'pinia';
@@ -5,6 +6,7 @@ import {
   applySimulationOutput,
   extractSimulationInput,
 } from '@/classes/aerialCombat/simulationRunner';
+import type Airbase from '@/classes/airbase/airbase';
 import type AirbaseInfo from '@/classes/airbase/airbaseInfo';
 import CalcManager from '@/classes/calcManager';
 import BattleInfo from '@/classes/enemy/battleInfo';
@@ -24,6 +26,17 @@ import { useUiStore } from './ui';
 
 const INDICATOR_DELAY_MS = 50;
 
+/**
+ * 計算結果は既存インスタンスへ書き戻されるため、そのままでは computed や props が「変化なし」と判定する。
+ * 結果を持つ基地・装備だけ浅く複製し、表示側へ変更を伝える。
+ */
+function renewAirbaseReferences(info: AirbaseInfo): AirbaseInfo {
+  const airbases = info.airbases.map((airbase) => (
+    Object.assign(clone(airbase), { items: airbase.items.map((item) => clone(item)) })
+  ));
+  return Object.assign(clone(info), { airbases });
+}
+
 export const useAirCalcStore = defineStore('airCalc', () => {
   // Vue 3 Proxy による計算・DataClone 障害を避けるため shallowRef + markRaw で保持
   const calcManager = shallowRef<CalcManager>(markRaw(new CalcManager()));
@@ -42,6 +55,9 @@ export const useAirCalcStore = defineStore('airCalc', () => {
   const isDragging = ref(false);
   const pendingRecalcAfterDrag = ref(false);
   let pendingHistoryAfterDrag = false;
+
+  // セッション内一時保持の基地クリップボード
+  const tempAirbaseList = shallowRef<Airbase[]>([]);
 
   let indicatorTimer: ReturnType<typeof setTimeout> | null = null;
   let activeRunToken = 0;
@@ -112,6 +128,7 @@ export const useAirCalcStore = defineStore('airCalc', () => {
       }
 
       applySimulationOutput(manager, output);
+      manager.airbaseInfo = renewAirbaseReferences(manager.airbaseInfo);
       lastDurationMs.value = output.durationMs;
       lastSimulationCount.value = output.maxCount;
       moreCalculateRequested.value = isMoreRun;
@@ -349,6 +366,22 @@ export const useAirCalcStore = defineStore('airCalc', () => {
     }
   }
 
+  function pushTempAirbase(airbase: Airbase): void {
+    tempAirbaseList.value = [...tempAirbaseList.value, markRaw(cloneDeep(airbase))];
+  }
+
+  function pushTempAirbases(airbases: Airbase[]): void {
+    if (!airbases.length) return;
+    tempAirbaseList.value = [
+      ...tempAirbaseList.value,
+      ...airbases.map((ab) => markRaw(cloneDeep(ab))),
+    ];
+  }
+
+  function clearTempAirbaseList(): void {
+    tempAirbaseList.value = [];
+  }
+
   return {
     calcManager,
     loadedDeckId,
@@ -360,6 +393,7 @@ export const useAirCalcStore = defineStore('airCalc', () => {
     moreCalculateRequested,
     lastError,
     isDragging,
+    tempAirbaseList,
     loadDeck,
     clearLoadedDeck,
     syncMainDeck,
@@ -374,5 +408,8 @@ export const useAirCalcStore = defineStore('airCalc', () => {
     undo,
     redo,
     setDragging,
+    pushTempAirbase,
+    pushTempAirbases,
+    clearTempAirbaseList,
   };
 });

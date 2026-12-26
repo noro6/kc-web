@@ -13,13 +13,18 @@ import { cn } from '@/lib/utils';
 
 interface Props {
   open: boolean;
-  title: string;
+  title?: string;
   description?: string;
+  hideHeader?: boolean;
+  bodyClass?: string;
   class?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  title: '',
   description: '',
+  hideHeader: false,
+  bodyClass: '',
   class: '',
 });
 
@@ -32,35 +37,43 @@ const emit = defineEmits<{
   <DialogRoot :open="props.open" @update:open="(val) => emit('update:open', val)">
     <DialogPortal>
       <DialogOverlay class="ui-overlay fixed inset-0 z-50 bg-overlay backdrop-blur-[1px]" />
-      <DialogContent
-        :class="cn(
-          'ui-dialog fixed left-1/2 top-1/2 z-50 w-[min(92vw,32rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border-strong bg-surface text-text-primary shadow-2xl focus:outline-none',
-          props.class,
-        )"
-      >
-        <header class="flex items-start justify-between gap-3 border-b border-border-subtle px-4 py-3">
-          <div class="min-w-0">
-            <DialogTitle class="text-sm font-semibold text-text-primary">
-              {{ props.title }}
-            </DialogTitle>
-            <DialogDescription v-if="props.description" class="mt-0.5 text-xs text-text-secondary">
-              {{ props.description }}
-            </DialogDescription>
-          </div>
-          <DialogClose
-            class="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-subtle hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring-focus"
-            aria-label="閉じる"
+      <div class="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
+        <DialogContent
+          :class="cn(
+            'ui-dialog pointer-events-auto relative w-[min(92vw,32rem)] rounded-xl border border-border-strong bg-surface text-text-primary shadow-2xl focus:outline-none',
+            props.class,
+          )"
+        >
+          <header
+            v-if="!props.hideHeader"
+            class="flex items-start justify-between gap-3 border-b border-border-subtle px-4 py-3"
           >
-            <IconClose class="h-4 w-4" />
-          </DialogClose>
-        </header>
-        <div class="max-h-[75vh] overflow-y-auto p-4">
-          <slot />
-        </div>
-        <footer v-if="$slots.footer" class="flex items-center justify-end gap-2 border-t border-border-subtle px-4 py-2.5">
-          <slot name="footer" />
-        </footer>
-      </DialogContent>
+            <div class="min-w-0">
+              <DialogTitle class="text-sm font-semibold text-text-primary">
+                {{ props.title }}
+              </DialogTitle>
+              <DialogDescription v-if="props.description" class="mt-0.5 text-xs text-text-secondary">
+                {{ props.description }}
+              </DialogDescription>
+            </div>
+            <DialogClose
+              class="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-subtle hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring-focus"
+              aria-label="閉じる"
+            >
+              <IconClose class="h-4 w-4" />
+            </DialogClose>
+          </header>
+          <DialogTitle v-else class="sr-only">
+            {{ props.title || 'Dialog' }}
+          </DialogTitle>
+          <div :class="cn('max-h-[75vh] overflow-y-auto p-4', props.bodyClass)">
+            <slot />
+          </div>
+          <footer v-if="$slots.footer" class="flex items-center justify-end gap-2 border-t border-border-subtle px-4 py-2.5">
+            <slot name="footer" />
+          </footer>
+        </DialogContent>
+      </div>
     </DialogPortal>
   </DialogRoot>
 </template>

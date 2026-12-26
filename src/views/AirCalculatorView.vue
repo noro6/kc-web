@@ -14,7 +14,7 @@ import { useMasterStore } from '@/stores/master';
 import { useSaveDataStore } from '@/stores/saveData';
 import { useSettingStore } from '@/stores/setting';
 import { useUiStore } from '@/stores/ui';
-import CalcAirbasePreviewSection from '@/components/aircalc/CalcAirbasePreviewSection.vue';
+import AirbaseSection from '@/components/airbase/AirbaseSection.vue';
 import CalcEnemyPreviewSection from '@/components/aircalc/CalcEnemyPreviewSection.vue';
 import CalcFleetPreviewSection from '@/components/aircalc/CalcFleetPreviewSection.vue';
 import CalcRemarksCard from '@/components/aircalc/CalcRemarksCard.vue';
@@ -135,7 +135,7 @@ function commitSortMode(): void {
 }
 
 async function handleCreateNewDeck(): Promise<void> {
-  await saveDataStore.createUnsavedDeck(undefined, undefined, t('Home.新規データ'));
+  await saveDataStore.createUnsavedDeck(undefined, undefined, t('SaveData.新規データ'));
 }
 
 function handleOpenRecentDeck(): void {
@@ -250,7 +250,7 @@ function handleOpenRecentDeck(): void {
         <div class="grid grid-cols-1 density-gap lg:grid-cols-12">
           <div class="flex min-w-0 flex-col density-gap lg:col-span-8 xl:col-span-9">
             <CalcRemarksCard />
-            <CalcAirbasePreviewSection />
+            <AirbaseSection @open-sync="syncDialogOpen = true" />
             <CalcFleetPreviewSection v-if="!isDefense" />
           </div>
           <div class="flex min-w-0 flex-col density-gap lg:col-span-4 xl:col-span-3">
@@ -285,10 +285,11 @@ function handleOpenRecentDeck(): void {
               show-minimize
               @minimize="setMinimized('description-content', true)"
             />
-            <CalcAirbasePreviewSection
+            <AirbaseSection
               v-else-if="item.id === 'airbase-content' && !setting.isMinimizedAirbase"
               show-minimize
               @minimize="setMinimized('airbase-content', true)"
+              @open-sync="syncDialogOpen = true"
             />
             <CalcFleetPreviewSection
               v-else-if="item.id === 'fleet-content' && !isDefense && !setting.isMinimizedFleet"

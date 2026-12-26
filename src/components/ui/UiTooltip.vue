@@ -1,10 +1,47 @@
 <script setup lang="ts">
-import { TooltipContent, TooltipPortal, TooltipRoot, TooltipTrigger } from 'reka-ui';
+import { computed } from 'vue';
+import {
+  TooltipContent,
+  TooltipPortal,
+  TooltipRoot,
+  TooltipTrigger,
+  type TooltipTriggerProps,
+} from 'reka-ui';
 import { cn } from '@/lib/utils';
+
+// モジュール共有の最新ポインター座標（capture フェーズで Reka UI の handler より先に更新）
+const globalPointer = {
+  x: 0,
+  y: 0,
+  hasValue: false,
+  lastPointerAt: 0,
+};
+
+let pointerListenerInstalled = false;
+function ensureGlobalPointerListener(): void {
+  if (pointerListenerInstalled || typeof window === 'undefined') return;
+  pointerListenerInstalled = true;
+  window.addEventListener(
+    'pointermove',
+    (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      globalPointer.x = e.clientX;
+      globalPointer.y = e.clientY;
+      globalPointer.hasValue = true;
+      globalPointer.lastPointerAt = Date.now();
+    },
+    { capture: true, passive: true },
+  );
+}
+
+ensureGlobalPointerListener();
 
 interface Props {
   text?: string;
   side?: 'top' | 'right' | 'bottom' | 'left';
+  align?: 'start' | 'center' | 'end';
+  sideOffset?: number;
+  followCursor?: boolean;
   delayDuration?: number;
   disabled?: boolean;
   class?: string;
@@ -13,24 +50,104 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   text: '',
   side: 'top',
+  align: 'center',
+  sideOffset: undefined,
+  followCursor: false,
   delayDuration: undefined,
   disabled: false,
   class: '',
 });
+
+let frozenPoint: { x: number; y: number } | null = null;
+let focusTargetRect: DOMRect | null = null;
+
+function pointToRect(x: number, y: number): DOMRect {
+  return {
+    x,
+    y,
+    top: y,
+    left: x,
+    right: x,
+    bottom: y,
+    width: 0,
+    height: 0,
+    toJSON: () => ({}),
+  } as DOMRect;
+}
+
+// followCursor 時はオブジェクト参照を常に固定し、PopperAnchor の currentElement フォールバックによる一瞬の位置飛びを防ぐ
+const virtualReference: NonNullable<TooltipTriggerProps['reference']> = {
+  getBoundingClientRect: () => {
+    if (focusTargetRect) return focusTargetRect;
+    if (frozenPoint) return pointToRect(frozenPoint.x, frozenPoint.y);
+    if (globalPointer.hasValue) return pointToRect(globalPointer.x, globalPointer.y);
+    return pointToRect(0, 0);
+  },
+};
+
+const triggerReference = computed<TooltipTriggerProps['reference']>(() =>
+  props.followCursor ? virtualReference : undefined,
+);
+
+const effectiveSideOffset = computed(() =>
+  props.sideOffset ?? (props.followCursor ? 12 : 6),
+);
+
+function handlePointerMove(e: PointerEvent): void {
+  if (!props.followCursor || e.pointerType === 'touch') return;
+  focusTargetRect = null;
+  globalPointer.x = e.clientX;
+  globalPointer.y = e.clientY;
+  globalPointer.hasValue = true;
+  globalPointer.lastPointerAt = Date.now();
+}
+
+function handleFocus(e: FocusEvent): void {
+  if (!props.followCursor) return;
+  const recentPointer = Date.now() - globalPointer.lastPointerAt < 100;
+  if (!recentPointer && e.currentTarget instanceof Element) {
+    focusTargetRect = e.currentTarget.getBoundingClientRect();
+  } else {
+    focusTargetRect = null;
+  }
+}
+
+function handleOpenChange(open: boolean): void {
+  if (!props.followCursor) return;
+  if (open) {
+    if (!focusTargetRect && globalPointer.hasValue) {
+      frozenPoint = { x: globalPointer.x, y: globalPointer.y };
+    }
+  } else {
+    frozenPoint = null;
+    focusTargetRect = null;
+  }
+}
 </script>
 
 <template>
   <slot v-if="props.disabled" />
-  <TooltipRoot v-else :delay-duration="props.delayDuration">
-    <TooltipTrigger as-child>
+  <TooltipRoot v-else :delay-duration="props.delayDuration" @update:open="handleOpenChange">
+    <TooltipTrigger
+      as-child
+      :reference="triggerReference"
+      @pointerenter="handlePointerMove"
+      @pointermove="handlePointerMove"
+      @focus="handleFocus"
+    >
       <slot />
     </TooltipTrigger>
     <TooltipPortal>
       <TooltipContent
         :side="props.side"
-        :side-offset="6"
+        :align="props.align"
+        :side-offset="effectiveSideOffset"
+        :avoid-collisions="true"
+        fallback-axis-side-direction="end"
+        :collision-padding="8"
+        sticky="always"
         :class="cn(
-          'ui-tooltip origin-[var(--reka-tooltip-content-transform-origin)] z-50 max-w-xs rounded-md border border-border-strong bg-elevated px-2.5 py-1 text-[11px] font-medium text-text-primary shadow-md',
+          'ui-tooltip origin-[var(--reka-tooltip-content-transform-origin)] z-50 max-h-[calc(100vh-16px)] max-w-[calc(100vw-16px)] overflow-y-auto rounded-md border border-border-strong bg-elevated px-2.5 py-1 text-[11px] font-medium text-text-primary shadow-xl',
           props.class,
         )"
       >

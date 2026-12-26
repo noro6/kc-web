@@ -126,7 +126,7 @@ function formatSigned(val: number): string {
 </script>
 
 <template>
-  <div class="flex w-60 flex-col gap-2 text-[11px] font-normal text-text-primary">
+  <div class="flex w-60 max-w-full flex-col gap-2 text-[11px] font-normal text-text-primary">
     <div class="flex items-center gap-2">
       <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-subtle">
         <img

@@ -154,7 +154,7 @@
 
 ## 7. 段階ロードマップと現在進捗
 
-- **現在ステータス**: `Phase 2 進行中（Step 2-1 完了・次は Step 2-2 から再開）`
+- **現在ステータス**: `Phase 2 進行中（Step 2-2 完了・次は Step 2-3 から再開）`
 
 ### Phase 0：基盤構築 ＋ デザイン＆10 テーマ PoC（完了・承認済み）
 - [x] 旧 Vue 2 UI を `_legacy/` へ退避し、`tsconfig` / `vite` / `eslint` 対象外に設定
@@ -178,7 +178,7 @@
 ### Phase 2：メインシミュレータ移植＆責務分割（進行中）
 - [x] Step 2-1: 計算エンジン最適化（最小 DTO・ホットループ事前インデックス化・常時 O(1) ヒストグラム集計）・Web Worker 化（最新優先制御・同期フォールバック）・`airCalc` ストア・モダン 2 ペイン / クラシック縦並び（順序入替＆最小化）骨格
 - [x] Step 2-1: 実装備スロット行（`ItemSlotRow`）・`ItemTooltip` / `ShipTooltip` / `EnemyTooltip`・`itemUI` CSS 反映・設定画面ライブプレビュー
-- [ ] Step 2-2: 基地航空隊（旧 `AirbaseAll` / `Airbase` / `AirbaseTarget`）の分割移植
+- [x] Step 2-2: 基地航空隊（旧 `AirbaseAll` / `Airbase` / `AirbaseTarget`）・実装備スロット編集（搭載数・改修値・熟練度・D&D）・共通装備ピッカー基盤（`@tanstack/vue-virtual`・比較・ブラックリスト・プリセット）の分割移植
 - [ ] Step 2-3: 自艦隊・艦娘/装備リスト（`@tanstack/vue-virtual`・`vue-draggable-plus`・高速フィルタ）の分割移植
 - [ ] Step 2-4: 出撃先/敵編成（旧 `WorldList` / `EnemyFleetAll` / `EditableEnemyList`）の分割移植
 - [ ] Step 2-5: 計算結果詳細（旧 `MainResult`・機体別詳細・触接・対空砲火・航空戦・支援・夜襲）の分割移植
@@ -241,3 +241,5 @@
 | 2026-12-26 | Phase 2 Step 2-1 完了：計算エンジンを `src/classes/aerialCombat/simulationRunner.ts` へ純粋化・高速化（`JSON.stringify` 廃止・最小 DTO・ホットループ事前インデックス化・常時 O(1) `slotHistogram` 集計）し、Web Worker（`airCalc.worker.ts` / `airCalcWorkerClient.ts`・最新優先キャンセル・同期フォールバック）へ切り出し。`@tanstack/vue-virtual` と `vue-draggable-plus` を導入。`SiteSetting.airCalcLayout`（`'modern'` / `'legacy'`）と `itemUI` CSS（`src/styles/item-ui.css`・`!important` なし）を追加。`useAirCalcStore`（`shallowRef` + `markRaw`・明示コマンド API・Undo/Redo 連動）・`ItemSlotRow`・各 Tooltip・設定画面ライブプレビュー・`/aircalc` 実データ接続骨格（モダン 2 ペイン / クラシック縦並び＋`VueDraggable` 順序入替＋最小化）を実装。固定乱数一致テストで旧アルゴリズムと 100% 一致・100,000 回 573.8ms を確認 |
 | 2026-12-26 | デフォルト計算回数を 5,000 → **10,000 回**へ引き上げ（`DEFAULT_SIMULATION_COUNT = 10000`）。`SiteSetting.simulationCountMigratedTo10k` フラグを導入し、v6 移行時（初回読込時）に 10,000 以下だった既存設定を 1 回限り 10,000 回へ自動補正（10,000 超や移行後の手動変更値は保護）。次セッションは Step 2-2（実装備スロット編集 UI・共通装備ピッカー基盤・基地航空隊完全移植）から再開 |
 | 2026-12-26 | Step 2-1 レビュー指摘対応：①編集の履歴・自動保存を計算完了から切り離し、計算が破棄されても編集を失わない構造へ変更（`runCalculation` が入力抽出直後に `commitEdit`） ②計算画面の再読込判定を `editedDate` 比較から `saveData.externalDeckRevisions`（他タブ同期・競合反映・復元時のみ加算）＋ `airCalcStore.syncMainDeck()` へ変更。**外部の内容で編成を差し替える処理を追加するときは `markDecksReplacedExternally` を必ず呼ぶ** ③Undo/Redo の対象を常にメイン編成へ統一 ④Worker の生成・読込失敗時も同期実行へフォールバック ⑤基地の装備行は防空札のときだけ防空制空値を表示、陣形選択は旧版同様に全陣形を表示 ⑥旧アルゴリズム一致テストのマスタキー誤り（対空・雷装等が 0 になっていた）を修正し、確保〜喪失の全状態を通す 3 ケースへ拡張、`tests/airCalcStore.test.ts` を追加。`npm test` 291/291・`vue-tsc`・`eslint` エラー 0 |
+| 2026-12-26 | Phase 2 Step 2-2 完了：①`UiDialog` に `hideHeader` / `bodyClass` 追加、`airCalc` ストアに基地クリップボード状態追加 ②装備スロット D&D ロジック（`itemSlotDragLogic.ts`・`useItemSlotDrag.ts`）と `ItemSlotRow.vue` 完全編集化（搭載数・改修値・熟練度 Popover、特効タグ、D&D 交換/移動/Ctrl コピー、Popover/D&D 中 Tooltip 抑止） ③共通装備ピッカー基盤（`itemPickerFilter.ts`・`useItemPicker.ts`・`@tanstack/vue-virtual` 対応の `ItemPickerList` ほか 8 分割コンポーネント：比較/ブラックリスト/在庫確認/プリセット含む） ④Airbase 系 7 コンポーネント分割移植（`AirStatusResultBar` / `AirbaseTargetDialog` / `AirbaseBulkUpdateDialog` / `AirbaseClipboardDialog` / `AirbaseDetailDialog`（軽量 SVG 残機数ヒストグラム＆触接ドーナツ）/ `AirbaseUnitCard` / `AirbaseSection`）を `AirCalculatorView.vue` に接続し、旧 `CalcAirbasePreviewSection.vue` を削除 ⑤3 言語 `UI.*` キー同期・`tests/itemSlotDrag.test.ts` & `tests/itemPickerFilter.test.ts` 追加。`npm test` 304/304・`vue-tsc`・`eslint` 全 0 エラー確認済み（次は Step 2-3 自艦隊・艦娘リスト移植） |
+| 2026-12-26 | Step 2-2 レビュー指摘対応・旧機能パリティ確保：①基地詳細に旧版の火力計算（陸偵補正・触接・特効・クリティカル・残機数分布、内訳ツールチップ）を復元。計算は `src/classes/aerialCombat/airstrikeDamage.ts` へ純粋化（計算式は無変更） ②詳細画面の編集は `useAirbaseDetail.ts` の作業コピーで再計算し、閉じたときにだけ編成へ反映 ③画像保存を `src/lib/captureElement.ts` へ集約（`html2canvas` が読めない OKLCH を撮影時だけ rgba へ置換）。**画面の画像保存は必ずこれを使う** ④装備ピッカーの並べ替えパネル・絞り込みチップ・スマホ用シート・検索語保持・補強増設の比較元を復元し、一覧を行 / グリッドの部品へ分割 ⑤計算完了後も画面が古い結果のままになる不具合を修正。Vue 3.4 以降の `computed` は同じ参照を返すと下流へ通知しないため、**計算結果が書き戻されるインスタンスを `calcRevision` 経由で読むときは `computed` ではなく `toRef(() => …)` を使う**（基地だけはストア側で参照を更新） |

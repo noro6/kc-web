@@ -33,8 +33,12 @@ const emit = defineEmits<{
         :align="props.align"
         :side="props.side"
         :side-offset="props.sideOffset"
+        :avoid-collisions="true"
+        fallback-axis-side-direction="end"
+        :collision-padding="8"
+        sticky="always"
         :class="cn(
-          'ui-popover origin-[var(--reka-popover-content-transform-origin)] z-50 rounded-lg border border-border-strong bg-elevated p-3 text-text-primary shadow-xl focus:outline-none',
+          'ui-popover origin-[var(--reka-popover-content-transform-origin)] z-50 max-h-[calc(100vh-16px)] max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg border border-border-strong bg-elevated p-3 text-text-primary shadow-xl focus:outline-none',
           props.class,
         )"
       >

@@ -197,6 +197,24 @@ html[data-density='compact'] {
   }
 }
 
+@keyframes ui-drawer-in-bottom {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes ui-drawer-out-bottom {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+
 @keyframes ui-pop-in {
   from {
     opacity: 0;
@@ -220,7 +238,7 @@ html[data-density='compact'] {
 }
 
 .ui-overlay[data-state='open'] {
-  animation: ui-fade-in 130ms var(--ease-ui-out) both;
+  animation: ui-fade-in 130ms var(--ease-ui-out) backwards;
 }
 
 .ui-overlay[data-state='closed'] {
@@ -228,33 +246,35 @@ html[data-density='compact'] {
 }
 
 .ui-dialog[data-state='open'] {
-  animation: ui-dialog-in 130ms var(--ease-ui-out) both;
-  will-change: transform, opacity;
+  animation: ui-dialog-in 130ms var(--ease-ui-out) backwards;
 }
 
 .ui-dialog[data-state='closed'] {
   animation: ui-dialog-out 90ms var(--ease-ui-in) both;
-  will-change: transform, opacity;
 }
 
 .ui-drawer-right[data-state='open'] {
-  animation: ui-drawer-in-right 160ms var(--ease-ui-out) both;
-  will-change: transform;
+  animation: ui-drawer-in-right 160ms var(--ease-ui-out) backwards;
 }
 
 .ui-drawer-right[data-state='closed'] {
   animation: ui-drawer-out-right 120ms var(--ease-ui-in) both;
-  will-change: transform;
 }
 
 .ui-drawer-left[data-state='open'] {
-  animation: ui-drawer-in-left 160ms var(--ease-ui-out) both;
-  will-change: transform;
+  animation: ui-drawer-in-left 160ms var(--ease-ui-out) backwards;
 }
 
 .ui-drawer-left[data-state='closed'] {
   animation: ui-drawer-out-left 120ms var(--ease-ui-in) both;
-  will-change: transform;
+}
+
+.ui-drawer-bottom[data-state='open'] {
+  animation: ui-drawer-in-bottom 160ms var(--ease-ui-out) backwards;
+}
+
+.ui-drawer-bottom[data-state='closed'] {
+  animation: ui-drawer-out-bottom 120ms var(--ease-ui-in) both;
 }
 
 .ui-popover {
@@ -288,7 +308,7 @@ html[data-density='compact'] {
 }
 
 .ui-popover[data-state='open'] {
-  animation: ui-pop-in 100ms var(--ease-ui-out) both;
+  animation: ui-pop-in 100ms var(--ease-ui-out) backwards;
 }
 
 .ui-popover[data-state='closed'] {
@@ -298,7 +318,7 @@ html[data-density='compact'] {
 .ui-tooltip[data-state='delayed-open'],
 .ui-tooltip[data-state='instant-open'],
 .ui-tooltip[data-state='open'] {
-  animation: ui-pop-in 80ms var(--ease-ui-out) both;
+  animation: ui-pop-in 80ms var(--ease-ui-out) backwards;
 }
 
 .ui-tooltip[data-state='closed'] {
@@ -310,6 +330,7 @@ html[data-density='compact'] {
   .ui-dialog,
   .ui-drawer-right,
   .ui-drawer-left,
+  .ui-drawer-bottom,
   .ui-popover,
   .ui-tooltip {
     animation: none !important;

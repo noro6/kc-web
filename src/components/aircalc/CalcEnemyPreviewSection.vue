@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import IconCrosshairs from '~icons/mdi/crosshairs';
 import IconMinus from '~icons/mdi/minus';
@@ -28,7 +28,8 @@ const { t, locale } = useI18n();
 const airCalcStore = useAirCalcStore();
 const settingStore = useSettingStore();
 
-const battleInfo = computed(() => {
+// 計算結果は同じインスタンスへ書き戻される。computed では参照が同じだと通知が止まるため getter を使う
+const battleInfo = toRef(() => {
   void airCalcStore.calcRevision;
   return airCalcStore.calcManager.battleInfo;
 });
@@ -66,7 +67,7 @@ function getFormationLabel(value: number): string {
 }
 
 function formatArea(area: number, nodeName: string): string {
-  if (!area) return nodeName || t('Enemies.手動設定');
+  if (!area) return nodeName || t('UI.手動敵艦');
   const world = Math.floor(area / 10);
   const wLabel = world > 40 ? 'E' : String(world);
   return `${wLabel}-${area % 10}${nodeName ? ` ${nodeName}` : ''}`;
@@ -120,7 +121,7 @@ function formatArea(area: number, nodeName: string): string {
           {{ t('Common.制空') }} <strong class="text-text-primary">{{ isDefense ? currentFleet.fullAirbaseAirPower : currentFleet.fullAirPower }}</strong>
         </span>
         <span v-if="!isDefense && currentFleet.fullAirbaseAirPower !== currentFleet.fullAirPower">
-          {{ t('Airbase.基地') }} <strong class="text-text-primary">{{ currentFleet.fullAirbaseAirPower }}</strong>
+          {{ t('Common.基地制空') }} <strong class="text-text-primary">{{ currentFleet.fullAirbaseAirPower }}</strong>
         </span>
       </div>
 
@@ -132,8 +133,10 @@ function formatArea(area: number, nodeName: string): string {
         <UiTooltip
           v-for="(enemy, idx) in visibleEnemies"
           :key="`${enemy.data.id}-${idx}`"
-          side="left"
-          class="max-w-none bg-overlay p-2.5"
+          side="bottom"
+          align="start"
+          follow-cursor
+          class="max-w-[calc(100vw-16px)] p-2.5"
         >
           <div class="flex items-center gap-2 rounded border border-border-subtle bg-elevated/60 px-1.5 py-1 transition-colors hover:border-border-strong">
             <img

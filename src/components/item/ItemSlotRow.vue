@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import IconCancel from '~icons/mdi/cancel';
 import IconClose from '~icons/mdi/close';
@@ -7,11 +7,16 @@ import IconRecord from '~icons/mdi/record';
 import IconStar from '~icons/mdi/star';
 import IconTriangle from '~icons/mdi/triangle';
 import IconWrench from '~icons/mdi/wrench';
-import type Item from '@/classes/item/item';
+import Airbase from '@/classes/airbase/airbase';
+import Const from '@/classes/const';
+import Item from '@/classes/item/item';
 import type { ItemBonusStatus } from '@/classes/item/ItemBonus';
+import { type ItemSlotOwner } from '@/composables/itemSlotDragLogic';
+import { useItemSlotDrag } from '@/composables/useItemSlotDrag';
 import { assetUrl } from '@/lib/utils';
 import { useSettingStore } from '@/stores/setting';
-import { UiTooltip } from '@/components/ui';
+import { UiButton, UiInput, UiPopover, UiSlider, UiTooltip } from '@/components/ui';
+import ItemSpecialTags from './ItemSpecialTags.vue';
 import ItemTooltip from './ItemTooltip.vue';
 
 interface Props {
@@ -22,13 +27,14 @@ interface Props {
   isExpandSlot?: boolean;
   isReleased?: boolean;
   isAirbase?: boolean;
-  /** 防空札の基地で防空制空値を表示する */
-  isDefense?: boolean;
   isEnemy?: boolean;
   readonly?: boolean;
   dense?: boolean;
   disableTooltip?: boolean;
   bonusStatus?: ItemBonusStatus;
+  itemParent?: ItemSlotOwner;
+  dragSlot?: boolean;
+  dragSourceId?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -38,12 +44,14 @@ const props = withDefaults(defineProps<Props>(), {
   isExpandSlot: false,
   isReleased: true,
   isAirbase: false,
-  isDefense: false,
   isEnemy: false,
   readonly: false,
   dense: false,
   disableTooltip: false,
   bonusStatus: undefined,
+  itemParent: undefined,
+  dragSlot: true,
+  dragSourceId: '',
 });
 
 const emit = defineEmits<{
@@ -52,12 +60,39 @@ const emit = defineEmits<{
   'update:item': [item: Item];
 }>();
 
+const instanceSourceId = useId();
+const effectiveSourceId = computed(() => props.dragSourceId || instanceSourceId);
+
 const { t, locale } = useI18n();
 const settingStore = useSettingStore();
+const drag = useItemSlotDrag();
+
+const slotPopoverOpen = ref(false);
+const slotDraft = ref(0);
+const remodelPopoverOpen = ref(false);
+const levelPopoverOpen = ref(false);
+const dragOverState = ref<'allowed' | 'forbidden' | null>(null);
+let dragEnterDepth = 0;
 
 const setting = computed(() => settingStore.setting);
 const needTrans = computed(() => locale.value !== 'ja' && !setting.value.nameIsNotTranslate);
 const isNoItem = computed(() => props.item.data.id === 0);
+const isDraggable = computed(() => !props.readonly && !isNoItem.value);
+const effectiveMaxSlot = computed(() =>
+  Math.max(0, props.maxSlot || props.item.data.airbaseMaxSlot || props.item.fullSlot),
+);
+const canEditSlot = computed(() =>
+  !props.readonly && !props.dense && !props.isExpandSlot && props.item.data.isPlane && !isNoItem.value,
+);
+const canEditRemodel = computed(() =>
+  !props.readonly && !isNoItem.value && !props.isEnemy,
+);
+const canEditLevel = computed(() =>
+  !props.readonly && !isNoItem.value && !props.isEnemy && props.item.data.isPlane && !props.isExpandSlot,
+);
+const anyPopoverOpen = computed(
+  () => slotPopoverOpen.value || remodelPopoverOpen.value || levelPopoverOpen.value,
+);
 
 const itemName = computed(() => {
   if (needTrans.value && props.item.data.name) {
@@ -67,11 +102,6 @@ const itemName = computed(() => {
     return t('Fleet.補強増設未開放');
   }
   return props.item.data.name || t('Fleet.未装備');
-});
-
-const displayAirPower = computed(() => {
-  if (!props.item.data.isPlane || props.isExpandSlot) return 0;
-  return props.isAirbase && props.isDefense ? props.item.fullDefenseAirPower : props.item.fullAirPower;
 });
 
 const deathIndicatorClass = computed(() => {
@@ -92,8 +122,31 @@ const remodelColorClass = computed(() => {
   return props.item.remodel > 0 ? 'text-remodel' : 'text-text-muted/60';
 });
 
+const bonusTexts = computed<string[]>(() => {
+  if (!props.item.data.id || !props.item.data.bonuses.length || !setting.value.displayBonusKey) {
+    return [];
+  }
+  const key = setting.value.displayBonusKey;
+  const isAb = props.isAirbase || props.itemParent instanceof Airbase;
+  const contextual = isAb
+    ? props.item.data.bonuses.filter((b) => !b.isOnlyShip)
+    : props.item.data.bonuses.filter((b) => !b.isOnlyAB);
+  return Array.from(new Set(contextual.filter((v) => v.key === key).flatMap((v) => v.text)));
+});
+
+// 色クラスの併記は CSS の定義順で勝敗が決まるため、必ず 1 つだけ返す
+const itemNameClass = computed(() => {
+  if (isNoItem.value) return 'text-text-muted';
+  if (props.item.noStock) return 'text-status-danger';
+  return props.item.data.isSpecial ? 'text-status-success' : 'text-text-primary';
+});
+
 const tooltipDisabled = computed(() =>
-  props.disableTooltip || setting.value.disabledItemTooltip || isNoItem.value,
+  props.disableTooltip
+  || setting.value.disabledItemTooltip
+  || isNoItem.value
+  || anyPopoverOpen.value
+  || drag.isAnyDragging.value,
 );
 
 const slotClass = computed(() => [
@@ -103,96 +156,316 @@ const slotClass = computed(() => [
   isNoItem.value ? 'text-text-muted' : 'text-text-primary',
   props.readonly ? 'cursor-default' : 'cursor-pointer',
   props.item.noStock ? 'ring-1 ring-inset ring-status-danger/40' : '',
+  dragOverState.value === 'allowed' ? 'bg-status-info-soft ring-2 ring-inset ring-status-info' : '',
+  dragOverState.value === 'forbidden' ? 'bg-status-danger-soft ring-2 ring-inset ring-status-danger' : '',
 ]);
+
+const slotDraftInput = computed({
+  get: () => String(slotDraft.value),
+  set: (val: string) => {
+    const num = Number(val);
+    if (Number.isFinite(num)) {
+      slotDraft.value = Math.max(0, Math.min(effectiveMaxSlot.value, Math.floor(num)));
+    }
+  },
+});
+
+watch(slotPopoverOpen, (open) => {
+  if (open) {
+    slotDraft.value = props.item.fullSlot;
+  } else {
+    commitSlotDraft();
+  }
+});
+
+function commitSlotDraft(): void {
+  const clamped = Math.max(0, Math.min(effectiveMaxSlot.value, Math.floor(slotDraft.value)));
+  if (clamped !== props.item.fullSlot) {
+    emit('update:item', new Item({ item: props.item, slot: clamped }));
+  }
+}
+
+function handleSlotEnter(): void {
+  slotPopoverOpen.value = false;
+}
+
+function applyRemodel(remodel: number): void {
+  remodelPopoverOpen.value = false;
+  if (remodel !== props.item.remodel) {
+    emit('update:item', new Item({ item: props.item, remodel }));
+  }
+}
+
+function applyLevel(levelIndex: number): void {
+  levelPopoverOpen.value = false;
+  const level = Const.PROF_LEVEL_BORDER[levelIndex];
+  if (level !== props.item.level) {
+    emit('update:item', new Item({ item: props.item, level }));
+  }
+}
+
+function buildContext() {
+  return {
+    sourceId: effectiveSourceId.value,
+    item: props.item,
+    parent: props.itemParent,
+    slotIndex: props.index,
+    dragSlot: props.dragSlot,
+    maxSlot: effectiveMaxSlot.value,
+    initSlot: props.initSlot,
+  };
+}
+
+function onDragStart(e: DragEvent): void {
+  if (!isDraggable.value) {
+    e.preventDefault();
+    return;
+  }
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'copyMove';
+    e.dataTransfer.setData('text/plain', String(props.item.data.id));
+  }
+  drag.startDrag({
+    ...buildContext(),
+    onSourceReplace: (next) => emit('update:item', next),
+  });
+}
+
+function onDragEnter(e: DragEvent): void {
+  if (props.readonly || !drag.isAnyDragging.value) return;
+  dragEnterDepth += 1;
+  const evaluation = drag.evaluateDrop(props.itemParent, props.index, effectiveSourceId.value);
+  if (evaluation === 'allowed' || evaluation === 'forbidden') {
+    dragOverState.value = evaluation;
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = evaluation === 'allowed' ? (e.ctrlKey ? 'copy' : 'move') : 'none';
+    }
+  }
+}
+
+function onDragOver(e: DragEvent): void {
+  if (props.readonly || !drag.isAnyDragging.value) return;
+  const evaluation = drag.evaluateDrop(props.itemParent, props.index, effectiveSourceId.value);
+  if (evaluation === 'allowed') {
+    e.preventDefault();
+    dragOverState.value = 'allowed';
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = e.ctrlKey ? 'copy' : 'move';
+    }
+  } else if (evaluation === 'forbidden') {
+    e.preventDefault();
+    dragOverState.value = 'forbidden';
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = 'none';
+    }
+  }
+}
+
+function onDragLeave(): void {
+  dragEnterDepth = Math.max(0, dragEnterDepth - 1);
+  if (dragEnterDepth === 0) {
+    dragOverState.value = null;
+  }
+}
+
+function onDrop(e: DragEvent): void {
+  e.preventDefault();
+  e.stopPropagation();
+  dragEnterDepth = 0;
+  dragOverState.value = null;
+  if (props.readonly) return;
+  drag.performDrop(buildContext(), e.ctrlKey, (next) => emit('update:item', next));
+  drag.finishDrag();
+}
+
+function onDragEnd(): void {
+  dragEnterDepth = 0;
+  dragOverState.value = null;
+  drag.finishDrag();
+}
 </script>
 
 <template>
   <UiTooltip
     :disabled="tooltipDisabled"
     :delay-duration="setting.popUpCount"
-    side="right"
-    class="max-w-none bg-overlay p-2.5"
+    side="bottom"
+    align="start"
+    follow-cursor
+    class="max-w-[calc(100vw-16px)] p-2.5"
   >
     <div
       :class="slotClass"
+      :draggable="isDraggable"
       @click="emit('select', props.index)"
+      @dragstart.stop="onDragStart"
+      @dragenter="onDragEnter"
+      @dragover="onDragOver"
+      @dragleave="onDragLeave"
+      @drop="onDrop"
+      @dragend="onDragEnd"
     >
       <!-- Slot count / Expand icon -->
-      <span
-        v-if="!props.dense"
-        class="flex w-5 shrink-0 items-center justify-end text-[10px] text-text-secondary tabular-nums"
-      >
+      <span v-if="!props.dense" class="flex w-5 shrink-0 items-center justify-end text-[10px] text-text-secondary tabular-nums">
         <template v-if="props.isExpandSlot">
           <IconCancel v-if="!props.isReleased" class="h-3.5 w-3.5 text-text-muted" />
           <IconWrench v-else class="h-3.5 w-3.5 text-text-muted" />
         </template>
+        <UiPopover v-else-if="canEditSlot" v-model:open="slotPopoverOpen" align="start" side="bottom" class="w-48 p-2.5">
+          <template #trigger>
+            <button
+              type="button"
+              class="inline-flex h-5 w-5 cursor-pointer items-center justify-end rounded pr-0.5 text-[10px] font-medium text-text-secondary hover:bg-subtle hover:text-text-primary tabular-nums"
+              @click.stop
+            >
+              {{ props.item.fullSlot }}
+            </button>
+          </template>
+          <div class="flex flex-col gap-2" @click.stop>
+            <div class="flex items-center gap-1.5">
+              <UiInput
+                v-model="slotDraftInput"
+                type="number"
+                :min="0"
+                :max="effectiveMaxSlot"
+                class="h-7 w-16 text-right text-xs tabular-nums"
+                @keydown.enter="handleSlotEnter"
+              />
+              <UiButton variant="secondary" size="sm" class="h-7 flex-1 text-[11px]" @click="slotDraft = props.initSlot">
+                {{ t('Common.初期値') }}
+              </UiButton>
+            </div>
+            <UiSlider
+              :model-value="[slotDraft]"
+              :min="0"
+              :max="effectiveMaxSlot"
+              @update:model-value="(val) => { slotDraft = val[0] ?? 0; }"
+            />
+          </div>
+        </UiPopover>
         <template v-else-if="props.item.data.isPlane || props.item.fullSlot > 0">
           {{ props.item.fullSlot }}
         </template>
       </span>
 
       <!-- Icon -->
-      <span class="flex h-4 w-4 shrink-0 items-center justify-center">
+      <span
+        class="flex h-4 w-4 shrink-0 items-center justify-center"
+        :class="isDraggable ? 'cursor-move' : ''"
+      >
         <img
           v-if="props.item.data.iconTypeId > 0"
           :src="assetUrl(`img/type/icon${props.item.data.iconTypeId}.png`)"
           alt=""
-          class="h-4 w-4 select-none object-contain"
+          class="pointer-events-none h-4 w-4 select-none object-contain"
           draggable="false"
         />
       </span>
 
-      <!-- Name -->
-      <span
-        class="min-w-0 flex-1 truncate"
-        :class="[
-          isNoItem ? 'text-text-muted' : 'text-text-primary',
-          props.item.data.isSpecial ? 'text-status-success' : '',
-        ]"
-      >
-        {{ itemName }}
+      <!-- Name & bonus tags -->
+      <span class="flex min-w-0 flex-1 items-center gap-1">
+        <span class="min-w-0 truncate" :class="itemNameClass">{{ itemName }}</span>
+        <ItemSpecialTags v-if="bonusTexts.length" :texts="bonusTexts" :max="3" />
       </span>
 
       <!-- Remodel -->
-      <span
-        v-if="!isNoItem && (!props.readonly || props.item.remodel > 0) && (props.item.remodel > 0 || !props.dense)"
-        class="inline-flex w-6 shrink-0 items-center justify-end gap-0.5 text-[10px] font-medium tabular-nums"
-        :class="[remodelColorClass, props.item.remodel === 0 ? 'opacity-35' : '']"
-      >
-        <IconStar class="h-2.5 w-2.5" />
-        <span>{{ props.item.remodel }}</span>
-      </span>
+      <template v-if="!isNoItem && (!props.readonly || props.item.remodel > 0) && (props.item.remodel > 0 || !props.dense)">
+        <UiPopover v-if="canEditRemodel" v-model:open="remodelPopoverOpen" align="end" side="bottom" class="w-auto p-1.5">
+          <template #trigger>
+            <button
+              type="button"
+              class="inline-flex h-5 w-7 shrink-0 cursor-pointer items-center justify-end gap-0.5 rounded px-0.5 text-[10px] font-medium hover:bg-subtle tabular-nums"
+              :class="[
+                remodelColorClass,
+                props.item.remodel === 0 && !props.item.data.canRemodel ? 'opacity-0 group-hover/slot:opacity-100' : '',
+                props.item.remodel === 0 && props.item.data.canRemodel ? 'opacity-45 hover:opacity-100' : '',
+              ]"
+              @click.stop
+            >
+              <IconStar class="h-2.5 w-2.5 shrink-0" />
+              <span>{{ props.item.remodel }}</span>
+            </button>
+          </template>
+          <div class="grid grid-cols-6 gap-0.5 sm:flex sm:flex-row" @click.stop>
+            <button
+              v-for="r in 11"
+              :key="r - 1"
+              type="button"
+              class="inline-flex h-7 min-w-8 cursor-pointer items-center justify-center gap-0.5 rounded px-1 text-[11px] font-medium transition-colors tabular-nums"
+              :class="props.item.remodel === r - 1 ? 'bg-accent-soft text-remodel' : 'text-remodel hover:bg-subtle'"
+              @click="applyRemodel(r - 1)"
+            >
+              <IconStar class="h-2.5 w-2.5" />
+              <span>{{ r - 1 }}</span>
+            </button>
+          </div>
+        </UiPopover>
+        <span
+          v-else
+          class="inline-flex w-6 shrink-0 items-center justify-end gap-0.5 text-[10px] font-medium tabular-nums"
+          :class="[remodelColorClass, props.item.remodel === 0 ? 'opacity-35' : '']"
+        >
+          <IconStar class="h-2.5 w-2.5 shrink-0" />
+          <span>{{ props.item.remodel }}</span>
+        </span>
+      </template>
 
       <!-- Proficiency -->
-      <span
-        v-if="!isNoItem && props.item.data.isPlane && !props.isExpandSlot && (!props.readonly || props.item.level > 0)"
-        class="flex w-4 shrink-0 items-center justify-center"
-      >
-        <img
-          :src="assetUrl(`img/util/prof${props.item.levelAlt}.png`)"
-          alt=""
-          class="h-4 w-3 object-contain"
-          draggable="false"
-        />
-      </span>
-
-      <!-- Air power (compact indicator) -->
-      <span
-        v-if="!isNoItem && displayAirPower > 0 && !props.dense"
-        class="hidden w-6 shrink-0 text-right text-[10px] text-text-muted tabular-nums sm:inline"
-      >
-        {{ displayAirPower }}
-      </span>
+      <template v-if="!isNoItem && props.item.data.isPlane && !props.isExpandSlot && (!props.readonly || props.item.level > 0)">
+        <UiPopover v-if="canEditLevel" v-model:open="levelPopoverOpen" align="end" side="bottom" class="w-auto p-1.5">
+          <template #trigger>
+            <button
+              type="button"
+              class="relative flex h-5 w-4 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-subtle"
+              @click.stop
+            >
+              <img
+                :src="assetUrl(`img/util/prof${props.item.levelAlt}.png`)"
+                alt=""
+                class="h-4 w-3 object-contain"
+                draggable="false"
+              />
+              <span class="pointer-events-none absolute -bottom-0.5 right-0 rounded bg-surface/90 px-0.5 text-[8px] font-semibold leading-none text-text-primary opacity-0 transition-opacity group-hover/slot:opacity-100 tabular-nums">
+                {{ props.item.level }}
+              </span>
+            </button>
+          </template>
+          <div class="grid grid-cols-5 gap-1 sm:flex sm:flex-row" @click.stop>
+            <button
+              v-for="lv in 9"
+              :key="lv - 1"
+              type="button"
+              class="relative flex h-9 w-8 cursor-pointer flex-col items-center justify-center rounded transition-colors hover:bg-subtle"
+              :class="props.item.level === Const.PROF_LEVEL_BORDER[lv - 1] ? 'bg-accent-soft ring-1 ring-accent' : ''"
+              @click="applyLevel(lv - 1)"
+            >
+              <img :src="assetUrl(`img/util/prof${lv - 1}.png`)" alt="" class="h-5 w-4 object-contain" />
+              <span class="text-[9px] font-bold leading-none text-text-primary tabular-nums">
+                {{ Const.PROF_LEVEL_BORDER[lv - 1] }}
+              </span>
+            </button>
+          </div>
+        </UiPopover>
+        <span v-else class="flex w-4 shrink-0 items-center justify-center">
+          <img
+            :src="assetUrl(`img/util/prof${props.item.levelAlt}.png`)"
+            alt=""
+            class="h-4 w-3 object-contain"
+            draggable="false"
+          />
+        </span>
+      </template>
 
       <!-- Death rate indicator / Remove button -->
       <span
         v-if="!isNoItem && (deathIndicatorClass || !props.readonly)"
-        class="flex w-4 shrink-0 items-center justify-center"
+        class="flex w-4 shrink-0 items-center justify-center [@media(hover:none)]:w-auto [@media(hover:none)]:flex-row-reverse"
       >
+        <!-- ホバーできない端末では常に表示する -->
         <button
           v-if="!props.readonly"
           type="button"
-          class="hidden h-4 w-4 cursor-pointer items-center justify-center rounded hover:bg-subtle group-hover/slot:inline-flex"
+          class="hidden h-4 w-4 cursor-pointer items-center justify-center rounded hover:bg-subtle group-hover/slot:inline-flex [@media(hover:none)]:inline-flex [@media(hover:none)]:h-6 [@media(hover:none)]:w-6"
           :class="deathIndicatorClass || 'text-text-muted hover:text-text-primary'"
           :aria-label="t('Common.削除')"
           @click.stop="emit('remove', props.index)"

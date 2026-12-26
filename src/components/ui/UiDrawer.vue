@@ -15,7 +15,7 @@ interface Props {
   open: boolean;
   title: string;
   description?: string;
-  side?: 'left' | 'right';
+  side?: 'left' | 'right' | 'bottom';
   class?: string;
 }
 
@@ -28,6 +28,12 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
   'update:open': [value: boolean];
 }>();
+
+const SIDE_CLASSES = {
+  right: 'top-0 right-0 w-[min(92vw,26rem)] border-l ui-drawer-right',
+  left: 'top-0 left-0 w-[min(92vw,26rem)] border-r ui-drawer-left',
+  bottom: 'inset-x-0 max-h-[85vh] rounded-t-xl border-t ui-drawer-bottom',
+};
 </script>
 
 <template>
@@ -36,8 +42,8 @@ const emit = defineEmits<{
       <DialogOverlay class="ui-overlay fixed inset-0 z-50 bg-overlay backdrop-blur-[1px]" />
       <DialogContent
         :class="cn(
-          'fixed top-0 bottom-0 z-50 flex w-[min(92vw,26rem)] flex-col border-border-strong bg-surface text-text-primary shadow-2xl focus:outline-none',
-          props.side === 'right' ? 'right-0 border-l ui-drawer-right' : 'left-0 border-r ui-drawer-left',
+          'fixed bottom-0 z-50 flex flex-col border-border-strong bg-surface text-text-primary shadow-2xl focus:outline-none',
+          SIDE_CLASSES[props.side],
           props.class,
         )"
       >

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import IconLoading from '~icons/mdi/loading';
 import IconMinus from '~icons/mdi/minus';
@@ -30,7 +30,8 @@ const { t } = useI18n();
 const airCalcStore = useAirCalcStore();
 const masterStore = useMasterStore();
 
-const manager = computed(() => {
+// 計算結果は同じインスタンスへ書き戻される。computed では参照が同じだと通知が止まるため getter を使う
+const manager = toRef(() => {
   void airCalcStore.calcRevision;
   return airCalcStore.calcManager;
 });
@@ -42,7 +43,7 @@ const mainResult = computed(() => manager.value.fleetInfo.mainFleet.mainResult);
 const airStateMap = {
   [AIR_STATE.KAKUHO]: { code: 'AS+', labelKey: 'Common.確保', variant: 'as-plus' as const, barClass: 'bg-air-as-plus' },
   [AIR_STATE.YUSEI]: { code: 'AS', labelKey: 'Common.優勢', variant: 'as' as const, barClass: 'bg-air-as' },
-  [AIR_STATE.KINKO]: { code: 'AP', labelKey: 'Common.均衡', variant: 'ap' as const, barClass: 'bg-air-ap' },
+  [AIR_STATE.KINKO]: { code: 'AP', labelKey: 'Common.拮抗', variant: 'ap' as const, barClass: 'bg-air-ap' },
   [AIR_STATE.RESSEI]: { code: 'AD', labelKey: 'Common.劣勢', variant: 'ad' as const, barClass: 'bg-air-ad' },
   [AIR_STATE.SOSHITSU]: { code: 'AI', labelKey: 'Common.喪失', variant: 'ai' as const, barClass: 'bg-air-ai' },
   [AIR_STATE.NONE]: { code: '--', labelKey: 'Common.なし', variant: 'neutral' as const, barClass: 'bg-border-strong' },
@@ -110,7 +111,7 @@ const scoutScore = computed(() => {
 const battleTabs = computed(() =>
   manager.value.battleInfo.fleets.map((ef, idx) => {
     const mapInfo = masterStore.maps.find((m) => m.area === ef.area);
-    const label = ef.nodeName ? `${idx + 1}: ${ef.nodeName}` : `${idx + 1}${t('Enemies.戦目')}`;
+    const label = ef.nodeName ? `${idx + 1}: ${ef.nodeName}` : t('Enemies.x戦目', { number: idx + 1 });
     const isBoss = Boolean(mapInfo?.boss?.includes(ef.nodeName));
     return { idx, label, isBoss };
   }),
@@ -220,11 +221,11 @@ function handleFormationChange(val: string): void {
     <div v-if="manager.isDefense" class="flex flex-col gap-2">
       <div class="flex flex-wrap items-center gap-3 text-xs tabular-nums">
         <UiBadge variant="info" size="sm">
-          {{ defenseSummary.isSuper ? t('Enemies.超重爆') : defenseSummary.isHigh ? t('Enemies.重爆') : t('Airbase.防空') }}
+          {{ defenseSummary.isSuper ? t('Common.超重爆') : defenseSummary.isHigh ? t('Common.重爆') : t('Airbase.防空') }}
         </UiBadge>
         <span class="text-text-secondary">
           {{ t('Common.制空値') }} <strong class="text-lg font-bold text-text-primary">{{ defenseSummary.power }}</strong>
-          / {{ t('Enemies.敵制空値') }} <strong>{{ defenseSummary.enemyPower }}</strong>
+          / {{ t('Common.敵制空値') }} <strong>{{ defenseSummary.enemyPower }}</strong>
         </span>
       </div>
       <div v-if="defenseSummary.results.length > 0" class="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -263,7 +264,7 @@ function handleFormationChange(val: string): void {
           <div class="flex items-center gap-2 text-[11px] tabular-nums">
             <span class="text-text-muted">{{ t('Common.確保') }} <strong class="text-air-as-plus">{{ borders[0] }}</strong></span>
             <span class="text-text-muted">{{ t('Common.優勢') }} <strong class="text-air-as">{{ borders[1] }}</strong></span>
-            <span class="text-text-muted">{{ t('Common.均衡') }} <strong class="text-air-ap">{{ borders[2] }}</strong></span>
+            <span class="text-text-muted">{{ t('Common.拮抗') }} <strong class="text-air-ap">{{ borders[2] }}</strong></span>
           </div>
         </div>
 

@@ -1,11 +1,16 @@
 import { equal, ok } from 'node:assert/strict';
 import { after, afterEach, beforeEach, describe, it } from 'node:test';
 import { createPinia, setActivePinia } from 'pinia';
+import { computed } from 'vue';
 import { extractSimulationInput } from '../src/classes/aerialCombat/simulationRunner';
+import Airbase from '../src/classes/airbase/airbase';
 import AirbaseInfo from '../src/classes/airbase/airbaseInfo';
 import CalcManager from '../src/classes/calcManager';
+import { AB_MODE } from '../src/classes/const';
 import BattleInfo from '../src/classes/enemy/battleInfo';
 import EnemyFleet from '../src/classes/enemy/enemyFleet';
+import Item from '../src/classes/item/item';
+import ItemMaster from '../src/classes/item/itemMaster';
 import { serializeCalcManagerToString, type DeckRecord } from '../src/classes/saveData/saveDataRecord';
 import TabSync from '../src/classes/tabSync';
 import { AirCalcWorkerClient } from '../src/lib/airCalcWorkerClient';
@@ -97,6 +102,23 @@ describe('useAirCalcStore', () => {
     equal(historyCount(), 2);
     equal(saveDataStore.canUndo, true);
     equal(savedLevel(), 3);
+  });
+
+  it('計算が終わると、基地の結果を参照する computed へ変更が伝わる', async () => {
+    const { airCalcStore } = await setup({ autoSave: false });
+    const master = new ItemMaster({ id: 169, name: 'attacker', type: 47, itype: 37, torpedo: 10, antiAir: 2 });
+    const airbase = new Airbase({ items: [new Item({ master, slot: 18 })], mode: AB_MODE.BATTLE });
+
+    const firstAirbase = computed(() => airCalcStore.calcManager.airbaseInfo.airbases[0]);
+    const recorded = computed(() => firstAirbase.value.items[0].slotHistogram.reduce((acc, v) => acc + (v || 0), 0));
+
+    const editing = airCalcStore.updateAirbase(
+      new AirbaseInfo({ info: airCalcStore.calcManager.airbaseInfo, airbases: [airbase, new Airbase(), new Airbase()] }),
+    );
+    equal(recorded.value, 0); // 計算前に一度描画された状態
+    await editing;
+    ok(recorded.value > 0);
+    ok(firstAirbase.value instanceof Airbase);
   });
 
   it('連続で編集しても、履歴が 1 件ずつ残る', async () => {

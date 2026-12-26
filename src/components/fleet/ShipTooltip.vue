@@ -23,10 +23,10 @@ const shipName = computed(() => {
 
 const speedText = computed(() => {
   const s = props.ship.speed;
-  if (s >= 20) return t('Common.最速');
-  if (s >= 15) return t('Common.高速+');
-  if (s >= 10) return t('Common.高速');
-  return t('Common.低速');
+  if (s >= 20) return t('Fleet.最速');
+  if (s >= 15) return t('Fleet.高速+');
+  if (s >= 10) return t('Fleet.高速');
+  return t('Fleet.低速');
 });
 
 const RANGE_TEXT = ['', '短', '中', '長', '超長', '超長+', '極', '極+', '極長', '極長+'];
@@ -70,7 +70,7 @@ const nightSpecialAttacks = computed(() =>
 </script>
 
 <template>
-  <div class="flex w-64 flex-col gap-2 text-[11px] font-normal text-text-primary">
+  <div class="flex w-64 max-w-full flex-col gap-2 text-[11px] font-normal text-text-primary">
     <div class="flex items-center gap-2">
       <img
         :src="assetUrl(`img/ship/banner/${props.ship.data.id}.png`)"

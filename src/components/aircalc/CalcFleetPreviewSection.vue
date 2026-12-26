@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import IconAnchor from '~icons/mdi/anchor';
 import IconMinus from '~icons/mdi/minus';
@@ -31,7 +31,8 @@ const airCalcStore = useAirCalcStore();
 const settingStore = useSettingStore();
 const ui = useUiStore();
 
-const fleetInfo = computed(() => {
+// 計算結果は同じインスタンスへ書き戻される。computed では参照が同じだと通知が止まるため getter を使う
+const fleetInfo = toRef(() => {
   void airCalcStore.calcRevision;
   return airCalcStore.calcManager.fleetInfo;
 });
@@ -91,10 +92,10 @@ function getRangeText(ship: Ship): string {
 }
 
 function getSpeedText(ship: Ship): string {
-  if (ship.speed >= 20) return t('Common.最速');
-  if (ship.speed >= 15) return t('Common.高速+');
-  if (ship.speed >= 10) return t('Common.高速');
-  return t('Common.低速');
+  if (ship.speed >= 20) return t('Fleet.最速');
+  if (ship.speed >= 15) return t('Fleet.高速+');
+  if (ship.speed >= 10) return t('Fleet.高速');
+  return t('Fleet.低速');
 }
 
 function useRemodel(shipId: number): boolean {
@@ -163,7 +164,7 @@ function handleSlotSelect(): void {
 
     <!-- Fleet stats strip -->
     <div v-if="activeFleet" class="mb-2 flex flex-wrap items-center gap-2.5 text-[10px] text-text-muted tabular-nums">
-      <span>{{ t('Fleet.速力') }} <strong class="text-text-primary">{{ activeFleet.fleetSpeed || '-' }}</strong></span>
+      <span>{{ t('Common.速力') }} <strong class="text-text-primary">{{ activeFleet.fleetSpeed || '-' }}</strong></span>
       <span>{{ t('Common.TP') }} <strong class="text-text-primary">{{ activeFleet.tp }}</strong></span>
       <span>{{ t('Common.艦隊防空') }} <strong class="text-text-primary">{{ Math.floor(activeFleet.fleetAntiAir) }}</strong></span>
       <span v-if="isUnionDisplay" class="text-accent">
@@ -184,8 +185,10 @@ function handleSlotSelect(): void {
         <UiTooltip
           :disabled="settingStore.setting.disabledShipTooltip"
           :delay-duration="settingStore.setting.popUpCount"
-          side="right"
-          class="max-w-none bg-overlay p-2.5"
+          side="bottom"
+          align="start"
+          follow-cursor
+          class="max-w-[calc(100vw-16px)] p-2.5"
         >
           <!-- Remodel style header -->
           <div
@@ -204,7 +207,7 @@ function handleSlotSelect(): void {
             <div
               class="pointer-events-none absolute inset-0"
               :style="{
-                background: 'linear-gradient(to right, transparent 0%, transparent 92px, color-mix(in oklch, var(--bg-surface) 84%, transparent) 134px, var(--bg-surface) 190px)',
+                background: 'linear-gradient(to right, transparent 0%, transparent 78px, color-mix(in oklch, var(--bg-surface) 88%, transparent) 114px, var(--bg-surface) 160px)',
               }"
             ></div>
             <div class="relative z-10 flex min-w-0 flex-1 flex-col gap-0.5 pl-[110px] pr-2">
@@ -216,7 +219,7 @@ function handleSlotSelect(): void {
                   {{ ship.fullAirPower }}
                 </UiBadge>
               </div>
-              <div class="flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[10px] text-text-muted tabular-nums">
+              <div class="flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[10px] text-text-secondary tabular-nums">
                 <span>Lv.{{ ship.level }}</span>
                 <span>{{ t('Common.運') }}{{ ship.luck }}</span>
                 <span>{{ getSpeedText(ship) }}</span>
@@ -244,7 +247,7 @@ function handleSlotSelect(): void {
                   {{ ship.fullAirPower }}
                 </UiBadge>
               </div>
-              <div class="flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[10px] text-text-muted tabular-nums">
+              <div class="flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[10px] text-text-secondary tabular-nums">
                 <span>Lv.{{ ship.level }}</span>
                 <span>{{ t('Common.運') }}{{ ship.luck }}</span>
                 <span>{{ getRangeText(ship) }}</span>
@@ -261,7 +264,7 @@ function handleSlotSelect(): void {
         <div class="flex flex-col px-1 py-1">
           <ItemSlotRow
             v-for="(item, slotIdx) in ship.items"
-            :key="slotIdx"
+            :key="`${slotIdx}-${item.deathRate}`"
             :item="item"
             :index="slotIdx"
             :max-slot="ship.data.slots[slotIdx] ?? 0"
