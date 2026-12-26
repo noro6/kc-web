@@ -1,0 +1,36 @@
+<script setup lang="ts">
+import { TooltipContent, TooltipPortal, TooltipRoot, TooltipTrigger } from 'reka-ui';
+import { cn } from '@/lib/utils';
+
+interface Props {
+  text?: string;
+  side?: 'top' | 'right' | 'bottom' | 'left';
+  class?: string;
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  text: '',
+  side: 'top',
+  class: '',
+});
+</script>
+
+<template>
+  <TooltipRoot>
+    <TooltipTrigger as-child>
+      <slot />
+    </TooltipTrigger>
+    <TooltipPortal>
+      <TooltipContent
+        :side="props.side"
+        :side-offset="6"
+        :class="cn(
+          'z-50 max-w-xs rounded-md border border-border-strong bg-elevated px-2.5 py-1 text-[11px] font-medium text-text-primary shadow-md',
+          props.class,
+        )"
+      >
+        <slot name="content">{{ props.text }}</slot>
+      </TooltipContent>
+    </TooltipPortal>
+  </TooltipRoot>
+</template>

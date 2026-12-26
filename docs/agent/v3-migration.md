@@ -46,9 +46,9 @@
 | ドラッグ＆ドロップ | `vuedraggable` 2 | **`vue-draggable-plus`** | Vue 3 対応版へ刷新 |
 | Lint / 検証 | ESLint 7 (airbnb) / `node:test` | **ESLint 9 (Flat Config)** / `vue-tsc --noEmit` / **既存 `npm test`（`node:test`）** / **Playwright**（導入予定） | ロジックテストは維持し、主要画面の自動確認・回帰検知に Playwright を導入予定 |
 
-### Phase 1 での要確認事項
+### 旧 `vue-gtag`（`UA-152888142-2`）の扱い（決定済み）
 
-- 現行 `src/main.ts` の `vue-gtag`（旧 `UA-152888142-2`）について、GA4 への移行または撤去要否をオーナーに確認する。
+- 旧 Universal Analytics（`UA-152888142-2`）はサービス終了済みのため**撤去**（新 `package.json` には未導入）。アクセス解析が必要になれば、移行完了後に GA4 等を `index.html` へ再導入する。
 
 ---
 
@@ -95,6 +95,7 @@
 - **高密度・高視認性・低クリック数のモダンツール UI**: 艦これシミュレータは情報密度と一覧性が命の専門ツールであるため、過剰な余白で一覧性を落とさず、Linear / Raycast / モダン分析ダッシュボードのような洗練された密度を目指す。
 - **PC・モバイル両対応**: PC では多ペインで一覧性を確保し、モバイルではボトムシート・タブ切替で快適に操作できるレスポンシブ設計を最初から組み込む。
 - **モーダル依存の解消**: 旧 `v-dialog` 105 箇所をすべてモーダルで再現せず、文脈を保てる **Drawer（Slide-over）**・**Popover**・**クイック検索** へ適宜整理する。
+- **艦娘バナー表示スタイル（切替候補）**: 高解像度・透過の `public/img/ship/remodel/{id}.png` を活かすヘッダーデザインと、従来の `banner/{id}.png`（`240×60` 比率・`120×30` 表示等）を設定で切り替え可能にする方針（詳細なレイアウト・永続化項目は Phase 1〜2 で設計）。
 
 ### 10 テーマ（直交 2 軸：`color` 5 種 × `mode` 2 種）
 
@@ -152,23 +153,23 @@
 
 ## 7. 段階ロードマップと現在進捗
 
-- **現在ステータス**: `Phase 0 着手前（移行ブランチ v3-modernize 作成・設計書整備完了）`
+- **現在ステータス**: `Phase 0 完了（ゲート 0 承認済み）・Phase 1 着手準備完了`
 
-### Phase 0：基盤構築 ＋ デザイン＆10 テーマ PoC（未着手）
-- [ ] 旧 Vue 2 UI を `_legacy/` へ退避し、`tsconfig` / `vite` / `eslint` 対象外に設定
-- [ ] Vite + Vue 3.5+ + TypeScript 5 + `vue-tsc` + Pinia + Vue Router 4 + Vue I18n 9+ + Tailwind CSS v4 + Reka UI + `unplugin-icons` (`@iconify-json/mdi`) セットアップ
-- [ ] `src/classes/` の疎通確認と `npm test` 全通過確認（`envPrefix` / `base: '/kc-web/'` 含む）
-- [ ] 10 テーマ（5 色系統 × light/dark）OKLCH CSS 変数トークン実装
-- [ ] 基本 UI プリミティブ（`src/components/ui/`）作成
-- [ ] シミュレータ主要画面（ヘッダー・サイドバー・基地・艦隊カード・敵・計算結果サマリー）の動くデザイン PoC 作成
-- [ ] **【オーナー OK ゲート 0】** ローカル起動した画面で 10 テーマ・レイアウト・情報密度・操作感を確認し承認を得る
+### Phase 0：基盤構築 ＋ デザイン＆10 テーマ PoC（完了・承認済み）
+- [x] 旧 Vue 2 UI を `_legacy/` へ退避し、`tsconfig` / `vite` / `eslint` 対象外に設定
+- [x] Vite + Vue 3.5+ + TypeScript 5 + `vue-tsc` + Pinia + Vue Router 4 + Vue I18n 9+ + Tailwind CSS v4 + Reka UI + `unplugin-icons` (`@iconify-json/mdi`) セットアップ
+- [x] `src/classes/` の疎通確認と `npm test` 全通過確認（`envPrefix` / `base: '/kc-web/'` 含む、`shipValidation.ts` DI 化＋ユニットテスト追加済み）
+- [x] 10 テーマ（5 色系統 × light/dark）OKLCH CSS 変数トークン実装
+- [x] 基本 UI プリミティブ（`src/components/ui/`）作成
+- [x] シミュレータ主要画面（ヘッダー・サイドバー・基地・艦隊カード・敵・計算結果サマリー）の動くデザイン PoC 作成
+- [x] **【オーナー OK ゲート 0】** ローカル起動した画面で 10 テーマ・レイアウト・情報密度・操作感を確認し承認を得る
 
 ### Phase 1：アプリ骨格・Pinia ストア・永続化・設定（未着手）
 - [ ] 旧 `src/store/index.ts` を責務別 Pinia ストア（マスタ / 在籍・所持 / 編成・計算 / 設定 / UI・通知）へ分割
 - [ ] `shipValidation.ts` の `@/store/index` 直接依存を Node テスト互換を保ちつつ解消
 - [ ] Dexie v5・`TabSync`・i18n（KC3Kai 動的マージ）・10 テーマ切替（旧 6 テーマ互換マッピング含む）接続
 - [ ] グローバルナビ・設定画面・セーブデータ管理の基本導線を実装
-- [ ] `vue-gtag`（旧 `UA-152888142-2`）の GA4 対応または撤去をオーナー確認・反映
+- [x] `vue-gtag`（旧 `UA-152888142-2`）の GA4 対応または撤去をオーナー確認・反映（撤去確定・新構成に未導入）
 - [ ] **【オーナー OK ゲート 1】**
 
 ### Phase 2：メインシミュレータ移植＆責務分割（未着手）
@@ -212,3 +213,9 @@
 | 2026-12-26 | React / Svelte ではなく Vue 3 を採用（高密度連動 UI との相性・既存挙動/i18n の移植ロス最小化） |
 | 2026-12-26 | 3 層分離戦略（共有資産維持 / 新 Vue 3 UI 層 / `_legacy/` 一時退避）および 10 テーマ設計（`neutral`/`blue`/`red`/`green`/`yellow` × `light`/`dark`）を確定 |
 | 2026-12-26 | `main`（`b3cd08f8`）から移行ブランチ `v3-modernize` を作成し、本設計書を整備 |
+| 2026-12-26 | Phase 0 基盤構築完了：旧 Vue 2 UI/設定を `_legacy/` へ退避、Vite 6 / Vue 3.5 / TS 5 / `vue-tsc` / Pinia 3 / Vue Router 4 / Vue I18n 11 / Tailwind CSS v4 / Reka UI 2 / `unplugin-icons` (`@iconify-json/mdi`) / ESLint 9 Flat Config へ刷新 |
+| 2026-12-26 | `src/classes/fleet/shipValidation.ts` の `@/store/index` 直参照を `configureMasterProvider` DI 方式へ切替（Node テスト互換維持、単体テスト追加）。`vite.config.ts` で `envPrefix: ['VITE_', 'VUE_APP_']` および `process.env.VUE_APP_SHORTENER_BASE_URL` の `define` 互換、本番 `base: '/kc-web/'` を設定 |
+| 2026-12-26 | 10 テーマ OKLCH CSS 変数トークン（`src/styles/themes.css`）、Reka UI ベース 14 プリミティブ（`src/components/ui/`）、高密度シミュレータ PoC（`AirCalcPocView.vue` 等）および UI Kit 比較画面（`/extra`）を実装。`npm test` 263/263・`vue-tsc --noEmit`・`eslint .` すべて 0 エラー確認済み |
+| 2026-12-26 | オーナー OK ゲート 0 承認（艦娘/敵バナー `240×60` 比率修正・艦種表示削除・ダーク `red`/`green`/`yellow` 彩度調整反映後） |
+| 2026-12-26 | 旧 `vue-gtag`（`UA-152888142-2`）は UA 終了済みのため撤去確定（必要なら移行完了後に GA4 等を `index.html` へ再導入） |
+| 2026-12-26 | 艦娘カードのバナー表示は高解像度透過 `remodel/{id}.png` と従来 `banner/{id}.png` を設定で切り替え可能にする方針を記録（詳細設計は Phase 1〜2） |

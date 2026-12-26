@@ -1,0 +1,252 @@
+/*
+ * 10-theme OKLCH design tokens: 5 colors x 2 modes
+ * Switched via html[data-theme-color="..."][data-theme-mode="..."]
+ */
+
+:root,
+html[data-theme-mode='light'] {
+  color-scheme: light;
+  --status-success: oklch(0.56 0.16 148);
+  --status-success-soft: oklch(0.95 0.04 148);
+  --status-warning: oklch(0.62 0.15 72);
+  --status-warning-soft: oklch(0.955 0.045 78);
+  --status-danger: oklch(0.56 0.2 24);
+  --status-danger-soft: oklch(0.95 0.04 22);
+  --status-info: oklch(0.54 0.15 248);
+  --status-info-soft: oklch(0.945 0.04 248);
+
+  /* KanColle air state & equipment semantic colors (light) */
+  --air-as-plus: oklch(0.53 0.15 152);
+  --air-as: oklch(0.52 0.14 235);
+  --air-ap: oklch(0.58 0.12 85);
+  --air-ad: oklch(0.59 0.15 55);
+  --air-ai: oklch(0.53 0.19 25);
+  --remodel-color: oklch(0.52 0.12 192);
+  --rank-color: oklch(0.6 0.15 72);
+}
+
+html[data-theme-mode='dark'] {
+  color-scheme: dark;
+  --status-success: oklch(0.74 0.14 150);
+  --status-success-soft: oklch(0.28 0.05 150);
+  --status-warning: oklch(0.8 0.14 82);
+  --status-warning-soft: oklch(0.3 0.05 78);
+  --status-danger: oklch(0.71 0.17 24);
+  --status-danger-soft: oklch(0.28 0.06 24);
+  --status-info: oklch(0.73 0.13 248);
+  --status-info-soft: oklch(0.27 0.05 248);
+
+  /* KanColle air state & equipment semantic colors (dark) */
+  --air-as-plus: oklch(0.76 0.15 152);
+  --air-as: oklch(0.74 0.13 235);
+  --air-ap: oklch(0.82 0.12 92);
+  --air-ad: oklch(0.76 0.15 55);
+  --air-ai: oklch(0.7 0.18 25);
+  --remodel-color: oklch(0.78 0.12 192);
+  --rank-color: oklch(0.82 0.14 82);
+}
+
+/* =====================================================================
+ * NEUTRAL (Monochrome baseline)
+ * ===================================================================== */
+html[data-theme-color='neutral'][data-theme-mode='light'] {
+  --bg-app: oklch(0.975 0.002 260);
+  --bg-sidebar: oklch(0.955 0.003 260);
+  --bg-surface: oklch(1 0 0);
+  --bg-elevated: oklch(0.99 0.002 260);
+  --bg-subtle: oklch(0.935 0.004 260);
+  --bg-overlay: oklch(0.18 0.005 260 / 0.45);
+  --border-subtle: oklch(0.89 0.004 260);
+  --border-strong: oklch(0.77 0.006 260);
+  --text-primary: oklch(0.2 0.006 260);
+  --text-secondary: oklch(0.4 0.006 260);
+  --text-muted: oklch(0.55 0.006 260);
+  --accent: oklch(0.26 0.008 260);
+  --accent-hover: oklch(0.18 0.008 260);
+  --accent-soft: oklch(0.92 0.006 260);
+  --accent-foreground: oklch(0.985 0 0);
+  --ring-focus: oklch(0.42 0.01 260);
+}
+
+html[data-theme-color='neutral'][data-theme-mode='dark'] {
+  --bg-app: oklch(0.145 0.004 260);
+  --bg-sidebar: oklch(0.125 0.004 260);
+  --bg-surface: oklch(0.185 0.005 260);
+  --bg-elevated: oklch(0.22 0.006 260);
+  --bg-subtle: oklch(0.24 0.006 260);
+  --bg-overlay: oklch(0.05 0 0 / 0.65);
+  --border-subtle: oklch(0.275 0.006 260);
+  --border-strong: oklch(0.39 0.008 260);
+  --text-primary: oklch(0.945 0.003 260);
+  --text-secondary: oklch(0.76 0.005 260);
+  --text-muted: oklch(0.58 0.006 260);
+  --accent: oklch(0.9 0.004 260);
+  --accent-hover: oklch(0.96 0.002 260);
+  --accent-soft: oklch(0.26 0.008 260);
+  --accent-foreground: oklch(0.15 0.004 260);
+  --ring-focus: oklch(0.72 0.008 260);
+}
+
+/* =====================================================================
+ * BLUE (Sky / Deep-sea)
+ * ===================================================================== */
+html[data-theme-color='blue'][data-theme-mode='light'] {
+  --bg-app: oklch(0.968 0.012 242);
+  --bg-sidebar: oklch(0.946 0.018 242);
+  --bg-surface: oklch(0.996 0.004 242);
+  --bg-elevated: oklch(0.985 0.008 242);
+  --bg-subtle: oklch(0.922 0.022 242);
+  --bg-overlay: oklch(0.18 0.04 248 / 0.45);
+  --border-subtle: oklch(0.872 0.022 242);
+  --border-strong: oklch(0.73 0.04 242);
+  --text-primary: oklch(0.21 0.032 248);
+  --text-secondary: oklch(0.39 0.032 245);
+  --text-muted: oklch(0.54 0.028 245);
+  --accent: oklch(0.52 0.16 248);
+  --accent-hover: oklch(0.45 0.17 248);
+  --accent-soft: oklch(0.92 0.045 245);
+  --accent-foreground: oklch(0.985 0.004 245);
+  --ring-focus: oklch(0.56 0.16 248);
+}
+
+html[data-theme-color='blue'][data-theme-mode='dark'] {
+  --bg-app: oklch(0.15 0.024 252);
+  --bg-sidebar: oklch(0.125 0.026 254);
+  --bg-surface: oklch(0.19 0.026 250);
+  --bg-elevated: oklch(0.228 0.03 248);
+  --bg-subtle: oklch(0.25 0.032 248);
+  --bg-overlay: oklch(0.06 0.02 254 / 0.68);
+  --border-subtle: oklch(0.285 0.032 250);
+  --border-strong: oklch(0.41 0.048 248);
+  --text-primary: oklch(0.94 0.012 242);
+  --text-secondary: oklch(0.77 0.022 242);
+  --text-muted: oklch(0.6 0.024 242);
+  --accent: oklch(0.67 0.145 244);
+  --accent-hover: oklch(0.74 0.135 242);
+  --accent-soft: oklch(0.27 0.06 248);
+  --accent-foreground: oklch(0.14 0.03 252);
+  --ring-focus: oklch(0.68 0.145 244);
+}
+
+/* =====================================================================
+ * RED (Sakura / Crimson)
+ * ===================================================================== */
+html[data-theme-color='red'][data-theme-mode='light'] {
+  --bg-app: oklch(0.972 0.01 12);
+  --bg-sidebar: oklch(0.95 0.016 12);
+  --bg-surface: oklch(0.996 0.004 12);
+  --bg-elevated: oklch(0.986 0.007 12);
+  --bg-subtle: oklch(0.926 0.02 12);
+  --bg-overlay: oklch(0.18 0.035 16 / 0.45);
+  --border-subtle: oklch(0.88 0.02 12);
+  --border-strong: oklch(0.75 0.038 14);
+  --text-primary: oklch(0.22 0.03 16);
+  --text-secondary: oklch(0.41 0.028 16);
+  --text-muted: oklch(0.55 0.024 16);
+  --accent: oklch(0.53 0.175 16);
+  --accent-hover: oklch(0.46 0.185 16);
+  --accent-soft: oklch(0.93 0.04 14);
+  --accent-foreground: oklch(0.985 0.005 14);
+  --ring-focus: oklch(0.58 0.17 16);
+}
+
+html[data-theme-color='red'][data-theme-mode='dark'] {
+  --bg-app: oklch(0.148 0.007 16);
+  --bg-sidebar: oklch(0.128 0.007 16);
+  --bg-surface: oklch(0.188 0.009 16);
+  --bg-elevated: oklch(0.222 0.011 16);
+  --bg-subtle: oklch(0.244 0.012 16);
+  --bg-overlay: oklch(0.06 0.015 16 / 0.68);
+  --border-subtle: oklch(0.282 0.013 16);
+  --border-strong: oklch(0.395 0.022 16);
+  --text-primary: oklch(0.945 0.005 14);
+  --text-secondary: oklch(0.765 0.008 14);
+  --text-muted: oklch(0.59 0.009 14);
+  --accent: oklch(0.67 0.125 15);
+  --accent-hover: oklch(0.73 0.12 14);
+  --accent-soft: oklch(0.255 0.036 16);
+  --accent-foreground: oklch(0.14 0.012 16);
+  --ring-focus: oklch(0.67 0.125 15);
+}
+
+/* =====================================================================
+ * GREEN (Jade / Deep forest)
+ * ===================================================================== */
+html[data-theme-color='green'][data-theme-mode='light'] {
+  --bg-app: oklch(0.97 0.011 160);
+  --bg-sidebar: oklch(0.948 0.016 160);
+  --bg-surface: oklch(0.996 0.004 160);
+  --bg-elevated: oklch(0.985 0.008 160);
+  --bg-subtle: oklch(0.922 0.02 160);
+  --bg-overlay: oklch(0.16 0.03 162 / 0.45);
+  --border-subtle: oklch(0.875 0.02 160);
+  --border-strong: oklch(0.735 0.036 160);
+  --text-primary: oklch(0.21 0.028 164);
+  --text-secondary: oklch(0.39 0.028 162);
+  --text-muted: oklch(0.54 0.022 162);
+  --accent: oklch(0.5 0.13 162);
+  --accent-hover: oklch(0.43 0.135 162);
+  --accent-soft: oklch(0.92 0.04 160);
+  --accent-foreground: oklch(0.985 0.004 160);
+  --ring-focus: oklch(0.54 0.13 162);
+}
+
+html[data-theme-color='green'][data-theme-mode='dark'] {
+  --bg-app: oklch(0.146 0.007 164);
+  --bg-sidebar: oklch(0.126 0.007 164);
+  --bg-surface: oklch(0.186 0.009 164);
+  --bg-elevated: oklch(0.22 0.011 164);
+  --bg-subtle: oklch(0.242 0.012 164);
+  --bg-overlay: oklch(0.05 0.012 166 / 0.68);
+  --border-subtle: oklch(0.28 0.013 164);
+  --border-strong: oklch(0.395 0.02 162);
+  --text-primary: oklch(0.945 0.005 160);
+  --text-secondary: oklch(0.765 0.008 162);
+  --text-muted: oklch(0.585 0.009 162);
+  --accent: oklch(0.69 0.105 160);
+  --accent-hover: oklch(0.75 0.1 158);
+  --accent-soft: oklch(0.25 0.032 164);
+  --accent-foreground: oklch(0.14 0.012 166);
+  --ring-focus: oklch(0.69 0.105 160);
+}
+
+/* =====================================================================
+ * YELLOW (Amber / Champagne gold - easy on the eyes in light & dark)
+ * ===================================================================== */
+html[data-theme-color='yellow'][data-theme-mode='light'] {
+  --bg-app: oklch(0.972 0.012 88);
+  --bg-sidebar: oklch(0.95 0.018 86);
+  --bg-surface: oklch(0.996 0.005 90);
+  --bg-elevated: oklch(0.986 0.009 88);
+  --bg-subtle: oklch(0.925 0.024 86);
+  --bg-overlay: oklch(0.2 0.03 78 / 0.45);
+  --border-subtle: oklch(0.875 0.024 84);
+  --border-strong: oklch(0.74 0.042 80);
+  --text-primary: oklch(0.22 0.03 74);
+  --text-secondary: oklch(0.4 0.03 76);
+  --text-muted: oklch(0.54 0.025 78);
+  --accent: oklch(0.57 0.13 72);
+  --accent-hover: oklch(0.5 0.135 70);
+  --accent-soft: oklch(0.93 0.048 86);
+  --accent-foreground: oklch(0.985 0.008 88);
+  --ring-focus: oklch(0.6 0.135 74);
+}
+
+html[data-theme-color='yellow'][data-theme-mode='dark'] {
+  --bg-app: oklch(0.148 0.006 80);
+  --bg-sidebar: oklch(0.128 0.006 80);
+  --bg-surface: oklch(0.188 0.008 78);
+  --bg-elevated: oklch(0.222 0.009 78);
+  --bg-subtle: oklch(0.244 0.01 78);
+  --bg-overlay: oklch(0.05 0.01 78 / 0.68);
+  --border-subtle: oklch(0.282 0.011 78);
+  --border-strong: oklch(0.395 0.018 76);
+  --text-primary: oklch(0.945 0.005 86);
+  --text-secondary: oklch(0.765 0.008 84);
+  --text-muted: oklch(0.59 0.008 82);
+  --accent: oklch(0.76 0.098 82);
+  --accent-hover: oklch(0.81 0.095 84);
+  --accent-soft: oklch(0.258 0.028 78);
+  --accent-foreground: oklch(0.15 0.014 74);
+  --ring-focus: oklch(0.76 0.098 82);
+}

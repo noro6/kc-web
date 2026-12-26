@@ -1,8 +1,22 @@
-import store from '@/store/index';
 import Const, { SHIP_TYPE } from '../const';
+import { MasterEquipmentExSlot, MasterEquipmentShip, MasterShipType } from '../interfaces/master';
 import ItemMaster from '../item/itemMaster';
 import ShipMaster from './shipMaster';
 import isRestrictedByShipSlotEquipRule from './shipSlotEquipRestriction';
+
+export interface ShipValidationMasterProvider {
+  equipShips: MasterEquipmentShip;
+  shipTypes: MasterShipType[];
+  exSlotEquipShips: MasterEquipmentExSlot;
+}
+
+const emptyMasterProvider = (): ShipValidationMasterProvider => ({
+  equipShips: {},
+  shipTypes: [],
+  exSlotEquipShips: {},
+});
+
+let masterProvider: () => ShipValidationMasterProvider = emptyMasterProvider;
 
 /**
  * 搭載可否の情報クラス
@@ -11,12 +25,27 @@ import isRestrictedByShipSlotEquipRule from './shipSlotEquipRestriction';
  */
 export default class ShipValidation {
   /**
+   * 装備可否判定で使用するマスタデータのプロバイダを設定する
+   */
+  public static configureMasterProvider(provider: () => ShipValidationMasterProvider): void {
+    masterProvider = provider;
+  }
+
+  /**
+   * 現在設定されているマスタデータプロバイダを取得する
+   */
+  public static getMasterProvider(): () => ShipValidationMasterProvider {
+    return masterProvider;
+  }
+
+  /**
    * 引数の装備を搭載できるかどうかを返却
    * @param {ItemMaster} item
    * @return {*}  {boolean}
    * @memberof Ship
    */
   public static isValidItem(ship: ShipMaster, item: ItemMaster, slotIndex = -1, remodel = 0): boolean {
+    const { equipShips, shipTypes, exSlotEquipShips } = ShipValidation.getMasterProvider()();
     // 未指定の場合はなんでもOK
     if (ship.id === 0) {
       return true;
@@ -56,7 +85,7 @@ export default class ShipValidation {
      * 1: 装備可能カテゴリID
      * [1, 2, 3]: 装備可能カテゴリIDに対応する装備IDの配列、nullの場合、このカテゴリの装備は全て装備可能
      */
-    let apiEquipType: { [key: number]: number[] | null } | undefined = store.state.equipShips[ship.id]?.api_equip_type;
+    let apiEquipType: { [key: number]: number[] | null } | undefined = equipShips[ship.id]?.api_equip_type;
     if (!apiEquipType) {
       /**
        * api_mst_stype から取得
@@ -65,7 +94,7 @@ export default class ShipValidation {
        * api_name: 艦種名
        * api_equip_type: 装備可能カテゴリIDの数値配列。数値配列なので、個別装備の情報は持っていない
        */
-      const normal = store.state.shipTypes.find((v) => v.api_id === ship.type);
+      const normal = shipTypes.find((v) => v.api_id === ship.type);
       if (normal) {
         apiEquipType = {};
         // 通常艦種装備可能カテゴリから取得した場合は全て許可 => 元の作りが装備種別IDの配列なので、個別装備の情報がない
@@ -84,7 +113,7 @@ export default class ShipValidation {
        * api_ctypes: 装備IDに対応する艦型ID（白露型、Fletcher級...）の配列、nullの場合はとりあえず装備不可
        * api_req_level: 装備IDに対応する最低限必要な改修値、このキーがない場合は制限なし
        */
-      const exSlot = store.state.exSlotEquipShips[item.id];
+      const exSlot = exSlotEquipShips[item.id];
       if (exSlot) {
         const apiShipIds = Object.keys(exSlot.api_ship_ids || {});
         const apiStypes = Object.keys(exSlot.api_stypes || {});

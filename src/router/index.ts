@@ -1,38 +1,36 @@
-import Vue from 'vue';
-import VueRouter, { RouteConfig } from 'vue-router';
-import Home from '../views/Home.vue';
+import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router';
+import AirCalcPocView from '@/views/AirCalcPocView.vue';
 
-Vue.use(VueRouter);
-
-const routes: Array<RouteConfig> = [
+const routes: RouteRecordRaw[] = [
   {
     path: '/',
     name: 'Home',
-    component: Home,
+    component: AirCalcPocView,
   },
   {
     path: '/aircalc',
     name: 'AirCalculator',
-    component: () => import('../views/AirCalculator.vue'),
+    component: AirCalcPocView,
   },
   {
     path: '/manager',
     name: 'FleetManager',
-    component: () => import('../views/FleetManager.vue'),
+    component: () => import('@/views/PlaceholderView.vue'),
   },
   {
     path: '/list',
     name: 'SaveDataList',
-    component: () => import('../views/SaveDataList.vue'),
+    component: () => import('@/views/PlaceholderView.vue'),
   },
   {
     path: '/extra',
     name: 'ExtraPage',
-    component: () => import('../views/ExtraCalculator.vue'),
+    component: () => import('@/views/ThemeUiKitView.vue'),
   },
 ];
 
-const router = new VueRouter({
+const router = createRouter({
+  history: createWebHashHistory(),
   routes,
 });
 
