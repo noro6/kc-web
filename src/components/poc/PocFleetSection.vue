@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import IconAnchor from '~icons/mdi/anchor';
 import { calcShipAirPower } from '@/data/pocSampleData';
 import { useUiStore } from '@/stores/ui';
@@ -21,6 +21,16 @@ const editorOpen = computed({
     if (!val) ui.closeShipEditor();
   },
 });
+
+const lastEditingShip = ref(ui.editingShip);
+watch(
+  () => ui.editingShip,
+  (ship) => {
+    if (ship) lastEditingShip.value = ship;
+  },
+  { immediate: true },
+);
+const activeShip = computed(() => ui.editingShip ?? lastEditingShip.value);
 </script>
 
 <template>
@@ -71,7 +81,7 @@ const editorOpen = computed({
       <div v-if="showFleet1" class="flex flex-col gap-1.5">
         <div class="flex items-center justify-between px-0.5 text-[11px]">
           <span class="font-semibold text-text-secondary">第 1 艦隊</span>
-          <span class="font-mono text-text-muted tabular-nums">制空 {{ fleet1Air }}</span>
+          <span class="text-text-muted tabular-nums">制空 {{ fleet1Air }}</span>
         </div>
         <div class="grid grid-cols-1 gap-1.5 md:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
           <PocShipCard
@@ -88,7 +98,7 @@ const editorOpen = computed({
       <div v-if="showFleet2" class="flex flex-col gap-1.5">
         <div class="flex items-center justify-between px-0.5 text-[11px]">
           <span class="font-semibold text-text-secondary">第 2 艦隊（護衛）</span>
-          <span class="font-mono text-text-muted tabular-nums">制空 {{ fleet2Air }}</span>
+          <span class="text-text-muted tabular-nums">制空 {{ fleet2Air }}</span>
         </div>
         <div class="grid grid-cols-1 gap-1.5 md:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
           <PocShipCard
@@ -106,17 +116,17 @@ const editorOpen = computed({
   <!-- Ship Quick Edit Drawer -->
   <UiDrawer
     v-model:open="editorOpen"
-    :title="ui.editingShip ? `${ui.editingShip.name} クイック編集` : '艦娘編集'"
+    :title="activeShip ? `${activeShip.name} クイック編集` : '艦娘編集'"
     description="スライダー変更が制空サマリーへ即座に反映されます"
   >
-    <div v-if="ui.editingShip" class="flex flex-col gap-4">
+    <div v-if="activeShip" class="flex flex-col gap-4">
       <div class="rounded-lg border border-border-subtle bg-elevated p-3">
         <div class="mb-1 flex items-center justify-between text-xs">
           <span class="font-medium text-text-secondary">艦娘 Lv</span>
-          <span class="font-mono font-semibold text-text-primary tabular-nums">Lv.{{ ui.editingShip.level }}</span>
+          <span class="font-semibold text-text-primary tabular-nums">Lv.{{ activeShip.level }}</span>
         </div>
         <UiSlider
-          :model-value="[ui.editingShip.level]"
+          :model-value="[activeShip.level]"
           :min="1"
           :max="185"
           @update:model-value="(val) => ui.updateEditingShipLevel(val[0])"
@@ -126,13 +136,13 @@ const editorOpen = computed({
       <div class="flex flex-col gap-2">
         <h4 class="text-xs font-semibold text-text-primary">装備スロット改修・熟練度</h4>
         <div
-          v-for="(slot, idx) in ui.editingShip.slots"
+          v-for="(slot, idx) in activeShip.slots"
           :key="slot.id"
           class="rounded-lg border border-border-subtle bg-elevated p-2.5"
         >
           <div class="mb-2 flex items-center justify-between gap-2 text-xs">
             <span class="truncate font-medium text-text-primary">{{ slot.name }}</span>
-            <span class="shrink-0 font-mono text-[10px] text-text-muted tabular-nums">
+            <span class="shrink-0 text-[10px] text-text-muted tabular-nums">
               ★{{ slot.remodel }} / 熟練{{ slot.rank }}
             </span>
           </div>

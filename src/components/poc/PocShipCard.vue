@@ -134,13 +134,13 @@ const airPower = computed(() => calcShipAirPower(props.ship));
               :style="{ width: `${Math.min(100, (slot.slotSize / slot.slotMax) * 100)}%` }"
             ></div>
           </div>
-          <span class="w-5 shrink-0 text-right font-mono text-[10px] text-text-secondary tabular-nums">
+          <span class="w-5 shrink-0 text-right text-[10px] text-text-secondary tabular-nums">
             {{ slot.slotSize }}
           </span>
         </template>
         <span
           v-if="calcSlotAirPower(slot) > 0"
-          class="w-6 shrink-0 text-right font-mono text-[10px] text-text-muted tabular-nums"
+          class="w-6 shrink-0 text-right text-[10px] text-text-muted tabular-nums"
         >
           {{ calcSlotAirPower(slot) }}
         </span>

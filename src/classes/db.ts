@@ -4,6 +4,7 @@ import ShipStock from './fleet/shipStock';
 import ItemPreset from './item/itemPreset';
 import ItemStock from './item/itemStock';
 import SaveData from './saveData/saveData';
+import type { DeckRecord, FolderRecord } from './saveData/saveDataRecord';
 import SiteSetting from './siteSetting';
 import OutputHistory from './saveData/outputHistory';
 import Quest from './quest';
@@ -24,6 +25,10 @@ export default class KcWebDatabase extends Dexie {
   public outputHistories!: Dexie.Table<OutputHistory, number>;
 
   public quests!: Dexie.Table<Quest, string>;
+
+  public folders!: Dexie.Table<FolderRecord, string>;
+
+  public decks!: Dexie.Table<DeckRecord, string>;
 
   constructor() {
     super('kc-web-database');
@@ -76,6 +81,20 @@ export default class KcWebDatabase extends Dexie {
       manualEnemies: 'id',
       outputHistories: 'id',
       quests: 'id',
+    });
+
+    // v6 セーブデータ構造刷新（folders / decks 分離）
+    this.version(6).stores({
+      savedata: 'id',
+      items: 'id',
+      ships: 'uniqueId',
+      setting: 'id',
+      itemPresets: 'id',
+      manualEnemies: 'id',
+      outputHistories: 'id',
+      quests: 'id',
+      folders: 'id, parentId, order',
+      decks: 'id, folderId, order, editedDate',
     });
   }
 }

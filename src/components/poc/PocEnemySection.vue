@@ -36,7 +36,7 @@ const ui = useUiStore();
           :class="node.kind === 'boss' ? 'bg-status-danger' : node.kind === 'air-raid' ? 'bg-status-warning' : 'bg-status-info'"
         ></span>
         <span>{{ node.label }}</span>
-        <span class="font-mono text-[10px] text-text-muted tabular-nums">{{ node.enemyAirPower }}</span>
+        <span class="text-[10px] text-text-muted tabular-nums">{{ node.enemyAirPower }}</span>
       </button>
     </div>
 
@@ -45,7 +45,7 @@ const ui = useUiStore();
       <span class="text-text-secondary">
         敵陣形: <strong class="text-text-primary">{{ ui.activeNode.enemyFormation }}</strong>
       </span>
-      <span class="font-mono text-text-secondary tabular-nums">
+      <span class="text-text-secondary tabular-nums">
         敵制空 <strong class="text-text-primary">{{ ui.activeNode.enemyAirPower }}</strong>
         <span v-if="ui.airbaseSortieReduction > 0 && ui.activeNode.kind !== 'air-raid'" class="ml-1 text-status-success">
           → {{ ui.effectiveEnemyAirPower }}

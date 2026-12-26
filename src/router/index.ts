@@ -1,11 +1,12 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router';
+import HomeView from '@/views/HomeView.vue';
 import AirCalcPocView from '@/views/AirCalcPocView.vue';
 
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
     name: 'Home',
-    component: AirCalcPocView,
+    component: HomeView,
   },
   {
     path: '/aircalc',
@@ -20,7 +21,12 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/list',
     name: 'SaveDataList',
-    component: () => import('@/views/PlaceholderView.vue'),
+    component: () => import('@/views/SaveDataListView.vue'),
+  },
+  {
+    path: '/settings',
+    name: 'Settings',
+    component: () => import('@/views/SettingsView.vue'),
   },
   {
     path: '/extra',

@@ -1,5 +1,8 @@
 import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
+import ReleaseNoteManager, { type ReleaseNote } from '@/classes/releaseNote';
+import type { ShipBannerStyle } from '@/classes/siteSetting';
+import type { TabSyncScope } from '@/classes/tabSync';
 import {
   AIRBASE_PLANE_POOL,
   calcAirbaseAirPower,
@@ -12,17 +15,89 @@ import {
   type PocPreset,
   type PocShip,
 } from '@/data/pocSampleData';
+import { useSettingStore } from './setting';
+
+export type ToastVariant = 'info' | 'success' | 'warning' | 'error';
+
+export interface ToastNotification {
+  id: number;
+  message: string;
+  variant: ToastVariant;
+}
+
+export interface TabSyncEventEntry {
+  scope: TabSyncScope;
+  at: number;
+}
+
+export interface RenameDialogState {
+  mode: 'save' | 'save-as' | 'edit';
+  deckId: string;
+}
+
+const SIDEBAR_OPEN_STORAGE_KEY = 'kc-web-v3-sidebar-open';
+
+function readInitialSidebarOpen(): boolean {
+  if (typeof localStorage === 'undefined') return true;
+  try {
+    const saved = localStorage.getItem(SIDEBAR_OPEN_STORAGE_KEY);
+    if (saved === 'false') return false;
+    if (saved === 'true') return true;
+  } catch {
+    // ignore storage errors
+  }
+  return true;
+}
+
+let nextToastId = 1;
 
 export const useUiStore = defineStore('ui', () => {
-  const sidebarOpen = ref(true);
+  const sidebarOpen = ref(readInitialSidebarOpen());
   const mobileSidebarOpen = ref(false);
+
+  function setSidebarOpen(open: boolean): void {
+    sidebarOpen.value = open;
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(SIDEBAR_OPEN_STORAGE_KEY, String(open));
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
+
+  function toggleSidebar(): void {
+    setSidebarOpen(!sidebarOpen.value);
+  }
+  const settingsDrawerOpen = ref(false);
+  const disabledDbDialogOpen = ref(false);
+  const backupPromptOpen = ref(false);
+  const releaseNoteOpen = ref(false);
+  const releaseNoteMode = ref<'unread' | 'history'>('unread');
+  const releaseNoteLoading = ref(false);
+  const unreadReleases = ref<ReleaseNote[]>([]);
+  const renameDialogState = ref<RenameDialogState | null>(null);
   const presetSearch = ref('');
 
+  // Phase 1: トースト通知・他タブ同期状態
+  const notifications = ref<ToastNotification[]>([]);
+  const tabSyncNotice = ref(false);
+  const tabSyncDismissed = ref(false);
+  const tabSyncEvents = ref<TabSyncEventEntry[]>([]);
+
+  // Phase 0 PoC 用状態（Phase 2 で本番編成データへ置換）
   const presets = ref<PocPreset[]>(createPocPresets());
   const activePresetId = ref<string>(presets.value[0].id);
   const activeNodeId = ref<string>(presets.value[0].nodes[presets.value[0].nodes.length - 1].id);
   const activeFleetTab = ref<'both' | 'fleet1' | 'fleet2'>('both');
-  const shipBannerStyle = ref<'remodel' | 'banner'>('remodel');
+
+  // 艦娘バナー表示スタイルは SiteSetting と双方向連動
+  const shipBannerStyle = computed<ShipBannerStyle>({
+    get: () => useSettingStore().setting.shipBannerStyle,
+    set: (val) => {
+      void useSettingStore().setShipBannerStyle(val);
+    },
+  });
 
   const editingShip = ref<PocShip | null>(null);
   const detailDrawerOpen = ref(false);
@@ -40,7 +115,10 @@ export const useUiStore = defineStore('ui', () => {
     const q = presetSearch.value.trim().toLowerCase();
     if (!q) return presets.value;
     return presets.value.filter(
-      (p) => p.name.toLowerCase().includes(q) || p.mapLabel.toLowerCase().includes(q) || p.folder.toLowerCase().includes(q),
+      (p) =>
+        p.name.toLowerCase().includes(q)
+        || p.mapLabel.toLowerCase().includes(q)
+        || p.folder.toLowerCase().includes(q),
     );
   });
 
@@ -69,7 +147,9 @@ export const useUiStore = defineStore('ui', () => {
 
   const airState = computed(() => getAirState(fleetAirPower.value, effectiveEnemyAirPower.value));
 
-  const airProbabilities = computed(() => calcNodeProbabilities(fleetAirPower.value, effectiveEnemyAirPower.value));
+  const airProbabilities = computed(() =>
+    calcNodeProbabilities(fleetAirPower.value, effectiveEnemyAirPower.value),
+  );
 
   const totalAirbaseBauxite = computed(() => {
     return activePreset.value.airbases.reduce((sum, ab) => sum + calcAirbaseBauxiteCost(ab), 0);
@@ -82,6 +162,53 @@ export const useUiStore = defineStore('ui', () => {
     const missProb = rates.reduce((acc, r) => acc * (1 - r / 100), 1);
     return Math.round((1 - missProb) * 100);
   });
+
+  function dismissNotification(id: number): void {
+    notifications.value = notifications.value.filter((item) => item.id !== id);
+  }
+
+  function notify(message: string, variant: ToastVariant = 'info', durationMs = 3200): number {
+    const id = nextToastId;
+    nextToastId += 1;
+    notifications.value.push({ id, message, variant });
+    if (notifications.value.length > 5) {
+      notifications.value = notifications.value.slice(-5);
+    }
+    if (durationMs > 0 && typeof setTimeout !== 'undefined') {
+      setTimeout(() => {
+        dismissNotification(id);
+      }, durationMs);
+    }
+    return id;
+  }
+
+  function recordTabSyncEvent(scope: TabSyncScope): void {
+    tabSyncEvents.value.unshift({ scope, at: Date.now() });
+    if (tabSyncEvents.value.length > 20) {
+      tabSyncEvents.value = tabSyncEvents.value.slice(0, 20);
+    }
+  }
+
+  function dismissTabSyncNotice(): void {
+    tabSyncNotice.value = false;
+    tabSyncDismissed.value = true;
+  }
+
+  function clearTabSyncNotice(): void {
+    tabSyncNotice.value = false;
+  }
+
+  async function openReleaseNoteHistory(siteVersion: string): Promise<void> {
+    releaseNoteMode.value = 'history';
+    releaseNoteOpen.value = true;
+    releaseNoteLoading.value = true;
+    try {
+      const releases = await ReleaseNoteManager.fetchReleases(siteVersion);
+      unreadReleases.value = releases.slice(0, 10);
+    } finally {
+      releaseNoteLoading.value = false;
+    }
+  }
 
   function selectPreset(id: string): void {
     const found = presets.value.find((p) => p.id === id);
@@ -145,7 +272,21 @@ export const useUiStore = defineStore('ui', () => {
   return {
     sidebarOpen,
     mobileSidebarOpen,
+    setSidebarOpen,
+    toggleSidebar,
+    settingsDrawerOpen,
+    disabledDbDialogOpen,
+    backupPromptOpen,
+    releaseNoteOpen,
+    releaseNoteMode,
+    releaseNoteLoading,
+    unreadReleases,
+    renameDialogState,
     presetSearch,
+    notifications,
+    tabSyncNotice,
+    tabSyncDismissed,
+    tabSyncEvents,
     presets,
     activePresetId,
     activeNodeId,
@@ -163,6 +304,12 @@ export const useUiStore = defineStore('ui', () => {
     airProbabilities,
     totalAirbaseBauxite,
     maxAaCutInRate,
+    dismissNotification,
+    notify,
+    recordTabSyncEvent,
+    dismissTabSyncNotice,
+    clearTabSyncNotice,
+    openReleaseNoteHistory,
     selectPreset,
     selectNode,
     setFormation,

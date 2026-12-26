@@ -1,6 +1,8 @@
 /** 他タブとの IndexedDB 更新通知用スコープ */
 export type TabSyncScope =
   | 'savedata'
+  | 'folders'
+  | 'decks'
   | 'ships'
   | 'items'
   | 'setting'
@@ -9,10 +11,16 @@ export type TabSyncScope =
   | 'outputHistories'
   | 'quests';
 
+export interface TabSyncDetail {
+  targetId?: string;
+  action?: 'upsert' | 'delete' | 'bulk';
+}
+
 type TabSyncMessage = {
   tabId: string;
   at: number;
   scope: TabSyncScope;
+  detail?: TabSyncDetail;
 };
 
 const CHANNEL_NAME = 'kc-web-tab-sync';
@@ -28,17 +36,20 @@ export default class TabSync {
   private static channel: BroadcastChannel | null = null;
 
   /** 自タブで IndexedDB へ書き込んだ直後に呼ぶ */
-  public static notify(scope: TabSyncScope): void {
+  public static notify(scope: TabSyncScope, detail?: TabSyncDetail): void {
     const message: TabSyncMessage = {
       tabId: TabSync.tabId,
       at: Date.now(),
       scope,
+      detail,
     };
 
     if (typeof BroadcastChannel !== 'undefined') {
       try {
         if (!TabSync.channel) {
           TabSync.channel = new BroadcastChannel(CHANNEL_NAME);
+          // Node.js の BroadcastChannel がイベントループを保持してテストプロセスが終了しないのを防ぐ
+          (TabSync.channel as unknown as { unref?: () => void }).unref?.();
         }
         TabSync.channel.postMessage(message);
         return;
@@ -54,11 +65,21 @@ export default class TabSync {
     }
   }
 
+  /** 共有 BroadcastChannel を閉じる（テスト終了時の後始末用） */
+  public static close(): void {
+    if (TabSync.channel) {
+      TabSync.channel.close();
+      TabSync.channel = null;
+    }
+  }
+
   /**
    * 他タブからの更新を購読する。
    * @returns 購読解除関数
    */
-  public static subscribe(onOtherTabUpdate: (scope: TabSyncScope) => void): () => void {
+  public static subscribe(
+    onOtherTabUpdate: (scope: TabSyncScope, detail?: TabSyncDetail) => void,
+  ): () => void {
     const handleMessage = (raw: unknown) => {
       const message = raw as TabSyncMessage;
       if (!message || typeof message !== 'object' || message.tabId === TabSync.tabId) {
@@ -67,7 +88,7 @@ export default class TabSync {
       if (!message.scope) {
         return;
       }
-      onOtherTabUpdate(message.scope);
+      onOtherTabUpdate(message.scope, message.detail);
     };
 
     let channel: BroadcastChannel | null = null;

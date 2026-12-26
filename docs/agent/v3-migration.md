@@ -85,6 +85,7 @@
    - `npm test`（`src/classes/` 計算・互換ロジックの回帰検証）
    - （Phase 0 以降適宜）Playwright による主要画面レンダリング・テーマ切替・コンソールエラー確認
 5. **多言語の同時更新**: 画面文言を追加・変更したら `src/lib/lang/TranslationsJP.ts`・`TranslationsEN.ts`・`TranslationsCN.ts` の 3 言語を同時更新する。
+6. **数値フォント規約**: 数値表示には `font-mono`（`JetBrains Mono` は `0` にドットが入り小サイズで `8` に見えやすいため）を使わず、サンセリフ（`Inter`）＋ `tabular-nums` を使用する。`font-mono` はコード・識別子表記のみに限定する。
 
 ---
 
@@ -153,7 +154,7 @@
 
 ## 7. 段階ロードマップと現在進捗
 
-- **現在ステータス**: `Phase 0 完了（ゲート 0 承認済み）・Phase 1 着手準備完了`
+- **現在ステータス**: `Phase 1 完了（ゲート 1 承認済み）・Phase 2 着手準備完了`
 
 ### Phase 0：基盤構築 ＋ デザイン＆10 テーマ PoC（完了・承認済み）
 - [x] 旧 Vue 2 UI を `_legacy/` へ退避し、`tsconfig` / `vite` / `eslint` 対象外に設定
@@ -164,17 +165,20 @@
 - [x] シミュレータ主要画面（ヘッダー・サイドバー・基地・艦隊カード・敵・計算結果サマリー）の動くデザイン PoC 作成
 - [x] **【オーナー OK ゲート 0】** ローカル起動した画面で 10 テーマ・レイアウト・情報密度・操作感を確認し承認を得る
 
-### Phase 1：アプリ骨格・Pinia ストア・永続化・設定（未着手）
-- [ ] 旧 `src/store/index.ts` を責務別 Pinia ストア（マスタ / 在籍・所持 / 編成・計算 / 設定 / UI・通知）へ分割
-- [ ] `shipValidation.ts` の `@/store/index` 直接依存を Node テスト互換を保ちつつ解消
-- [ ] Dexie v5・`TabSync`・i18n（KC3Kai 動的マージ）・10 テーマ切替（旧 6 テーマ互換マッピング含む）接続
-- [ ] グローバルナビ・設定画面・セーブデータ管理の基本導線を実装
+### Phase 1：アプリ骨格・Pinia ストア・永続化・設定（完了・承認済み）
+- [x] 旧 `src/store/index.ts` を責務別 Pinia ストア（`master` / `stock` / `saveData` / `setting` / `ui`）へ分割
+- [x] `shipValidation.ts` の `@/store/index` 直接依存を Node テスト互換を保ちつつ解消（`masterStore.connectShipValidation()` で接続）
+- [x] Dexie v5・`TabSync`（8 テーブル）・i18n（KC3Kai 動的マージ）・10 テーマ切替（旧 6 テーマ互換マッピング `mapLegacyTheme` / `toLegacyTheme`、表示密度、艦娘バナー表示スタイル含む）接続
+- [x] セーブデータ構造刷新（**Dexie `version(6)`**: `folders` / `decks` 分離・旧 `savedata('root')` 自動移行・UI 状態分離・1 編成単位の自動保存 & Undo/Redo・D&D / フォルダー移動・バックアップ ver 4 互換作成/復元 UI）
+- [x] グローバルナビ・設定画面（Drawer ＆ `/settings`）・セーブデータ管理の基本導線（ツリー・検索・CRUD・`/list` 診断ビュー）を実装
+- [x] トップ画面（`/`：`HomeView`・メイン/おまけカード（未移行はモック表示）・データ引き継ぎ/サイト連携/更新履歴/ご支援アコーディオン）を実装、ヘッダーの仮 Vuetify ロゴを撤去
 - [x] `vue-gtag`（旧 `UA-152888142-2`）の GA4 対応または撤去をオーナー確認・反映（撤去確定・新構成に未導入）
-- [ ] **【オーナー OK ゲート 1】**
+- [x] **【オーナー OK ゲート 1】**
 
 ### Phase 2：メインシミュレータ移植＆責務分割（未着手）
 - [ ] 艦隊編成・艦娘/装備リスト（`@tanstack/vue-virtual`・`vue-draggable-plus`・高速フィルタ）の分割移植
 - [ ] 基地航空隊・出撃先/敵編成・計算結果（旧 `FleetAll`, `ShipList`, `ItemList`, `AirbaseAll`, `MainResult` 等）の分割移植
+- [ ] 設定画面の装備表示 UI 調整ライブプレビュー（実装備スロットコンポーネント使用）および `itemUI` CSS 反映
 - [ ] `v-dialog` 多用箇所を Drawer / Popover / クイック検索へ適宜整理
 - [ ] **【オーナー OK ゲート 2】**
 
@@ -185,7 +189,10 @@
 - [ ] **【オーナー OK ゲート 3】**
 
 ### Phase 4：共有機能・その他ツール・互換性最終検証・クリーンアップ（未着手）
-- [ ] みんなの編成・URL 共有（`/d/:code`, `/f/:code`）・`SaveDataList`・`ExtraCalculator`・画像出力（`gkcoi` / `html2canvas`）移植
+- [ ] みんなの編成（`/list`）・URL 共有（`/d/:code`, `/f/:code`）・`ExtraCalculator`・画像出力（`gkcoi` / `html2canvas`）移植
+- [ ] `/savedata` 編成整理専用画面（Box / エクスプローラー風：複数選択・一括移動・一括色変更・更新日時ソート・プレビュー等）の設計・実装（本来の `/list`＝みんなの編成と役割分離）
+- [ ] 好きな艦娘（推し艦・秘書艦）設定の追加（攻略・編成用の既存 `bookmarkedShipIds` とは分離）と、背景表示（ON/OFF・不透明度・10 テーマ視認性調整）および設定画面プレビュー等への艦娘連動
+- [ ] トップ画面（`/`）の未移行メニューカード有効化および v1→v2 データ引き継ぎの本実装・互換検証
 - [ ] 既存ブラウザデータ（IndexedDB / 設定 / バックアップ JSON / URL 共有）引き継ぎ検証
 - [ ] モバイル表示検証・Playwright 回帰テスト整備
 - [ ] `_legacy/` 削除・`AGENTS.md` および `docs/agent/*.md` の Vue 3 向け最終更新
@@ -219,3 +226,12 @@
 | 2026-12-26 | オーナー OK ゲート 0 承認（艦娘/敵バナー `240×60` 比率修正・艦種表示削除・ダーク `red`/`green`/`yellow` 彩度調整反映後） |
 | 2026-12-26 | 旧 `vue-gtag`（`UA-152888142-2`）は UA 終了済みのため撤去確定（必要なら移行完了後に GA4 等を `index.html` へ再導入） |
 | 2026-12-26 | 艦娘カードのバナー表示は高解像度透過 `remodel/{id}.png` と従来 `banner/{id}.png` を設定で切り替え可能にする方針を記録（詳細設計は Phase 1〜2） |
+| 2026-12-26 | Phase 1 実装・検証完了：`_legacy/src/store/index.ts` を責務別 5 Pinia ストア（`master` / `stock` / `saveData` / `setting` / `ui`）へ分割し、実マスタ（`master.json` / `cells.json`）・`ShipValidation.configureMasterProvider`・Dexie v5（`version(1)`〜`(5)` 無変更・`toPlainRecord` で Proxy 除去）・`disabledDatabase` 分岐・`TabSync` 8 テーブル同期・`SiteSetting` v3 拡張（`themeColor` / `themeMode` / `densityMode` / `shipBannerStyle`・`mapLegacyTheme` / `toLegacyTheme`）・Vue I18n 11（KC3Kai 動的マージ）・設定 Drawer & `/settings`・`SaveData` ツリー & `/list` を接続。ブラウザ検証で発見したリロード時の `保存されたデータ` 重複不具合（`!v.isDirectory && v.isUnsaved`）および英語 1015px 幅のヘッダー重なりを修正。`npm test` 271/271・`vue-tsc --noEmit`・`npm run lint` 0 エラー確認済み（ゲート 1 確認待ち） |
+| 2026-12-26 | セーブデータ構造を Dexie `version(6)`（`folders` / `decks` 2 テーブル分離、`version(1)`〜`(5)` 無変更）へ刷新。UI 状態（開閉・選択・タブ・メイン ID）をタブ独立 `localStorage` へ分離し、`commitCalcManagerUpdate` による 1 編成単位の自動保存（`enabledAutoSave` / `isUnsaved`）・Undo/Redo（最大 20 件）・`TabSync` ピンポイント同期・競合検知・D&D / フォルダー移動ダイアログ・バックアップ ver 4 互換作成/復元 UI を実装。実バックアップ（43 フォルダー / 416 編成 / 外部データ 4 件）の往復検証含む `npm test` 274/274・`vue-tsc`・`eslint` 全 0 エラー |
+| 2026-12-26 | ゲート 1 フィードバック反映：①旧 `Const.FILE_COLORS` 全 18 色の塗りアイコン反映（`src/lib/fileColors.ts`・ライト/ダーク対応）と 18 色カラーピッカー（`FileColorPicker.vue`）を編集ダイアログ＆`/list` に復活 ②サイドバーヘッダーの見切れ（`編成… 417`）を解消（件数バッジ廃止・タイトル全文表示） ③紛らわしい「サイドバー固定」ピン＆設定スイッチを廃止し、トグル開閉状態の `localStorage` 記憶方式へ統一 ④サイドバー下部に折りたたみ式「外部データ (N)」セクション（一括削除・移動で保存格上げ）を追加 |
+| 2026-12-26 | サイドバー UX 追加改善：①新規フォルダー作成ダイアログにカラーピッカー追加 ②色パレットを旧 18 色維持＋6 色追加の 24 色へ拡張（8 列グリッド） ③「フォルダーを全て開く」を「現在の編成をツリーで表示」（`revealDeckInTree`）へ差し替え ④サイドバー下部のデバッグ風ステータス欄（`v2.57.2`・`Dexie v6`・マスタ件数）を撤去（件数はヘッダーのバージョンバッジ `title` に集約） |
+| 2026-12-26 | Phase 1 仕上げ・ゲート 1 承認：①カラーピッカーを 12 列 × 2 段化し余白解消、「現在の編成をツリーで表示」は不要のため撤去、補足情報欄を拡大 ②「情報を変更」ダイアログに最終更新日時・文字数カウンター復活、フォルダー移動ダイアログを検索欄＋色付きアイコン対応（`MoveFolderDialog.vue`） ③設定・バックアップ・同期ヘルプの開発者向け用語（`KC3Kai 同期済み` / `legacy` / `IndexedDB` / `Dexie v6` / `TabSync` / `ver 4` 等）を撤去しブラウザ毎保存の案内へ統一 ④バックアップダウンロード MIME を旧版同様 `application/octet-stream`（`.txt` 付与防止）へ修正 ⑤表示密度トークンを設定画面・サイドバーツリー行へも連動。`npm test` 275/275・`vue-tsc`・`eslint` 全 0 エラー確認済み。本来の `/list`（みんなの編成）とは別に、編成整理専用の `/savedata`（Box 風）画面を今後追加する方針を記録 |
+| 2026-12-26 | Phase 1 ステージレビュー指摘対応・旧機能パリティ確保：①デバッグ用バックアップ実ファイルをアンステージ・削除（`tests/saveDataMigration.test.ts` 参照先を `docs/tasks/` 配下へ変更） ②`saveData.ts` を `saveDataUiStorage.ts` / `saveDataHistory.ts` / `saveDataRecord.ts` ヘルパーへ責務分割し、再帰ソート・`deleteFolder`/`syncFromTabSync` の履歴整合と競合保護・`saveCurrentDeck` 誤新規作成防止・`reorderActiveTabs`/`createUnsavedDeck`/`saveDeckAs` 追加 ③`BackupRestoreDialog` の空配列 `"[]"` 上書きバグ修正（`inspectBackupStocks` で実件数判定）＋`BackupPromptDialog`・`ReleaseNoteDialog`/`ReleaseNoteList` 移植 ④デフォルト熟練度 16 種＋一括変更 UI（`PlaneInitialLevelSection.vue`）復元、設定スイッチ親見出し復元、数値入力（シミュレーション回数・司令部 Lv・ディレイ）の確定時保存化 ⑤`SaveDataTabBar.vue`（PC 横タブ D&D・外部データ海域表示・モバイル一覧・閉じる確認）、`SaveDataRenameDialog.vue`、ヘッダー保存/別名保存/Undo/Redo/GitHub リンク、`useGlobalShortcuts.ts`（`Ctrl+S`/`Z`/`Y`）追加 ⑥サイドバーの右クリックメニュー・タッチ端末用 `⋮` メニュー・ソート確認ダイアログ・D&D 表示整合・ダイアログ `Enter`/`Ctrl+S` 確定・編成クリック時の `/aircalc` 遷移対応 ⑦Phase 1 主要 UI の 3 言語（JP/EN/CN）`UI.*` i18n 化と開発者向け文言撤去（装備 UI プレビューは Phase 2 送りとして明記） |
+| 2026-12-26 | 数値表示フォントを `font-mono`（`JetBrains Mono`）からサンセリフ（`Inter`）＋ `tabular-nums` に統一（小サイズで `0` のドットが `8` に誤認されるため）。`SaveDataTabBar` の全タブ閉じで外部データ一括削除（`includeExternal`、デフォルト ON）にも対応 |
+| 2026-12-26 | トップ画面（`/`：`HomeView.vue`）をミニマル・ランチャー型（優先順位：制空権シミュレータ＞艦娘/装備管理＞おまけ＞サイト設定＞みんなの編成、`neutral` でも視認性を保つ定型機能カラー適用＋更新履歴ダイジェスト＋引き継ぎ/サイト連携タブ切替）として実装（未移行メニューはモック表示）。`AppHeader` の仮 Vuetify ロゴ（`src/assets/logo.svg`）を削除しテキスト表記へ整理（正式ロゴ差し替え用 TODO 記載）、`/` と `/aircalc` のナビアクティブ状態を分離 |
+| 2026-12-26 | 好きな艦娘（推し艦・秘書艦）を設定して背景表示や設定画面サンプル表示等に活用する機能は、共通の艦娘選択 UI と全画面・10 テーマが揃う Phase 4 の仕上げとして実装する方針を記録（既存の攻略用 `bookmarkedShipIds` とは役割を分離する想定） |

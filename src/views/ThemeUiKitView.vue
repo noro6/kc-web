@@ -101,7 +101,7 @@ const accordionItems = [
               <IconWeatherNight v-else-if="mode.id === 'dark'" class="h-3.5 w-3.5 text-text-muted" />
               <IconWhiteBalanceSunny v-else class="h-3.5 w-3.5 text-text-muted" />
             </div>
-            <div class="text-[10px] text-text-muted">{{ mode.label }} · {{ opt.description }}</div>
+            <div class="text-[10px] text-text-muted">{{ mode.label }}</div>
           </button>
         </template>
       </div>

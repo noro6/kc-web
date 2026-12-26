@@ -2,13 +2,18 @@
 
 IndexedDB、他タブ同期、保存データ互換、`kc-web-server` および外部データソースに関わる変更時に参照する。
 
-## ローカル永続化（IndexedDB / Dexie v5）と他タブ同期
+## ローカル永続化（IndexedDB / Dexie v6）と他タブ同期
 
-- 正本: `src/classes/db.ts`（`KcWebDatabase`、DB 名 `kc-web-database`、現在 `version(5)`）。
-- テーブル（8 種）: `savedata`, `items`, `ships`, `setting`, `itemPresets`, `manualEnemies`, `outputHistories`, `quests`。
-- 既存の `version(1)`〜`version(5)` の定義は書き換えない。スキーマ変更時は必ず新しい `version(6)` を追加する（既存利用者のブラウザ DB アップグレードが壊れるため）。
-- IndexedDB 利用不可環境を示す `store.state.disabledDatabase` の分岐を壊さない。
-- **他タブ同期（`src/classes/tabSync.ts`）**: `TabSyncScope` は `KcWebDatabase` の 8 テーブルと 1 対 1 対応し、`BroadcastChannel`（未対応環境は `localStorage` の `storage` イベント）で他タブへ更新通知する。新テーブル追加や DB 書き込み経路追加時は `TabSyncScope` および `src/store/index.ts` の同期通知・購読もあわせて更新する。
+- 正本: `src/classes/db.ts`（`KcWebDatabase`、DB 名 `kc-web-database`、現在 `version(6)`）。
+- テーブル（10 種）: `savedata`（旧 v5 移行元・保険保持）, `items`, `ships`, `setting`, `itemPresets`, `manualEnemies`, `outputHistories`, `quests`, **`folders`（`id, parentId, order`）**, **`decks`（`id, folderId, order, editedDate`）**。
+- 既存の `version(1)`〜`version(5)` の定義は書き換えない。スキーマ変更時は必ず新しい `version(7)` を追加する（既存利用者のブラウザ DB アップグレードが壊れるため）。
+- **`folders` / `decks` 分離（v6）**:
+  - 型・変換ロジックは `src/classes/saveData/saveDataRecord.ts`（`flattenSaveDataTree` / `buildSaveDataTree` / `isDescendantFolder` / `serializeCalcManagerToString`）。
+  - 初回起動時に `folders` / `decks` が空かつ旧 `savedata('root')` があれば自動でロスレス変換する（旧 `'root'` は削除しない）。
+  - ツリーの UI 状態（開閉・選択・開いているタブ・アクティブ ID）は DB から分離してタブ独立の `localStorage`（`kc-web-v3-save-ui`）に保存する。
+  - 自動保存（`enabledAutoSave` / `isUnsaved`）は `useSaveDataStore.commitCalcManagerUpdate` で該当 1 編成（`decks.put(deck)`）のみを書き込む。
+- IndexedDB 利用不可環境を示す `useSettingStore().disabledDatabase` の分岐を壊さない。
+- **他タブ同期（`src/classes/tabSync.ts`）**: `TabSyncScope` は `savedata` / `folders` / `decks` / `ships` / `items` / `setting` / `itemPresets` / `manualEnemies` / `outputHistories` / `quests` の 10 スコープに対応し、任意の `TabSyncDetail`（`{ targetId?, action? }`）で `folders` / `decks` のピンポイント同期・競合検知を行う。Node.js 環境のテスト終了を阻害しないよう `BroadcastChannel.unref?.()` と `TabSync.close()` を備える。
 
 ## 設定・セーブデータ・バックアップ互換
 

@@ -40,7 +40,11 @@ const props = withDefaults(defineProps<Props>(), {
         <AccordionTrigger
           class="group flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs font-medium text-text-primary transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring-focus"
         >
-          <span class="truncate">{{ item.title }}</span>
+          <span class="flex min-w-0 items-center gap-2 truncate">
+            <slot :name="`title-${item.value}`" :item="item">
+              <slot name="title" :item="item">{{ item.title }}</slot>
+            </slot>
+          </span>
           <span class="flex shrink-0 items-center gap-1">
             <span v-if="item.meta" class="text-[10px] text-text-muted tabular-nums">{{ item.meta }}</span>
             <IconChevronDown class="h-3.5 w-3.5 text-text-muted transition-transform duration-150 group-data-[state=open]:rotate-180" />

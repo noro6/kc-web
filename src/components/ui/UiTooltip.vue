@@ -25,7 +25,7 @@ const props = withDefaults(defineProps<Props>(), {
         :side="props.side"
         :side-offset="6"
         :class="cn(
-          'z-50 max-w-xs rounded-md border border-border-strong bg-elevated px-2.5 py-1 text-[11px] font-medium text-text-primary shadow-md',
+          'ui-tooltip origin-[var(--reka-tooltip-content-transform-origin)] z-50 max-w-xs rounded-md border border-border-strong bg-elevated px-2.5 py-1 text-[11px] font-medium text-text-primary shadow-md',
           props.class,
         )"
       >

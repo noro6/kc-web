@@ -58,7 +58,7 @@ const emit = defineEmits<{
       <SelectContent
         position="popper"
         :side-offset="4"
-        class="z-50 min-w-[var(--reka-select-trigger-width)] overflow-hidden rounded-lg border border-border-strong bg-elevated p-1 text-text-primary shadow-xl"
+        class="ui-popover origin-[var(--reka-select-content-transform-origin)] z-50 min-w-[var(--reka-select-trigger-width)] overflow-hidden rounded-lg border border-border-strong bg-elevated p-1 text-text-primary shadow-xl"
       >
         <SelectViewport class="max-h-64 overflow-y-auto">
           <SelectItem

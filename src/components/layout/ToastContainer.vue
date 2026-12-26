@@ -1,0 +1,65 @@
+<script setup lang="ts">
+import IconCheckCircleOutline from '~icons/mdi/check-circle-outline';
+import IconInformationOutline from '~icons/mdi/information-outline';
+import IconAlertOutline from '~icons/mdi/alert-outline';
+import IconClose from '~icons/mdi/close';
+import { useUiStore, type ToastVariant } from '@/stores/ui';
+
+const ui = useUiStore();
+
+function borderClass(variant: ToastVariant): string {
+  switch (variant) {
+    case 'success':
+      return 'border-as/60 bg-surface text-text-primary';
+    case 'warning':
+      return 'border-warning/60 bg-surface text-text-primary';
+    case 'error':
+      return 'border-danger/60 bg-surface text-text-primary';
+    default:
+      return 'border-accent/50 bg-surface text-text-primary';
+  }
+}
+
+function iconClass(variant: ToastVariant): string {
+  switch (variant) {
+    case 'success':
+      return 'text-as';
+    case 'warning':
+      return 'text-warning';
+    case 'error':
+      return 'text-danger';
+    default:
+      return 'text-accent';
+  }
+}
+</script>
+
+<template>
+  <div
+    v-if="ui.notifications.length > 0"
+    class="pointer-events-none fixed right-3 bottom-3 z-50 flex w-[min(92vw,22rem)] flex-col gap-1.5"
+    aria-live="polite"
+  >
+    <div
+      v-for="item in ui.notifications"
+      :key="item.id"
+      :class="[
+        'pointer-events-auto flex items-start gap-2 rounded-lg border px-3 py-2 text-xs shadow-lg backdrop-blur-sm',
+        borderClass(item.variant),
+      ]"
+    >
+      <IconCheckCircleOutline v-if="item.variant === 'success'" :class="['mt-0.5 h-4 w-4 shrink-0', iconClass(item.variant)]" />
+      <IconAlertOutline v-else-if="item.variant === 'warning' || item.variant === 'error'" :class="['mt-0.5 h-4 w-4 shrink-0', iconClass(item.variant)]" />
+      <IconInformationOutline v-else :class="['mt-0.5 h-4 w-4 shrink-0', iconClass(item.variant)]" />
+      <span class="min-w-0 flex-1 leading-relaxed">{{ item.message }}</span>
+      <button
+        type="button"
+        class="shrink-0 cursor-pointer rounded p-0.5 text-text-muted hover:bg-subtle hover:text-text-primary"
+        aria-label="通知を閉じる"
+        @click="ui.dismissNotification(item.id)"
+      >
+        <IconClose class="h-3.5 w-3.5" />
+      </button>
+    </div>
+  </div>
+</template>

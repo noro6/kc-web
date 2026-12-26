@@ -1,7 +1,11 @@
 import { equal } from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import ShipFilter from '../src/classes/fleet/shipFilter';
-import SiteSetting, { restoreCardProudItems } from '../src/classes/siteSetting';
+import SiteSetting, {
+  mapLegacyTheme,
+  restoreCardProudItems,
+  toLegacyTheme,
+} from '../src/classes/siteSetting';
 
 describe('restoreCardProudItems', () => {
   it('不正値を除き、装備IDの重複と4件目以降を落とす', () => {
@@ -72,5 +76,75 @@ describe('ShipFilter.restore', () => {
 
     const restored = ShipFilter.restore(legacy as unknown as ShipFilter);
     equal(JSON.stringify(restored), JSON.stringify(new ShipFilter()));
+  });
+});
+
+describe('mapLegacyTheme / toLegacyTheme', () => {
+  it('旧 6 テーマと空文字を新 10 テーマ (color, mode) へ正しく変換する', () => {
+    equal(JSON.stringify(mapLegacyTheme('light')), JSON.stringify({ color: 'neutral', mode: 'light' }));
+    equal(JSON.stringify(mapLegacyTheme('dark')), JSON.stringify({ color: 'neutral', mode: 'dark' }));
+    equal(JSON.stringify(mapLegacyTheme('')), JSON.stringify({ color: 'neutral', mode: 'dark' }));
+    equal(JSON.stringify(mapLegacyTheme('ice')), JSON.stringify({ color: 'blue', mode: 'light' }));
+    equal(JSON.stringify(mapLegacyTheme('deep-sea')), JSON.stringify({ color: 'blue', mode: 'dark' }));
+    equal(JSON.stringify(mapLegacyTheme('pink')), JSON.stringify({ color: 'red', mode: 'light' }));
+    equal(JSON.stringify(mapLegacyTheme('green')), JSON.stringify({ color: 'green', mode: 'light' }));
+  });
+
+  it('新 10 テーマから旧互換 SiteTheme を返す', () => {
+    equal(toLegacyTheme('neutral', 'light'), 'light');
+    equal(toLegacyTheme('neutral', 'dark'), 'dark');
+    equal(toLegacyTheme('blue', 'light'), 'ice');
+    equal(toLegacyTheme('blue', 'dark'), 'deep-sea');
+    equal(toLegacyTheme('red', 'light'), 'pink');
+    equal(toLegacyTheme('red', 'dark'), 'dark');
+    equal(toLegacyTheme('green', 'light'), 'green');
+    equal(toLegacyTheme('green', 'dark'), 'dark');
+    equal(toLegacyTheme('yellow', 'light'), 'light');
+    equal(toLegacyTheme('yellow', 'dark'), 'dark');
+  });
+});
+
+describe('SiteSetting v3 fields compatibility', () => {
+  it('新フィールド欠損の旧設定から themeDetail を自動マッピングし、既定値を補完する', () => {
+    const legacy = JSON.parse(JSON.stringify(new SiteSetting())) as Record<string, unknown>;
+    legacy.themeDetail = 'deep-sea';
+    delete legacy.id;
+    delete legacy.themeColor;
+    delete legacy.themeMode;
+    delete legacy.densityMode;
+    delete legacy.shipBannerStyle;
+
+    const restored = new SiteSetting(legacy as unknown as SiteSetting);
+    equal(restored.id, 'setting');
+    equal(restored.themeColor, 'blue');
+    equal(restored.themeMode, 'dark');
+    equal(restored.densityMode, 'compact');
+    equal(restored.shipBannerStyle, 'remodel');
+  });
+
+  it('新フィールド明示保存時は復元し、不正値は安全にフォールバックする', () => {
+    const valid = new SiteSetting({
+      themeDetail: 'dark',
+      themeColor: 'yellow',
+      themeMode: 'light',
+      densityMode: 'comfortable',
+      shipBannerStyle: 'banner',
+    } as SiteSetting);
+    equal(valid.themeColor, 'yellow');
+    equal(valid.themeMode, 'light');
+    equal(valid.densityMode, 'comfortable');
+    equal(valid.shipBannerStyle, 'banner');
+
+    const invalid = new SiteSetting({
+      themeDetail: 'pink',
+      themeColor: 'purple' as unknown as SiteSetting['themeColor'],
+      themeMode: 'sepia' as unknown as SiteSetting['themeMode'],
+      densityMode: 'ultra' as unknown as SiteSetting['densityMode'],
+      shipBannerStyle: 'full' as unknown as SiteSetting['shipBannerStyle'],
+    } as SiteSetting);
+    equal(invalid.themeColor, 'red');
+    equal(invalid.themeMode, 'light');
+    equal(invalid.densityMode, 'compact');
+    equal(invalid.shipBannerStyle, 'remodel');
   });
 });

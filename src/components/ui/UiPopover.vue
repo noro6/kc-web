@@ -34,7 +34,7 @@ const emit = defineEmits<{
         :side="props.side"
         :side-offset="props.sideOffset"
         :class="cn(
-          'z-50 rounded-lg border border-border-strong bg-elevated p-3 text-text-primary shadow-xl focus:outline-none',
+          'ui-popover origin-[var(--reka-popover-content-transform-origin)] z-50 rounded-lg border border-border-strong bg-elevated p-3 text-text-primary shadow-xl focus:outline-none',
           props.class,
         )"
       >

@@ -3,6 +3,68 @@ import ShipFilter from './fleet/shipFilter';
 
 export type SiteTheme = 'light' | 'ice' | 'pink' | 'green' | 'dark' | 'deep-sea' | '';
 
+export type ThemeColor = 'neutral' | 'blue' | 'red' | 'green' | 'yellow';
+export type ThemeMode = 'light' | 'dark';
+export type DensityMode = 'comfortable' | 'compact';
+export type ShipBannerStyle = 'remodel' | 'banner';
+
+const VALID_THEME_COLORS = new Set<ThemeColor>(['neutral', 'blue', 'red', 'green', 'yellow']);
+const VALID_THEME_MODES = new Set<ThemeMode>(['light', 'dark']);
+const VALID_DENSITY_MODES = new Set<DensityMode>(['comfortable', 'compact']);
+const VALID_SHIP_BANNER_STYLES = new Set<ShipBannerStyle>(['remodel', 'banner']);
+
+export function isThemeColor(value: unknown): value is ThemeColor {
+  return typeof value === 'string' && VALID_THEME_COLORS.has(value as ThemeColor);
+}
+
+export function isThemeMode(value: unknown): value is ThemeMode {
+  return typeof value === 'string' && VALID_THEME_MODES.has(value as ThemeMode);
+}
+
+export function isDensityMode(value: unknown): value is DensityMode {
+  return typeof value === 'string' && VALID_DENSITY_MODES.has(value as DensityMode);
+}
+
+export function isShipBannerStyle(value: unknown): value is ShipBannerStyle {
+  return typeof value === 'string' && VALID_SHIP_BANNER_STYLES.has(value as ShipBannerStyle);
+}
+
+/** 旧 SiteSetting.themeDetail（6 種）を新 10 テーマの (color, mode) へ後方互換マッピングする */
+export function mapLegacyTheme(theme: SiteTheme): { color: ThemeColor; mode: ThemeMode } {
+  switch (theme) {
+    case 'light':
+      return { color: 'neutral', mode: 'light' };
+    case 'ice':
+      return { color: 'blue', mode: 'light' };
+    case 'deep-sea':
+      return { color: 'blue', mode: 'dark' };
+    case 'pink':
+      return { color: 'red', mode: 'light' };
+    case 'green':
+      return { color: 'green', mode: 'light' };
+    case 'dark':
+    default:
+      return { color: 'neutral', mode: 'dark' };
+  }
+}
+
+/** 新 10 テーマの (color, mode) から旧 SiteTheme への互換値を生成する */
+export function toLegacyTheme(color: ThemeColor, mode: ThemeMode): SiteTheme {
+  if (color === 'neutral') {
+    return mode === 'light' ? 'light' : 'dark';
+  }
+  if (color === 'blue') {
+    return mode === 'light' ? 'ice' : 'deep-sea';
+  }
+  if (color === 'red' && mode === 'light') {
+    return 'pink';
+  }
+  if (color === 'green' && mode === 'light') {
+    return 'green';
+  }
+  return mode === 'dark' ? 'dark' : 'light';
+}
+
 /** 装備UI設定 */
 export interface itemUISetting {
   border: boolean;
@@ -106,6 +168,18 @@ export default class SiteSetting {
 
   /** サイトテーマ */
   public themeDetail: SiteTheme;
+
+  /** v3 テーマ配色（5 系統） */
+  public themeColor: ThemeColor;
+
+  /** v3 テーマ明暗モード（2 種） */
+  public themeMode: ThemeMode;
+
+  /** v3 UI 表示密度 */
+  public densityMode: DensityMode;
+
+  /** v3 艦娘バナー表示スタイル */
+  public shipBannerStyle: ShipBannerStyle;
 
   /** サイドバー固定表示 */
   public fixedDrawer: boolean;
@@ -274,7 +348,7 @@ export default class SiteSetting {
 
   constructor(setting?: SiteSetting) {
     if (setting) {
-      this.id = setting.id;
+      this.id = setting.id || 'setting';
       this.confirmCloseTab = !!setting.confirmCloseTab;
       this.fixedDrawer = !!setting.fixedDrawer;
       this.isMultiLineForItemList = !!setting.isMultiLineForItemList;
@@ -291,6 +365,11 @@ export default class SiteSetting {
       this.admiralLevel = setting.admiralLevel ? setting.admiralLevel : 120;
       this.userName = setting.userName ? setting.userName : '';
       this.themeDetail = setting.themeDetail ? setting.themeDetail : 'dark';
+      const mappedTheme = mapLegacyTheme(this.themeDetail);
+      this.themeColor = isThemeColor(setting.themeColor) ? setting.themeColor : mappedTheme.color;
+      this.themeMode = isThemeMode(setting.themeMode) ? setting.themeMode : mappedTheme.mode;
+      this.densityMode = isDensityMode(setting.densityMode) ? setting.densityMode : 'compact';
+      this.shipBannerStyle = isShipBannerStyle(setting.shipBannerStyle) ? setting.shipBannerStyle : 'remodel';
       this.visibleItemStockAllCount = !!setting.visibleItemStockAllCount;
       this.isShipView2Line = !!setting.isShipView2Line;
       this.isShow12Ships = setting.isShow12Ships ?? true;
@@ -385,6 +464,10 @@ export default class SiteSetting {
       this.admiralLevel = 120;
       this.userName = '';
       this.themeDetail = 'dark';
+      this.themeColor = 'neutral';
+      this.themeMode = 'dark';
+      this.densityMode = 'compact';
+      this.shipBannerStyle = 'remodel';
       this.visibleItemStockAllCount = false;
       this.isShipView2Line = false;
       this.isShow12Ships = true;

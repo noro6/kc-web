@@ -33,11 +33,11 @@ const emit = defineEmits<{
 <template>
   <DialogRoot :open="props.open" @update:open="(val) => emit('update:open', val)">
     <DialogPortal>
-      <DialogOverlay class="fixed inset-0 z-50 bg-overlay backdrop-blur-[1px]" />
+      <DialogOverlay class="ui-overlay fixed inset-0 z-50 bg-overlay backdrop-blur-[1px]" />
       <DialogContent
         :class="cn(
           'fixed top-0 bottom-0 z-50 flex w-[min(92vw,26rem)] flex-col border-border-strong bg-surface text-text-primary shadow-2xl focus:outline-none',
-          props.side === 'right' ? 'right-0 border-l' : 'left-0 border-r',
+          props.side === 'right' ? 'right-0 border-l ui-drawer-right' : 'left-0 border-r ui-drawer-left',
           props.class,
         )"
       >

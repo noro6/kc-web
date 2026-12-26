@@ -1,20 +1,31 @@
 <script setup lang="ts">
 import { TooltipProvider } from 'reka-ui';
+import { useI18n } from 'vue-i18n';
 import AppHeader from '@/components/layout/AppHeader.vue';
 import AppSidebar from '@/components/layout/AppSidebar.vue';
+import BackupPromptDialog from '@/components/layout/BackupPromptDialog.vue';
+import DisabledDbDialog from '@/components/layout/DisabledDbDialog.vue';
+import ReleaseNoteDialog from '@/components/layout/ReleaseNoteDialog.vue';
+import TabSyncNotice from '@/components/layout/TabSyncNotice.vue';
+import ToastContainer from '@/components/layout/ToastContainer.vue';
+import SaveDataRenameDialog from '@/components/saveData/SaveDataRenameDialog.vue';
+import SaveDataTabBar from '@/components/saveData/SaveDataTabBar.vue';
+import SiteSettingDrawer from '@/components/settings/SiteSettingDrawer.vue';
 import { UiDrawer } from '@/components/ui';
+import { useAppBootstrap } from '@/composables/useAppBootstrap';
+import { useGlobalShortcuts } from '@/composables/useGlobalShortcuts';
 import { useUiStore } from '@/stores/ui';
-import { useTheme } from '@/composables/useTheme';
 
+const { t } = useI18n();
 const ui = useUiStore();
-// Initialize theme CSS attributes on mount
-useTheme();
+useAppBootstrap();
+useGlobalShortcuts();
 
 function handleToggleSidebar(): void {
   if (typeof window !== 'undefined' && window.innerWidth < 1024) {
     ui.mobileSidebarOpen = !ui.mobileSidebarOpen;
   } else {
-    ui.sidebarOpen = !ui.sidebarOpen;
+    ui.toggleSidebar();
   }
 }
 </script>
@@ -28,7 +39,7 @@ function handleToggleSidebar(): void {
         <!-- Desktop Sidebar -->
         <div
           v-show="ui.sidebarOpen"
-          class="hidden w-60 shrink-0 border-r border-border-subtle lg:block"
+          class="hidden w-64 shrink-0 border-r border-border-subtle lg:block"
         >
           <div class="sticky top-12 h-[calc(100vh-3rem)]">
             <AppSidebar />
@@ -38,7 +49,7 @@ function handleToggleSidebar(): void {
         <!-- Mobile Sidebar Drawer -->
         <UiDrawer
           v-model:open="ui.mobileSidebarOpen"
-          title="編成データ"
+          :title="t('Setting.編成データ')"
           side="left"
           class="w-72 p-0"
         >
@@ -47,11 +58,23 @@ function handleToggleSidebar(): void {
           </div>
         </UiDrawer>
 
-        <!-- Main View -->
-        <main class="min-w-0 flex-1 overflow-x-clip">
-          <RouterView />
-        </main>
+        <!-- Main View Area -->
+        <div class="flex min-w-0 flex-1 flex-col">
+          <SaveDataTabBar />
+          <main class="min-w-0 flex-1 overflow-x-clip">
+            <RouterView />
+          </main>
+        </div>
       </div>
+
+      <!-- Global overlays -->
+      <SiteSettingDrawer />
+      <SaveDataRenameDialog />
+      <BackupPromptDialog />
+      <ReleaseNoteDialog />
+      <TabSyncNotice />
+      <DisabledDbDialog />
+      <ToastContainer />
     </div>
   </TooltipProvider>
 </template>

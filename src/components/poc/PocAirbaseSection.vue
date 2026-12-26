@@ -97,10 +97,10 @@ function modeClass(current: AirbaseMode, target: AirbaseMode): string {
                 <span v-if="slot.rank > 0" class="shrink-0 text-[10px] font-bold text-rank">
                   {{ slot.rank >= 7 ? '>>' : `>${slot.rank}` }}
                 </span>
-                <span class="w-5 shrink-0 text-right font-mono text-[10px] text-text-muted tabular-nums">
+                <span class="w-5 shrink-0 text-right text-[10px] text-text-muted tabular-nums">
                   {{ slot.slotSize }}
                 </span>
-                <span class="w-6 shrink-0 text-right font-mono text-[10px] text-text-secondary tabular-nums">
+                <span class="w-6 shrink-0 text-right text-[10px] text-text-secondary tabular-nums">
                   {{ calcSlotAirPower(slot, true) }}
                 </span>
                 <IconSwapHorizontal class="h-3 w-3 shrink-0 text-text-muted opacity-0 transition-opacity group-hover:opacity-100" />
@@ -120,7 +120,7 @@ function modeClass(current: AirbaseMode, target: AirbaseMode): string {
                   <img :src="assetUrl(`img/type/icon${plane.iconId}.png`)" alt="" class="h-3.5 w-3.5 shrink-0" />
                   <span class="truncate text-text-primary">{{ plane.name }}</span>
                 </span>
-                <span class="shrink-0 font-mono text-[10px] text-text-muted tabular-nums">
+                <span class="shrink-0 text-[10px] text-text-muted tabular-nums">
                   対空{{ plane.antiAir }} / R{{ plane.radius }}
                 </span>
               </button>
@@ -130,9 +130,9 @@ function modeClass(current: AirbaseMode, target: AirbaseMode): string {
 
         <!-- Footer stats -->
         <div class="mt-1.5 flex items-center justify-between border-t border-border-subtle pt-1 text-[10px] text-text-muted tabular-nums">
-          <span>制空 <strong class="font-mono text-text-primary">{{ calcAirbaseAirPower(unit) }}</strong></span>
-          <span>半径 <strong class="font-mono text-text-primary">{{ calcAirbaseRadius(unit) }}</strong></span>
-          <span>コスト <strong class="font-mono text-text-primary">{{ calcAirbaseBauxiteCost(unit) }}</strong></span>
+          <span>制空 <strong class="tabular-nums text-text-primary">{{ calcAirbaseAirPower(unit) }}</strong></span>
+          <span>半径 <strong class="tabular-nums text-text-primary">{{ calcAirbaseRadius(unit) }}</strong></span>
+          <span>コスト <strong class="tabular-nums text-text-primary">{{ calcAirbaseBauxiteCost(unit) }}</strong></span>
         </div>
       </div>
     </div>

@@ -67,7 +67,7 @@ const estimatedWipeRate = computed(() => {
           <UiBadge :variant="ui.airState.variant" size="sm" class="px-2.5 py-1 text-xs">
             {{ ui.airState.code }} · {{ ui.airState.label }}
           </UiBadge>
-          <div class="flex items-baseline gap-1 font-mono tabular-nums">
+          <div class="flex items-baseline gap-1 tabular-nums">
             <span class="text-xl font-bold leading-none text-text-primary">{{ ui.fleetAirPower }}</span>
             <span class="text-[11px] text-text-muted">/ 敵 {{ ui.effectiveEnemyAirPower }}</span>
             <span
