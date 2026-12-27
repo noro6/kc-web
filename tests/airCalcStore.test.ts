@@ -6,9 +6,11 @@ import { extractSimulationInput } from '../src/classes/aerialCombat/simulationRu
 import Airbase from '../src/classes/airbase/airbase';
 import AirbaseInfo from '../src/classes/airbase/airbaseInfo';
 import CalcManager from '../src/classes/calcManager';
-import { AB_MODE } from '../src/classes/const';
+import { AB_MODE, FORMATION } from '../src/classes/const';
 import BattleInfo from '../src/classes/enemy/battleInfo';
+import Enemy from '../src/classes/enemy/enemy';
 import EnemyFleet from '../src/classes/enemy/enemyFleet';
+import EnemyMaster from '../src/classes/enemy/enemyMaster';
 import Item from '../src/classes/item/item';
 import ItemMaster from '../src/classes/item/itemMaster';
 import { serializeCalcManagerToString, type DeckRecord } from '../src/classes/saveData/saveDataRecord';
@@ -21,7 +23,7 @@ import FleetInfo from '../src/classes/fleet/fleetInfo';
 import Ship from '../src/classes/fleet/ship';
 import ShipMaster from '../src/classes/fleet/shipMaster';
 import type { MasterShip } from '../src/classes/interfaces/master';
-import { renewFleetReferences, useAirCalcStore } from '../src/stores/airCalc';
+import { renewBattleReferences, renewFleetReferences, useAirCalcStore } from '../src/stores/airCalc';
 
 function makeShipMaster(partial: Partial<MasterShip>): ShipMaster {
   return new ShipMaster({
@@ -284,6 +286,80 @@ describe('useAirCalcStore', () => {
     equal(airCalcStore.tempFleetList.length, 1);
     airCalcStore.clearTempFleetList();
     equal(airCalcStore.tempFleetList.length, 0);
+  });
+
+  it('updateBattle で基地ターゲットを丸め・防空切替・敵マスタ更新・参照更新が動作する', async () => {
+    const { airCalcStore } = await setup({ autoSave: false });
+    const ab = new Airbase({ mode: AB_MODE.BATTLE, battleTarget: [2, 2] });
+    airCalcStore.calcManager.airbaseInfo = new AirbaseInfo({ airbases: [ab, new Airbase(), new Airbase()] });
+
+    const plane = new ItemMaster({ id: 1506, name: 'Abyssal Fighter', type: 6, itype: 6, antiAir: 5 });
+    const enemyMaster = new EnemyMaster({
+      id: 1525,
+      name: '空母ヲ級',
+      type: 11,
+      hp: 96,
+      aa: 30,
+      armor: 60,
+      slot_count: 1,
+      speed: 10,
+      slots: [0],
+      items: [],
+      unknown: 0,
+    });
+    const fleet = new EnemyFleet({ enemies: [Enemy.createEnemyFromMaster(enemyMaster, false, [plane])] });
+    await airCalcStore.updateBattle(new BattleInfo({ battleCount: 1, fleets: [fleet] }), { setDefense: true });
+    equal(airCalcStore.calcManager.isDefense, true);
+    equal(airCalcStore.calcManager.airbaseInfo.isDefense, true);
+    equal(airCalcStore.calcManager.airbaseInfo.airbases[0].battleTarget[0], 0);
+
+    const renewed = renewBattleReferences(airCalcStore.calcManager.battleInfo);
+    ok(renewed !== airCalcStore.calcManager.battleInfo);
+    ok(renewed.fleets[0] !== airCalcStore.calcManager.battleInfo.fleets[0]);
+    ok(renewed.fleets[0].enemies[0] !== airCalcStore.calcManager.battleInfo.fleets[0].enemies[0]);
+    equal(renewed.fleets[0].mainEnemies[0], renewed.fleets[0].enemies[0]);
+
+    const updatedMaster = new EnemyMaster({
+      id: 1525,
+      name: '空母ヲ級',
+      type: 11,
+      hp: 96,
+      aa: 30,
+      armor: 60,
+      slot_count: 1,
+      speed: 10,
+      slots: [18],
+      items: [1506],
+      unknown: 0,
+    });
+    await airCalcStore.applyEnemyMasterUpdate(updatedMaster, [plane]);
+    equal(airCalcStore.calcManager.battleInfo.fleets[0].enemies[0].items[0].data.id, 1506);
+  });
+
+  it('updateBattle で防空の難易度を保ち、主戦の味方陣形を計算側の艦隊へ反映する', async () => {
+    const { airCalcStore, edit, level } = await setup({ autoSave: false });
+    await edit(3);
+    const formation = (): number => airCalcStore.calcManager.fleetInfo.mainFleet.formation;
+    equal(formation(), FORMATION.LINE_AHEAD);
+
+    // 戦闘数が変わり主戦が末尾へ移る場合
+    await airCalcStore.updateBattle(new BattleInfo({
+      battleCount: 2,
+      fleets: [new EnemyFleet(), new EnemyFleet({ mainFleetFormation: FORMATION.DIAMOND })],
+    }));
+    equal(level(), 3);
+    equal(airCalcStore.calcManager.mainBattle, 1);
+    equal(formation(), FORMATION.DIAMOND);
+
+    // 主戦以外の陣形には影響されない
+    await airCalcStore.updateBattle(new BattleInfo({
+      battleCount: 2,
+      fleets: [
+        new EnemyFleet({ mainFleetFormation: FORMATION.LINE_ABREAST }),
+        new EnemyFleet({ mainFleetFormation: FORMATION.DIAMOND }),
+      ],
+    }));
+    equal(formation(), FORMATION.DIAMOND);
   });
 });
 

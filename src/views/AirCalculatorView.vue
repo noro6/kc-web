@@ -16,10 +16,11 @@ import { useSaveDataStore } from '@/stores/saveData';
 import { useSettingStore } from '@/stores/setting';
 import { useUiStore } from '@/stores/ui';
 import AirbaseSection from '@/components/airbase/AirbaseSection.vue';
-import CalcEnemyPreviewSection from '@/components/aircalc/CalcEnemyPreviewSection.vue';
 import CalcRemarksCard from '@/components/aircalc/CalcRemarksCard.vue';
 import CalcResultSummary from '@/components/aircalc/CalcResultSummary.vue';
 import SyncCurrentDataDialog from '@/components/aircalc/SyncCurrentDataDialog.vue';
+import EditableEnemySection from '@/components/enemy/EditableEnemySection.vue';
+import EnemySection from '@/components/enemy/EnemySection.vue';
 import FleetSection from '@/components/fleet/FleetSection.vue';
 import { UiButton, UiCard } from '@/components/ui';
 
@@ -278,9 +279,10 @@ function onWorkspaceDrop(e: DragEvent): void {
             <FleetSection v-if="!isDefense" @open-sync="syncDialogOpen = true" />
           </div>
           <div class="flex min-w-0 flex-col density-gap lg:col-span-4 xl:col-span-3">
-            <CalcEnemyPreviewSection />
+            <EnemySection />
           </div>
         </div>
+        <EditableEnemySection />
       </template>
 
       <!-- Classic vertical layout with drag-and-drop reorder & minimize -->
@@ -321,7 +323,7 @@ function onWorkspaceDrop(e: DragEvent): void {
               @minimize="setMinimized('fleet-content', true)"
               @open-sync="syncDialogOpen = true"
             />
-            <CalcEnemyPreviewSection
+            <EnemySection
               v-else-if="item.id === 'enemy-content' && !setting.isMinimizedEnemy"
               show-minimize
               @minimize="setMinimized('enemy-content', true)"
@@ -332,6 +334,7 @@ function onWorkspaceDrop(e: DragEvent): void {
               @minimize="setMinimized('result-content', true)"
             />
           </template>
+          <EditableEnemySection />
         </div>
       </template>
 

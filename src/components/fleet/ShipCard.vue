@@ -217,7 +217,7 @@ function onCardDragEnd(): void {
 
 <template>
   <article
-    class="@container relative flex flex-col overflow-hidden rounded-md border bg-elevated/55 transition-all"
+    class="@container isolate relative flex flex-col overflow-hidden rounded-md border bg-elevated/55 transition-all"
     :class="[
       !props.ship.isActive && !props.ship.isTray ? 'opacity-50' : '',
       dragOver ? 'border-accent' : 'border-border-subtle hover:border-border-strong',

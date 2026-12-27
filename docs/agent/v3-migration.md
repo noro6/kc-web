@@ -154,7 +154,7 @@
 
 ## 7. 段階ロードマップと現在進捗
 
-- **現在ステータス**: `Phase 2 進行中（Step 2-3 完了・次は Step 2-4 から再開）`
+- **現在ステータス**: `Phase 2 進行中（Step 2-4 完了・次は Step 2-5 から再開）`
 
 ### Phase 0：基盤構築 ＋ デザイン＆10 テーマ PoC（完了・承認済み）
 - [x] 旧 Vue 2 UI を `_legacy/` へ退避し、`tsconfig` / `vite` / `eslint` 対象外に設定
@@ -180,7 +180,7 @@
 - [x] Step 2-1: 実装備スロット行（`ItemSlotRow`）・`ItemTooltip` / `ShipTooltip` / `EnemyTooltip`・`itemUI` CSS 反映・設定画面ライブプレビュー
 - [x] Step 2-2: 基地航空隊（旧 `AirbaseAll` / `Airbase` / `AirbaseTarget`）・実装備スロット編集（搭載数・改修値・熟練度・D&D）・共通装備ピッカー基盤（`@tanstack/vue-virtual`・比較・ブラックリスト・プリセット）の分割移植
 - [x] Step 2-3: 自艦隊・艦娘/装備リスト（`@tanstack/vue-virtual`・`vue-draggable-plus`・高速フィルタ）の分割移植
-- [ ] Step 2-4: 出撃先/敵編成（旧 `WorldList` / `EnemyFleetAll` / `EditableEnemyList`）の分割移植
+- [x] Step 2-4: 出撃先/敵編成（旧 `WorldList` / `EnemyFleetAll` / `EditableEnemyList`）の分割移植
 - [ ] Step 2-5: 計算結果詳細（旧 `MainResult`・機体別詳細・触接・対空砲火・航空戦・支援・夜襲）の分割移植
 - [ ] `v-dialog` 多用箇所を Drawer / Popover / クイック検索へ適宜整理
 - [ ] **【オーナー OK ゲート 2】**
@@ -245,3 +245,5 @@
 | 2026-12-26 | Step 2-2 レビュー指摘対応・旧機能パリティ確保：①基地詳細に旧版の火力計算（陸偵補正・触接・特効・クリティカル・残機数分布、内訳ツールチップ）を復元。計算は `src/classes/aerialCombat/airstrikeDamage.ts` へ純粋化（計算式は無変更） ②詳細画面の編集は `useAirbaseDetail.ts` の作業コピーで再計算し、閉じたときにだけ編成へ反映 ③画像保存を `src/lib/captureElement.ts` へ集約（`html2canvas` が読めない OKLCH を撮影時だけ rgba へ置換）。**画面の画像保存は必ずこれを使う** ④装備ピッカーの並べ替えパネル・絞り込みチップ・スマホ用シート・検索語保持・補強増設の比較元を復元し、一覧を行 / グリッドの部品へ分割 ⑤計算完了後も画面が古い結果のままになる不具合を修正。Vue 3.4 以降の `computed` は同じ参照を返すと下流へ通知しないため、**計算結果が書き戻されるインスタンスを `calcRevision` 経由で読むときは `computed` ではなく `toRef(() => …)` を使う**（基地だけはストア側で参照を更新） |
 | 2026-12-27 | Phase 2 Step 2-3 完了：①`airCalc` ストアに `renewFleetReferences`（艦隊・艦娘・装備・連合艦隊の参照更新）および艦娘・艦隊クリップボード状態を追加、`itemPickerFilter` の艦娘一括配備時に補強増設装備も母集団へ含めるよう対応 ②純粋ロジック＆composable 層整備（`shipDragLogic` / `useShipDrag` / `fleetMutations` / `fleetWarnings` / `shipPickerFilter` / `useShipPicker` / `useAutoEquip`） ③共通艦娘ピッカー 5 部品（`@tanstack/vue-virtual`・`ResizeObserver` 自動列数・`UiDrawer` 詳細絞り込み・お気に入り編集）、`ShipTooltip` 旧版パリティ完全化、`ShipCard`（`remodel` / `banner` 切替・ステータス編集・装備スロット D&D・艦娘スワップ D&D・装備置き場）、`FleetInfoBar` / `FleetDetailDialog` / `FleetStatusPanel`（遠征チェッカー）、`AutoEquipDialog`、補助ダイアログ 6 種（一括設定・艦娘/艦隊クリップボード・お札一括更新・艦隊名・`gkcoi` 画像出力）、`FleetUnitPanel` / `FleetSection` を分割移植し、`AirCalculatorView.vue` に接続（旧 `CalcFleetPreviewSection.vue` 削除） ④3 言語 `UI.*` キー同期、単体テスト追加（`shipPickerFilter` / `fleetMutations` / `fleetWarnings` / `shipDragLogic` ほか）。`npm test` 338/338・`vue-tsc --noEmit`・`npm run lint` 全 0 エラー確認済み（次は Step 2-4 出撃先/敵編成移植） |
 | 2026-12-27 | Step 2-3 レビュー指摘対応・旧機能パリティ確保：①数値入力を `UiNumberInput`（`src/lib/numberInput.ts`）へ共通化。打鍵ごとの補正で値を打ち込めない不具合を解消し、**補正が必要な数値入力欄は `UiInput type="number"` ではなく必ずこれを使う** ②`ShipCard` のステータス編集を `ShipStatusEditor` へ分離（未変更なら履歴・再計算を発生させない。開閉だけで Lv99 以下の耐久改修が失われる旧版由来の不具合も解消） ③`@tanstack/vue-virtual` は行数が同じだと行高を再計算しないため、**行高が混在する一覧では `getItemKey` を options の `computed` 内で毎回生成して渡す** ④スマホ幅の艦隊撮影で艦隊情報が写らない問題、画像出力タブの選択内容・生成画像の消失、艦娘 ID 975 の配置演出、回転翼機フィルタの無効化、空の艦娘クリップボード、艦隊名の無変更確定・IME 確定、12 隻表示時の随伴艦隊タブを修正。`npm test` 350/350・`vue-tsc --noEmit`・`eslint` エラー 0 |
+| 2026-12-27 | Phase 2 Step 2-4 完了：①UI プリミティブ拡張（`UiSelect` グループ選択 `groups` / `contentClass` 追加、`UiDialog` 上端固定 `alignTop` 追加） ②純粋ロジック整備（`enemyMutations.ts` / `enemyPickerFilter.ts` / `worldPickerLogic.ts`）とストア接続（`airCalc` に `renewBattleReferences`・`updateBattle` 時の基地ターゲットクランプ＆`setDefense`・`applyEnemyMasterUpdate`、`saveData` に `updateEnemyMasterInHistories`） ③敵・海域関連 10 コンポーネント分割移植（`EnemyTooltip` / `EnemyDetailCard` / `EnemyDetailDialog` / `EnemyPickerDialog`（`@tanstack/vue-virtual` + `ResizeObserver`）/ `WorldMapStage` / `WorldPatternPreview` / `WorldPickerDialog`（一括入力・難易度・拡大マップ・防空遷移）/ `EnemyFleetCard`（D&D・主戦切替・撃沈フラグ）/ `EnemySection`（`captureElement`・航路・単戦ボス警告・基地派遣先連携）/ `EditableEnemySection`）を `AirCalculatorView.vue` に接続し、旧 `CalcEnemyPreviewSection.vue` を削除 ④3 言語 `UI.*` キー同期、単体テスト追加（`enemyMutations` / `enemyPickerFilter` / `worldPickerLogic` / `airCalcStore` 拡張）。`npm test` 363/363・`vue-tsc --noEmit`・`npm run lint` 全 0 エラー確認済み（次は Step 2-5 計算結果詳細移植） |
+| 2026-12-27 | Step 2-4 レビュー指摘対応・旧機能パリティ確保：①敵艦の行を押してもメニュー（変更・はずす・撃沈フラグ）が開かない不具合を修正。`UiTooltip` は受け取った属性を中の要素へ渡さないため、**`UiPopover` の `#trigger` 直下に `UiTooltip` を置かず、`button` を直接置いてその内側に `UiTooltip` を入れる** ②通常艦隊で 7 隻以上いるマスの敵を全件表示、敵艦ツールチップを艦娘用の無効設定から切り離し、海域選択は同じ編成の間だけ直前の海域を保持（`resolveInitialWorldArea`） ③敵編成の変更で防空の難易度が「甲」へ戻る旧版由来の不具合を修正 ④`updateBattle` で主戦の味方陣形を計算側の艦隊へ反映（旧版は主戦を選び直すまで表示と計算がずれていた） ⑤`renewBattleReferences` で `mainEnemies` / `escortEnemies` も新しい参照へ差し替え ⑥一括入力フッターのボタン位置を固定し連打による誤展開を防止、撮影時に戦闘形式・陣形が薄く写る問題を修正。`npm test` 370/370・`vue-tsc --noEmit`・`eslint` エラー 0 |

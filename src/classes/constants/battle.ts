@@ -47,7 +47,7 @@ export const CELL_TYPES = [
   { text: '航空戦', value: CELL_TYPE.AERIAL_COMBAT },
   { text: '超重爆', value: CELL_TYPE.SUPER_HIGH_AIR_RAID },
   { text: '対潜空襲', value: CELL_TYPE.AIR_SUPPORTED_ASW },
-  { text: 'レーダー', value: CELL_TYPE.AIR_SUPPORTED_ASW },
+  { text: 'レーダー', value: CELL_TYPE.RADAR },
 ];
 
 /**

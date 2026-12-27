@@ -16,6 +16,7 @@ interface Props {
   title?: string;
   description?: string;
   hideHeader?: boolean;
+  alignTop?: boolean;
   bodyClass?: string;
   class?: string;
 }
@@ -24,6 +25,7 @@ const props = withDefaults(defineProps<Props>(), {
   title: '',
   description: '',
   hideHeader: false,
+  alignTop: false,
   bodyClass: '',
   class: '',
 });
@@ -38,7 +40,12 @@ const emit = defineEmits<{
   <DialogRoot :open="props.open" @update:open="(val) => emit('update:open', val)">
     <DialogPortal>
       <DialogOverlay class="ui-overlay fixed inset-0 z-50 bg-overlay backdrop-blur-[1px]" />
-      <div class="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
+      <div
+        :class="cn(
+          'pointer-events-none fixed inset-0 z-50 flex justify-center p-2 sm:p-4',
+          props.alignTop ? 'items-start pt-2 sm:pt-6' : 'items-center',
+        )"
+      >
         <DialogContent
           :class="cn(
             'ui-dialog pointer-events-auto relative w-[min(92vw,32rem)] rounded-xl border border-border-strong bg-surface text-text-primary shadow-2xl focus:outline-none',

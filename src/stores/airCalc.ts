@@ -7,17 +7,24 @@ import {
   extractSimulationInput,
 } from '@/classes/aerialCombat/simulationRunner';
 import type Airbase from '@/classes/airbase/airbase';
-import type AirbaseInfo from '@/classes/airbase/airbaseInfo';
+import AirbaseInfo from '@/classes/airbase/airbaseInfo';
 import CalcManager from '@/classes/calcManager';
 import BattleInfo from '@/classes/enemy/battleInfo';
+import type Enemy from '@/classes/enemy/enemy';
 import EnemyFleet from '@/classes/enemy/enemyFleet';
+import type EnemyMaster from '@/classes/enemy/enemyMaster';
 import FleetInfo from '@/classes/fleet/fleetInfo';
 import type Fleet from '@/classes/fleet/fleet';
 import Optimizer from '@/classes/fleet/optimizer';
 import type Ship from '@/classes/fleet/ship';
 import type ShipStock from '@/classes/fleet/shipStock';
+import type ItemMaster from '@/classes/item/itemMaster';
 import type ItemStock from '@/classes/item/itemStock';
 import SaveData from '@/classes/saveData/saveData';
+import {
+  clampAirbaseTargetsForBattleCount,
+  replaceEnemyMasterInBattleInfo,
+} from '@/composables/enemyMutations';
 import i18n from '@/i18n';
 import { airCalcWorkerClient } from '@/lib/airCalcWorkerClient';
 import { useMasterStore } from './master';
@@ -56,6 +63,26 @@ export function renewFleetReferences(info: FleetInfo): FleetInfo {
     })
     : undefined;
   return Object.assign(clone(info), { fleets, unionFleet });
+}
+
+/**
+ * 計算結果は既存インスタンスへ書き戻されるため、敵艦隊・敵艦の参照も浅く複製して下流の computed / props へ通知する。
+ */
+export function renewBattleReferences(info: BattleInfo): BattleInfo {
+  const cloneEnemyFleet = (fleet: EnemyFleet): EnemyFleet => {
+    // mainEnemies / escortEnemies は enemies と同じインスタンスを指すため、複製後も対応を保つ
+    const renewed = new Map(fleet.enemies.map((enemy) => [enemy, clone(enemy)]));
+    const pick = (enemy: Enemy): Enemy => renewed.get(enemy) ?? enemy;
+    return Object.assign(clone(fleet), {
+      enemies: fleet.enemies.map(pick),
+      mainEnemies: fleet.mainEnemies.map(pick),
+      escortEnemies: fleet.escortEnemies.map(pick),
+    });
+  };
+  return Object.assign(clone(info), {
+    fleets: info.fleets.map(cloneEnemyFleet),
+    airRaidFleet: cloneEnemyFleet(info.airRaidFleet),
+  });
 }
 
 export const useAirCalcStore = defineStore('airCalc', () => {
@@ -153,6 +180,7 @@ export const useAirCalcStore = defineStore('airCalc', () => {
       applySimulationOutput(manager, output);
       manager.airbaseInfo = renewAirbaseReferences(manager.airbaseInfo);
       manager.fleetInfo = renewFleetReferences(manager.fleetInfo);
+      manager.battleInfo = renewBattleReferences(manager.battleInfo);
       lastDurationMs.value = output.durationMs;
       lastSimulationCount.value = output.maxCount;
       moreCalculateRequested.value = isMoreRun;
@@ -284,15 +312,44 @@ export const useAirCalcStore = defineStore('airCalc', () => {
 
   async function updateBattle(
     next: BattleInfo,
-    options?: { recordHistory?: boolean },
+    options?: { recordHistory?: boolean; setDefense?: boolean },
   ): Promise<void> {
     const prevLength = calcManager.value.battleInfo.fleets.length;
     calcManager.value.battleInfo = next;
+    if (options?.setDefense !== undefined) {
+      calcManager.value.isDefense = options.setDefense;
+    }
+    const clampedAirbase = clampAirbaseTargetsForBattleCount(
+      calcManager.value.airbaseInfo,
+      next.battleCount,
+    );
+    calcManager.value.airbaseInfo = options?.setDefense !== undefined
+      ? new AirbaseInfo({ info: clampedAirbase, isDefense: options.setDefense })
+      : clampedAirbase;
     if (next.fleets.length !== prevLength) {
       calcManager.value.mainBattle = Math.max(0, next.fleets.length - 1);
     }
+    // 海域展開や主戦の移動で変わった味方陣形を計算側の艦隊にも反映する（表示と計算のずれ防止）
+    const formation = next.fleets[calcManager.value.mainBattle]?.mainFleetFormation;
+    if (formation && formation !== calcManager.value.fleetInfo.mainFleet.formation) {
+      calcManager.value.fleetInfo = FleetInfo.getInfoWithChangedFormation(
+        calcManager.value.fleetInfo,
+        formation,
+      );
+    }
     bumpRevision();
     await runCalculation({ recordHistory: options?.recordHistory ?? true });
+  }
+
+  async function applyEnemyMasterUpdate(
+    enemyMaster: EnemyMaster,
+    items: ItemMaster[],
+  ): Promise<void> {
+    const res = replaceEnemyMasterInBattleInfo(calcManager.value.battleInfo, enemyMaster, items);
+    if (!res.updated) return;
+    calcManager.value.battleInfo = res.battleInfo;
+    bumpRevision();
+    await runCalculation({ recordHistory: false });
   }
 
   async function setMainBattle(index: number): Promise<void> {
@@ -460,6 +517,7 @@ export const useAirCalcStore = defineStore('airCalc', () => {
     updateAirbase,
     updateFleet,
     updateBattle,
+    applyEnemyMasterUpdate,
     setMainBattle,
     changeFormation,
     syncWithStock,

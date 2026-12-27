@@ -3,9 +3,12 @@ import { defineStore } from 'pinia';
 import type Airbase from '@/classes/airbase/airbase';
 import type AirbaseInfo from '@/classes/airbase/airbaseInfo';
 import type CalcManager from '@/classes/calcManager';
+import type EnemyMaster from '@/classes/enemy/enemyMaster';
 import type Fleet from '@/classes/fleet/fleet';
 import Ship from '@/classes/fleet/ship';
+import type ItemMaster from '@/classes/item/itemMaster';
 import SaveData from '@/classes/saveData/saveData';
+import { replaceEnemyMasterInBattleInfo } from '@/composables/enemyMutations';
 import {
   buildSaveDataTree,
   collectSubtreeFolderIds,
@@ -1317,6 +1320,24 @@ export const useSaveDataStore = defineStore('saveData', () => {
     }
   }
 
+  function updateEnemyMasterInHistories(enemyMaster: EnemyMaster, items: ItemMaster[]): void {
+    let anyChanged = false;
+    deckHistories.value.forEach((state) => {
+      for (let i = 0; i < state.items.length; i += 1) {
+        const manager = state.items[i];
+        if (!manager) continue;
+        const res = replaceEnemyMasterInBattleInfo(manager.battleInfo, enemyMaster, items);
+        if (res.updated) {
+          manager.battleInfo = res.battleInfo;
+          anyChanged = true;
+        }
+      }
+    });
+    if (anyChanged) {
+      bumpHistory();
+    }
+  }
+
   return {
     folders,
     decks,
@@ -1382,6 +1403,7 @@ export const useSaveDataStore = defineStore('saveData', () => {
     undoDeck,
     redoDeck,
     seedDeckHistory,
+    updateEnemyMasterInHistories,
     syncFromTabSync,
     applyConflictedDeck,
     dismissConflictedDeck,

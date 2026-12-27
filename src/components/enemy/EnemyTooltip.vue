@@ -92,6 +92,9 @@ const nightSpecialAttacks = computed(() =>
           alt=""
           class="h-4 w-4 shrink-0 object-contain"
         />
+        <span class="shrink-0 text-[10px] font-semibold text-accent tabular-nums">
+          id {{ item.data.id }}
+        </span>
         <span class="min-w-0 flex-1 truncate">
           {{ needTrans && item.data.name ? t(item.data.name) : item.data.name }}
         </span>
