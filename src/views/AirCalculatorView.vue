@@ -18,6 +18,7 @@ import CalcResultSummary from '@/components/aircalc/CalcResultSummary.vue';
 import SyncCurrentDataDialog from '@/components/aircalc/SyncCurrentDataDialog.vue';
 import EditableEnemySection from '@/components/enemy/EditableEnemySection.vue';
 import EnemySection from '@/components/enemy/EnemySection.vue';
+import ClipboardTrayDrawer from '@/components/fleet/ClipboardTrayDrawer.vue';
 import FleetSection from '@/components/fleet/FleetSection.vue';
 import MainResultSection from '@/components/result/MainResultSection.vue';
 import { UiButton, UiCard } from '@/components/ui';
@@ -318,5 +319,6 @@ function onWorkspaceDrop(e: DragEvent): void {
     </template>
 
     <SyncCurrentDataDialog v-model:open="syncDialogOpen" />
+    <ClipboardTrayDrawer v-if="masterStore.completed && saveDataStore.mainDeck" />
   </div>
 </template>

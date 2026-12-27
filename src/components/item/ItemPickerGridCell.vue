@@ -5,6 +5,7 @@ import IconStar from '~icons/mdi/star';
 import {
   getPickerBonusTier,
   getPickerBonusTone,
+  isHighAirRaidRocketHighlight,
   type ItemPickerEntry,
   type ItemPickerViewContext,
 } from '@/composables/itemPickerFilter';
@@ -42,11 +43,16 @@ const nameClass = computed(() => {
 
 const bonusTone = computed(() => getPickerBonusTone(props.entry, props.context.isCheckedOnly));
 const bonusTier = computed(() => getPickerBonusTier(props.entry, props.context.isCheckedOnly));
+const rocketHighlight = computed(() => isHighAirRaidRocketHighlight(
+  props.entry,
+  props.context.highlightHighAirRaidRockets,
+));
 
 const accentBarClass = computed(() => {
   const ignored = props.context.sortExcludeSynergyStatus;
   if (bonusTone.value === 'negative') return ignored ? 'bg-status-danger/40' : 'bg-status-danger';
-  return ignored ? 'bg-bonus/40' : 'bg-bonus';
+  if (bonusTone.value === 'positive') return ignored ? 'bg-bonus/40' : 'bg-bonus';
+  return 'bg-status-success';
 });
 
 const cellClass = computed(() => {
@@ -56,6 +62,8 @@ const cellClass = computed(() => {
   let state: string;
   if (hasBatch) {
     state = 'border-status-success/80 bg-status-success-soft/65';
+  } else if (rocketHighlight.value) {
+    state = 'border-status-success/80 bg-status-success-soft/50 hover:border-status-success hover:bg-status-success-soft/80';
   } else if (bonusTone.value === 'positive') {
     state = ignored
       ? 'border-dashed border-bonus/45 bg-bonus-soft/20 hover:border-bonus/70 hover:bg-bonus-soft/40'
@@ -73,12 +81,12 @@ const cellClass = computed(() => {
   }
 
   const extras: string[] = [];
-  if (!entry.count && !hasBatch && bonusTone.value !== 'none') {
+  if (!entry.count && !hasBatch && (bonusTone.value !== 'none' || rocketHighlight.value)) {
     extras.push('opacity-80');
   }
   if (entry.disabled && !context.isCheckedOnly) {
     extras.push('ring-1 ring-inset ring-status-danger/60');
-  } else if (props.isSelected && (bonusTone.value !== 'none' || hasBatch)) {
+  } else if (props.isSelected && (bonusTone.value !== 'none' || hasBatch || rocketHighlight.value)) {
     extras.push('ring-1 ring-inset ring-accent/70');
   }
   return [state, ...extras];
@@ -102,7 +110,7 @@ const cellClass = computed(() => {
       @contextmenu.prevent="emit('menu', $event.clientX, $event.clientY)"
     >
       <span
-        v-if="bonusTone !== 'none'"
+        v-if="bonusTone !== 'none' || rocketHighlight"
         aria-hidden="true"
         class="pointer-events-none absolute inset-y-0 left-0 w-[3px]"
         :class="accentBarClass"

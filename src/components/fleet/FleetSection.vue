@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import party from 'party-js';
-import { computed, nextTick, ref, shallowRef, toRef } from 'vue';
+import { computed, nextTick, ref, shallowRef, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import IconAnchor from '~icons/mdi/anchor';
 import IconCamera from '~icons/mdi/camera';
@@ -33,8 +33,10 @@ import {
 } from '@/composables/fleetMutations';
 import { evaluateScoutWarnings, evaluateSpecialAttackWarnings } from '@/composables/fleetWarnings';
 import { captureElement } from '@/lib/captureElement';
+import { cloneShipForSlot } from '@/lib/shipClipboardStorage';
 import { assetUrl } from '@/lib/utils';
 import { useAirCalcStore } from '@/stores/airCalc';
+import { useClipboardTrayStore } from '@/stores/clipboardTray';
 import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
 import { useStockStore } from '@/stores/stock';
@@ -45,13 +47,11 @@ import { UiButton, UiCard, UiNumberInput, UiPopover, UiSelect, UiSwitch, UiToolt
 import AutoEquipDialog from './AutoEquipDialog.vue';
 import FleetAreaTagDialog from './FleetAreaTagDialog.vue';
 import FleetBulkUpdateDialog from './FleetBulkUpdateDialog.vue';
-import FleetClipboardDialog from './FleetClipboardDialog.vue';
 import FleetDetailDialog from './FleetDetailDialog.vue';
 import FleetImageExportPanel from './FleetImageExportPanel.vue';
 import FleetInfoBar from './FleetInfoBar.vue';
 import FleetNameDialog from './FleetNameDialog.vue';
 import FleetUnitPanel from './FleetUnitPanel.vue';
-import ShipClipboardDialog from './ShipClipboardDialog.vue';
 import ShipPickerDialog from './ShipPickerDialog.vue';
 
 interface Props {
@@ -65,6 +65,7 @@ party.resolvableShapes.flower = `<img src="${assetUrl('img/util/flower.png')}" /
 
 const { t, locale } = useI18n();
 const airCalcStore = useAirCalcStore();
+const clipboardTrayStore = useClipboardTrayStore();
 const masterStore = useMasterStore();
 const stockStore = useStockStore();
 const settingStore = useSettingStore();
@@ -95,10 +96,6 @@ const presetDialogOpen = ref(false);
 const presetTarget = ref<[number, number]>([0, 0]);
 const autoEquipOpen = ref(false);
 const autoEquipTarget = ref<[number, number]>([0, 0]);
-const shipClipboardOpen = ref(false);
-const shipClipboardTarget = ref<[number, number]>([0, 0]);
-const fleetClipboardOpen = ref(false);
-const fleetClipboardTarget = ref(0);
 const bulkDialogOpen = ref(false);
 const areaTagOpen = ref(false);
 const areaTagTarget = ref(0);
@@ -150,8 +147,6 @@ const unionErrors = computed(() => {
 const itemPickerParent = computed(() => fleetInfo.value.fleets[itemPickerTarget.value[0]]?.ships[itemPickerTarget.value[1]] ?? null);
 const presetShip = computed(() => fleetInfo.value.fleets[presetTarget.value[0]]?.ships[presetTarget.value[1]] ?? null);
 const autoEquipShip = computed(() => fleetInfo.value.fleets[autoEquipTarget.value[0]]?.ships[autoEquipTarget.value[1]] ?? null);
-const clipboardShip = computed(() => fleetInfo.value.fleets[shipClipboardTarget.value[0]]?.ships[shipClipboardTarget.value[1]] ?? null);
-const clipboardFleet = computed(() => fleetInfo.value.fleets[fleetClipboardTarget.value] ?? null);
 const areaTagFleet = computed(() => fleetInfo.value.fleets[areaTagTarget.value] ?? null);
 
 function fleetTabLabel(idx: number): string {
@@ -382,22 +377,20 @@ function handleExpandPreset(preset: ItemPreset, force: boolean): void {
   updateShipAt(fleetIdx, shipIdx, (s) => expandItemPresetToShip(s, preset, masterStore.items, init, force));
 }
 
-function handleRestoreShip(source: Ship): void {
-  const [fleetIdx, shipIdx] = shipClipboardTarget.value;
-  updateShipAt(fleetIdx, shipIdx, (orig) => new Ship({
-    ship: source,
-    isEscort: orig.isEscort,
-    items: source.items.map((it) => new Item({ item: it })),
-  }));
+watch(() => clipboardTrayStore.fleetDeployedRevision, () => {
+  isImageTab.value = false;
+});
+
+function handleOpenShipClipboard(fleetIdx: number, shipIdx: number): void {
+  clipboardTrayStore.openShipTab({ fleetIndex: fleetIdx, shipIndex: shipIdx });
 }
 
-function handleRestoreFleet(source: Fleet): void {
-  const idx = fleetClipboardTarget.value;
-  const orig = airCalcStore.calcManager.fleetInfo.fleets[idx];
-  if (!orig) return;
-  const isEscort = orig.ships[0]?.isEscort ?? false;
-  const ships = source.ships.map((s) => new Ship({ ship: s, isEscort, items: s.items.map((it) => new Item({ item: it })) }));
-  updateFleetAt(idx, new Fleet({ fleet: orig, ships }));
+function handleRestoreShipFromClipboard(fleetIdx: number, shipIdx: number, source: Ship): void {
+  updateShipAt(fleetIdx, shipIdx, (orig) => cloneShipForSlot(source, orig.isEscort));
+}
+
+function handleOpenFleetClipboard(fleetIdx: number): void {
+  clipboardTrayStore.openFleetTab(fleetIdx);
 }
 
 function handleAreaTagUpdated(idx: number, updated: Fleet, fleetChanged: boolean, ids: number[]): void {
@@ -529,7 +522,7 @@ async function captureFleet(): Promise<void> {
           v-show="!isShow12 || idx !== 1"
           :draggable="!isImageTab && idx === activeIndex"
           class="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors"
-          :class="!isImageTab && idx === activeIndex ? 'border-accent/60 bg-accent-soft text-text-primary' : 'border-transparent text-text-secondary hover:bg-subtle hover:text-text-primary'"
+          :class="!isImageTab && idx === activeIndex ? 'border-accent/60 bg-accent-soft text-text-primary' : 'border-border-subtle bg-elevated/55 text-text-secondary hover:border-border-strong hover:bg-subtle hover:text-text-primary'"
           @click="selectTab(idx)"
           @dragstart="draggingTabIdx = idx"
           @dragover.prevent
@@ -574,7 +567,7 @@ async function captureFleet(): Promise<void> {
         <button
           type="button"
           class="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition-colors"
-          :class="isImageTab ? 'border-accent/60 bg-accent-soft text-text-primary' : 'border-transparent text-text-secondary hover:bg-subtle hover:text-text-primary'"
+          :class="isImageTab ? 'border-accent/60 bg-accent-soft text-text-primary' : 'border-border-subtle bg-elevated/55 text-text-secondary hover:border-border-strong hover:bg-subtle hover:text-text-primary'"
           @click="openImageTab"
         >
           <IconImageOutline class="h-3.5 w-3.5" />
@@ -622,12 +615,13 @@ async function captureFleet(): Promise<void> {
           :hide-info-bar="true" :section-label="t('Fleet.主力艦隊')" section-tone="main" :show-unit-air-power="true" :capturing="capturing"
           @update:fleet="(f) => updateFleetAt(0, f)" @remove-fleet="removeFleet(0)"
           @select-ship="(si, e) => openShipPicker(0, si, e)" @open-batch-ship="openBatchShipPicker(0)"
-          @open-temp-fleet="fleetClipboardTarget = 0; fleetClipboardOpen = true" @open-area-tag="areaTagTarget = 0; areaTagOpen = true"
+          @open-temp-fleet="handleOpenFleetClipboard(0)" @open-area-tag="areaTagTarget = 0; areaTagOpen = true"
           @open-detail="(f) => { detailFleet = f; detailOpen = true; }"
           @select-slot="(si, sl) => openSlotPicker(0, si, sl)" @remove-slot="(si, sl) => handleUpdateSlot(0, si, sl, new Item())"
           @update-slot="(si, sl, it) => handleUpdateSlot(0, si, sl, it)" @open-batch-item="(si) => openBatchItemPicker(0, si)"
           @open-auto-equip="(si) => { autoEquipTarget = [0, si]; autoEquipOpen = true; }"
-          @open-temp-ship="(si) => { shipClipboardTarget = [0, si]; shipClipboardOpen = true; }"
+          @open-ship-clipboard="(si) => handleOpenShipClipboard(0, si)"
+          @restore-ship-clipboard="(si, s) => handleRestoreShipFromClipboard(0, si, s)"
           @open-preset="(si) => { presetTarget = [0, si]; presetDialogOpen = true; }"
           @create-tray="(si) => updateShipAt(0, si, () => createShipTray())" @swap-ship="handleSwapShip"
         />
@@ -643,12 +637,13 @@ async function captureFleet(): Promise<void> {
           :hide-info-bar="true" :section-label="t('Fleet.随伴艦隊')" section-tone="escort" :show-unit-air-power="true" :capturing="capturing"
           @update:fleet="(f) => updateFleetAt(1, f)" @remove-fleet="removeFleet(1)"
           @select-ship="(si, e) => openShipPicker(1, si, e)" @open-batch-ship="openBatchShipPicker(1)"
-          @open-temp-fleet="fleetClipboardTarget = 1; fleetClipboardOpen = true" @open-area-tag="areaTagTarget = 1; areaTagOpen = true"
+          @open-temp-fleet="handleOpenFleetClipboard(1)" @open-area-tag="areaTagTarget = 1; areaTagOpen = true"
           @open-detail="(f) => { detailFleet = f; detailOpen = true; }"
           @select-slot="(si, sl) => openSlotPicker(1, si, sl)" @remove-slot="(si, sl) => handleUpdateSlot(1, si, sl, new Item())"
           @update-slot="(si, sl, it) => handleUpdateSlot(1, si, sl, it)" @open-batch-item="(si) => openBatchItemPicker(1, si)"
           @open-auto-equip="(si) => { autoEquipTarget = [1, si]; autoEquipOpen = true; }"
-          @open-temp-ship="(si) => { shipClipboardTarget = [1, si]; shipClipboardOpen = true; }"
+          @open-ship-clipboard="(si) => handleOpenShipClipboard(1, si)"
+          @restore-ship-clipboard="(si, s) => handleRestoreShipFromClipboard(1, si, s)"
           @open-preset="(si) => { presetTarget = [1, si]; presetDialogOpen = true; }"
           @create-tray="(si) => updateShipAt(1, si, () => createShipTray())" @swap-ship="handleSwapShip"
         />
@@ -663,12 +658,13 @@ async function captureFleet(): Promise<void> {
           :fleet="fleetInfo.fleets[activeIndex]" :index="activeIndex" :is-union="fleetInfo.isUnion" :union-fleet="fleetInfo.unionFleet" :admiral-lv="fleetInfo.admiralLevel" :capturing="capturing"
           @update:fleet="(f) => updateFleetAt(activeIndex, f)" @remove-fleet="removeFleet(activeIndex)"
           @select-ship="(si, e) => openShipPicker(activeIndex, si, e)" @open-batch-ship="openBatchShipPicker(activeIndex)"
-          @open-temp-fleet="fleetClipboardTarget = activeIndex; fleetClipboardOpen = true" @open-area-tag="areaTagTarget = activeIndex; areaTagOpen = true"
+          @open-temp-fleet="handleOpenFleetClipboard(activeIndex)" @open-area-tag="areaTagTarget = activeIndex; areaTagOpen = true"
           @open-detail="(f) => { detailFleet = f; detailOpen = true; }"
           @select-slot="(si, sl) => openSlotPicker(activeIndex, si, sl)" @remove-slot="(si, sl) => handleUpdateSlot(activeIndex, si, sl, new Item())"
           @update-slot="(si, sl, it) => handleUpdateSlot(activeIndex, si, sl, it)" @open-batch-item="(si) => openBatchItemPicker(activeIndex, si)"
           @open-auto-equip="(si) => { autoEquipTarget = [activeIndex, si]; autoEquipOpen = true; }"
-          @open-temp-ship="(si) => { shipClipboardTarget = [activeIndex, si]; shipClipboardOpen = true; }"
+          @open-ship-clipboard="(si) => handleOpenShipClipboard(activeIndex, si)"
+          @restore-ship-clipboard="(si, s) => handleRestoreShipFromClipboard(activeIndex, si, s)"
           @open-preset="(si) => { presetTarget = [activeIndex, si]; presetDialogOpen = true; }"
           @create-tray="(si) => updateShipAt(activeIndex, si, () => createShipTray())" @swap-ship="handleSwapShip"
         />
@@ -680,8 +676,6 @@ async function captureFleet(): Promise<void> {
     <ItemPickerDialog v-model:open="itemPickerOpen" :parent="itemPickerParent" :slot-index="itemPickerTarget[2]" :batch-max="itemPickerBatchMax" @equip="handleEquipItem" @batch-equip="handleBatchEquipItems" />
     <ItemPresetDialog v-model:open="presetDialogOpen" :target="presetShip" @expand="handleExpandPreset" />
     <AutoEquipDialog v-model:open="autoEquipOpen" :fleet-index="autoEquipTarget[0]" :ship-index="autoEquipTarget[1]" :ship="autoEquipShip" @apply="(fi, si, s) => updateShipAt(fi, si, () => s)" />
-    <ShipClipboardDialog v-model:open="shipClipboardOpen" :target-ship="clipboardShip" @restore="handleRestoreShip" />
-    <FleetClipboardDialog v-model:open="fleetClipboardOpen" :target-fleet="clipboardFleet" @restore="handleRestoreFleet" />
     <FleetBulkUpdateDialog v-model:open="bulkDialogOpen" :fleet-info="fleetInfo" @update="(next) => commitFleetInfo(next)" />
     <FleetAreaTagDialog v-model:open="areaTagOpen" :fleet="areaTagFleet" :fleet-index="areaTagTarget" @updated="handleAreaTagUpdated" />
     <FleetNameDialog v-model:open="nameDialogOpen" :initial-name="fleetInfo.fleetNames[nameTarget] ?? ''" @commit="handleCommitName" />

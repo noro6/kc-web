@@ -7,7 +7,6 @@ import {
   extractSimulationInput,
 } from '@/classes/aerialCombat/simulationRunner';
 import AirCalcResult from '@/classes/airCalcResult';
-import type Airbase from '@/classes/airbase/airbase';
 import AirbaseInfo from '@/classes/airbase/airbaseInfo';
 import CalcManager from '@/classes/calcManager';
 import BattleInfo from '@/classes/enemy/battleInfo';
@@ -15,9 +14,7 @@ import type Enemy from '@/classes/enemy/enemy';
 import EnemyFleet from '@/classes/enemy/enemyFleet';
 import type EnemyMaster from '@/classes/enemy/enemyMaster';
 import FleetInfo from '@/classes/fleet/fleetInfo';
-import type Fleet from '@/classes/fleet/fleet';
 import Optimizer from '@/classes/fleet/optimizer';
-import type Ship from '@/classes/fleet/ship';
 import type ShipStock from '@/classes/fleet/shipStock';
 import type Item from '@/classes/item/item';
 import type ItemMaster from '@/classes/item/itemMaster';
@@ -187,11 +184,6 @@ export const useAirCalcStore = defineStore('airCalc', () => {
   const isDragging = ref(false);
   const pendingRecalcAfterDrag = ref(false);
   let pendingHistoryAfterDrag = false;
-
-  // セッション内一時保持の基地・艦娘・艦隊クリップボード
-  const tempAirbaseList = shallowRef<Airbase[]>([]);
-  const tempShipList = shallowRef<Ship[]>([]);
-  const tempFleetList = shallowRef<Fleet[]>([]);
 
   let indicatorTimer: ReturnType<typeof setTimeout> | null = null;
   let activeRunToken = 0;
@@ -575,54 +567,6 @@ export const useAirCalcStore = defineStore('airCalc', () => {
     }
   }
 
-  function pushTempAirbase(airbase: Airbase): void {
-    tempAirbaseList.value = [...tempAirbaseList.value, markRaw(cloneDeep(airbase))];
-  }
-
-  function pushTempAirbases(airbases: Airbase[]): void {
-    if (!airbases.length) return;
-    tempAirbaseList.value = [
-      ...tempAirbaseList.value,
-      ...airbases.map((ab) => markRaw(cloneDeep(ab))),
-    ];
-  }
-
-  function clearTempAirbaseList(): void {
-    tempAirbaseList.value = [];
-  }
-
-  function pushTempShip(ship: Ship): void {
-    tempShipList.value = [...tempShipList.value, markRaw(cloneDeep(ship))];
-  }
-
-  function deleteTempShip(index: number): void {
-    tempShipList.value = tempShipList.value.filter((_, i) => i !== index);
-  }
-
-  function clearTempShipList(): void {
-    tempShipList.value = [];
-  }
-
-  function pushTempFleet(fleet: Fleet): void {
-    tempFleetList.value = [...tempFleetList.value, markRaw(cloneDeep(fleet))];
-  }
-
-  function pushTempFleets(fleets: Fleet[]): void {
-    if (!fleets.length) return;
-    tempFleetList.value = [
-      ...tempFleetList.value,
-      ...fleets.map((f) => markRaw(cloneDeep(f))),
-    ];
-  }
-
-  function deleteTempFleet(index: number): void {
-    tempFleetList.value = tempFleetList.value.filter((_, i) => i !== index);
-  }
-
-  function clearTempFleetList(): void {
-    tempFleetList.value = [];
-  }
-
   return {
     calcManager,
     loadedDeckId,
@@ -634,9 +578,6 @@ export const useAirCalcStore = defineStore('airCalc', () => {
     moreCalculateRequested,
     lastError,
     isDragging,
-    tempAirbaseList,
-    tempShipList,
-    tempFleetList,
     loadDeck,
     clearLoadedDeck,
     syncMainDeck,
@@ -652,15 +593,5 @@ export const useAirCalcStore = defineStore('airCalc', () => {
     undo,
     redo,
     setDragging,
-    pushTempAirbase,
-    pushTempAirbases,
-    clearTempAirbaseList,
-    pushTempShip,
-    deleteTempShip,
-    clearTempShipList,
-    pushTempFleet,
-    pushTempFleets,
-    deleteTempFleet,
-    clearTempFleetList,
   };
 });

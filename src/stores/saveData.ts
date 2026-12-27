@@ -1,10 +1,7 @@
 import { computed, ref, shallowRef } from 'vue';
 import { defineStore } from 'pinia';
-import type Airbase from '@/classes/airbase/airbase';
-import type AirbaseInfo from '@/classes/airbase/airbaseInfo';
 import type CalcManager from '@/classes/calcManager';
 import type EnemyMaster from '@/classes/enemy/enemyMaster';
-import type Fleet from '@/classes/fleet/fleet';
 import Ship from '@/classes/fleet/ship';
 import type ItemMaster from '@/classes/item/itemMaster';
 import SaveData from '@/classes/saveData/saveData';
@@ -67,10 +64,6 @@ export const useSaveDataStore = defineStore('saveData', () => {
   // 既存クリップボード / 計算中参照
   const calcManager = shallowRef<CalcManager | undefined>(undefined);
   const draggingShipData = shallowRef<Ship>(new Ship());
-  const tempShipList = shallowRef<Ship[]>([]);
-  const tempFleetList = shallowRef<Fleet[]>([]);
-  const tempAirbaseList = shallowRef<Airbase[]>([]);
-  const tempAirbaseAllList = shallowRef<AirbaseInfo[]>([]);
 
   function bumpHistory(): void {
     historyVersion.value += 1;
@@ -1353,10 +1346,6 @@ export const useSaveDataStore = defineStore('saveData', () => {
     migratedFromLegacy,
     calcManager,
     draggingShipData,
-    tempShipList,
-    tempFleetList,
-    tempAirbaseList,
-    tempAirbaseAllList,
     primarySavedFolder,
     activeDecks,
     mainDeck,

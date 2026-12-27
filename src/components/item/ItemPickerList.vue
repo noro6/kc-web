@@ -37,6 +37,7 @@ interface Props {
   batchMax: number;
   isCheckedOnly: boolean;
   sortExcludeSynergyStatus: boolean;
+  highlightHighAirRaidRockets: boolean;
   hasActiveFilter: boolean;
   needTrans: boolean;
   isMobile: boolean;
@@ -163,6 +164,7 @@ const viewContext = computed<ItemPickerViewContext>(() => ({
   batchMax: props.batchMax,
   isCheckedOnly: props.isCheckedOnly,
   sortExcludeSynergyStatus: props.sortExcludeSynergyStatus,
+  highlightHighAirRaidRockets: props.highlightHighAirRaidRockets,
   needTrans: props.needTrans,
   tooltipDisabled: props.tooltipDisabled || contextMenuOpen.value,
   tooltipDelay: props.tooltipDelay,

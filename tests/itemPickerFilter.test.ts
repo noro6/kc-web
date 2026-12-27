@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import Airbase from '../src/classes/airbase/airbase';
-import Const from '../src/classes/const';
+import Const, { CELL_TYPE } from '../src/classes/const';
 import Ship from '../src/classes/fleet/ship';
 import ShipMaster from '../src/classes/fleet/shipMaster';
 import ShipValidation from '../src/classes/fleet/shipValidation';
@@ -18,7 +18,9 @@ import {
   getSelectedSortState,
   getToggledSortState,
   groupEntriesByApiType,
+  isHighAirRaidRocketHighlight,
   resolveInitialType,
+  shouldHighlightHighAirRaidRockets,
 } from '../src/composables/itemPickerFilter';
 
 function makeMaster(partial: Partial<{
@@ -379,5 +381,20 @@ describe('itemPickerFilter', () => {
       assert.equal(getPickerBonusTone({ sumBonus: c.sumBonus, bonus: c.bonus }, true), 'none');
       assert.equal(getPickerBonusTier({ sumBonus: c.sumBonus, bonus: c.bonus }, true), 0);
     }
+  });
+
+  it('highlights rocket fighters only in airbase defense mode against high-altitude raids', () => {
+    assert.equal(shouldHighlightHighAirRaidRockets(true, CELL_TYPE.HIGH_AIR_RAID, true), true);
+    assert.equal(shouldHighlightHighAirRaidRockets(true, CELL_TYPE.AIR_RAID, true), false);
+    assert.equal(shouldHighlightHighAirRaidRockets(true, CELL_TYPE.SUPER_HIGH_AIR_RAID, true), false);
+    assert.equal(shouldHighlightHighAirRaidRockets(false, CELL_TYPE.HIGH_AIR_RAID, true), false);
+    assert.equal(shouldHighlightHighAirRaidRockets(true, CELL_TYPE.HIGH_AIR_RAID, false), false);
+
+    const rocket = new Item({ master: makeMaster({ id: 350, name: 'Me163B', type: 48, itype: 38 }) });
+    const fighter = new Item({ master: makeMaster({ id: 20, name: '零戦21型', type: 6, itype: 19 }) });
+    assert.equal(rocket.data.isRocket, true);
+    assert.equal(isHighAirRaidRocketHighlight({ item: rocket }, true), true);
+    assert.equal(isHighAirRaidRocketHighlight({ item: rocket }, false), false);
+    assert.equal(isHighAirRaidRocketHighlight({ item: fighter }, true), false);
   });
 });

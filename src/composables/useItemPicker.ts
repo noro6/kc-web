@@ -27,6 +27,7 @@ import {
   getToggledSortState,
   isAircraftCarrierShip,
   resolveInitialType,
+  shouldHighlightHighAirRaidRockets,
   type ItemPickerEntry,
   type ItemPickerSortState,
   type ItemPickerTypeDef,
@@ -76,6 +77,15 @@ export function useItemPicker() {
   const isBatchMode = computed(() => batchMax.value > 0);
   const isBatchListMax = computed(() => isBatchMode.value && batchList.value.length >= batchMax.value);
   const isAircraftMode = computed(() => (parent.value ? isAircraftCarrierShip(parent.value) : false));
+  const highlightHighAirRaidRockets = computed(() => {
+    void airCalcStore.calcRevision;
+    const manager = airCalcStore.calcManager;
+    return shouldHighlightHighAirRaidRockets(
+      manager.isDefense,
+      manager.battleInfo.airRaidFleet.cellType,
+      isAirbaseMode.value,
+    );
+  });
 
   const activeItemStock = computed<ItemStock[]>(() =>
     stockStore.existsTempStock ? stockStore.tempItemStock : stockStore.itemStock,
@@ -383,6 +393,7 @@ export function useItemPicker() {
     isBatchMode,
     isBatchListMax,
     isAircraftMode,
+    highlightHighAirRaidRockets,
     hasItemStock,
     statusFilterPresets,
     canSaveStatusFilter,

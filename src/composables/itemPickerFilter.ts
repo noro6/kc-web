@@ -1,7 +1,7 @@
 import cloneDeep from 'lodash/cloneDeep';
 import Airbase from '@/classes/airbase/airbase';
 import type CalcManager from '@/classes/calcManager';
-import Const from '@/classes/const';
+import Const, { CELL_TYPE } from '@/classes/const';
 import Enemy from '@/classes/enemy/enemy';
 import Ship from '@/classes/fleet/ship';
 import ShipValidation from '@/classes/fleet/shipValidation';
@@ -146,6 +146,22 @@ export function getPickerBonusTier(
   return 3;
 }
 
+/** 防空かつ重爆の基地装備一覧で、ロケット戦闘機を強調するか */
+export function shouldHighlightHighAirRaidRockets(
+  isDefense: boolean,
+  airRaidCellType: number,
+  isAirbaseMode: boolean,
+): boolean {
+  return isAirbaseMode && isDefense && airRaidCellType === CELL_TYPE.HIGH_AIR_RAID;
+}
+
+export function isHighAirRaidRocketHighlight(
+  entry: Pick<ItemPickerEntry, 'item'>,
+  highlightHighAirRaidRockets: boolean,
+): boolean {
+  return highlightHighAirRaidRockets && entry.item.data.isRocket;
+}
+
 /** 一覧の行・セルが共通で参照する表示条件 */
 export interface ItemPickerViewContext {
   viewStatus: string[];
@@ -161,6 +177,7 @@ export interface ItemPickerViewContext {
   batchMax: number;
   isCheckedOnly: boolean;
   sortExcludeSynergyStatus: boolean;
+  highlightHighAirRaidRockets: boolean;
   needTrans: boolean;
   tooltipDisabled: boolean;
   tooltipDelay: number;

@@ -3,9 +3,12 @@ import ReleaseNoteManager from '@/classes/releaseNote';
 import { shouldShowAutoBackupPrompt } from '@/classes/saveData/backupHelper';
 import TabSync, { type TabSyncScope } from '@/classes/tabSync';
 import i18n, { loadKc3Translations } from '@/i18n';
+import { useAirbaseClipboardStore } from '@/stores/airbaseClipboard';
+import { useFleetClipboardStore } from '@/stores/fleetClipboard';
 import { useMasterStore } from '@/stores/master';
 import { useSaveDataStore } from '@/stores/saveData';
 import { useSettingStore } from '@/stores/setting';
+import { useShipClipboardStore } from '@/stores/shipClipboard';
 import { useStockStore } from '@/stores/stock';
 import { useUiStore } from '@/stores/ui';
 
@@ -42,11 +45,17 @@ function getScopeLabel(scope: TabSyncScope): string {
 export function useAppBootstrap(): void {
   const masterStore = useMasterStore();
   const settingStore = useSettingStore();
+  const shipClipboardStore = useShipClipboardStore();
+  const fleetClipboardStore = useFleetClipboardStore();
+  const airbaseClipboardStore = useAirbaseClipboardStore();
   const stockStore = useStockStore();
   const saveDataStore = useSaveDataStore();
   const uiStore = useUiStore();
 
   let unsubscribeTabSync: (() => void) | null = null;
+  let unsubscribeClipboardSync: (() => void) | null = null;
+  let unsubscribeFleetClipboardSync: (() => void) | null = null;
+  let unsubscribeAirbaseClipboardSync: (() => void) | null = null;
 
   watch(
     () => settingStore.disabledDatabase,
@@ -74,6 +83,12 @@ export function useAppBootstrap(): void {
 
     await settingTask;
     await Promise.all([saveDataTask, stockStore.loadAllStocks(), masterTask, cellsTask, translationTask]);
+    shipClipboardStore.hydrateFromStorage();
+    unsubscribeClipboardSync = shipClipboardStore.subscribeStorageSync();
+    fleetClipboardStore.hydrateFromStorage();
+    unsubscribeFleetClipboardSync = fleetClipboardStore.subscribeStorageSync();
+    airbaseClipboardStore.hydrateFromStorage();
+    unsubscribeAirbaseClipboardSync = airbaseClipboardStore.subscribeStorageSync();
 
     // 起動後 1 回だけバックアップ促進・リリースノート確認を行う
     const hasTargetData = saveDataStore.decks.length > 0
@@ -137,6 +152,18 @@ export function useAppBootstrap(): void {
     if (unsubscribeTabSync) {
       unsubscribeTabSync();
       unsubscribeTabSync = null;
+    }
+    if (unsubscribeClipboardSync) {
+      unsubscribeClipboardSync();
+      unsubscribeClipboardSync = null;
+    }
+    if (unsubscribeFleetClipboardSync) {
+      unsubscribeFleetClipboardSync();
+      unsubscribeFleetClipboardSync = null;
+    }
+    if (unsubscribeAirbaseClipboardSync) {
+      unsubscribeAirbaseClipboardSync();
+      unsubscribeAirbaseClipboardSync = null;
     }
   });
 }

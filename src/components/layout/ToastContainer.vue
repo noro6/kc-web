@@ -32,6 +32,10 @@ function iconClass(variant: ToastVariant): string {
       return 'text-accent';
   }
 }
+function handleAction(id: number, onClick: () => void): void {
+  onClick();
+  ui.dismissNotification(id);
+}
 </script>
 
 <template>
@@ -51,7 +55,17 @@ function iconClass(variant: ToastVariant): string {
       <IconCheckCircleOutline v-if="item.variant === 'success'" :class="['mt-0.5 h-4 w-4 shrink-0', iconClass(item.variant)]" />
       <IconAlertOutline v-else-if="item.variant === 'warning' || item.variant === 'error'" :class="['mt-0.5 h-4 w-4 shrink-0', iconClass(item.variant)]" />
       <IconInformationOutline v-else :class="['mt-0.5 h-4 w-4 shrink-0', iconClass(item.variant)]" />
-      <span class="min-w-0 flex-1 leading-relaxed">{{ item.message }}</span>
+      <div class="min-w-0 flex-1 leading-relaxed">
+        <span>{{ item.message }}</span>
+        <button
+          v-if="item.action"
+          type="button"
+          class="ml-2 inline-flex cursor-pointer items-center rounded border border-accent/40 bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold text-accent transition-colors hover:bg-accent-soft/80"
+          @click="handleAction(item.id, item.action.onClick)"
+        >
+          {{ item.action.label }}
+        </button>
+      </div>
       <button
         type="button"
         class="shrink-0 cursor-pointer rounded p-0.5 text-text-muted hover:bg-subtle hover:text-text-primary"

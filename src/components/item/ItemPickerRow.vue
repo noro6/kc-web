@@ -10,6 +10,7 @@ import {
   getPickerNumericStatus,
   getPickerStatusBonus,
   getPickerStatusLabelKey,
+  isHighAirRaidRocketHighlight,
   type ItemPickerEntry,
   type ItemPickerViewContext,
 } from '@/composables/itemPickerFilter';
@@ -55,11 +56,16 @@ const nameClass = computed(() => {
 
 const bonusTone = computed(() => getPickerBonusTone(props.entry, props.context.isCheckedOnly));
 const bonusTier = computed(() => getPickerBonusTier(props.entry, props.context.isCheckedOnly));
+const rocketHighlight = computed(() => isHighAirRaidRocketHighlight(
+  props.entry,
+  props.context.highlightHighAirRaidRockets,
+));
 
 const accentBarClass = computed(() => {
   const ignored = props.context.sortExcludeSynergyStatus;
   if (bonusTone.value === 'negative') return ignored ? 'bg-status-danger/40' : 'bg-status-danger';
-  return ignored ? 'bg-bonus/40' : 'bg-bonus';
+  if (bonusTone.value === 'positive') return ignored ? 'bg-bonus/40' : 'bg-bonus';
+  return 'bg-status-success';
 });
 
 const rowClass = computed(() => {
@@ -69,6 +75,10 @@ const rowClass = computed(() => {
   let state: string;
   if (hasBatch) {
     state = 'rounded border-status-success/75 bg-status-success-soft/55';
+  } else if (rocketHighlight.value) {
+    state = props.isSelected
+      ? 'rounded border-status-success bg-status-success-soft/75'
+      : 'rounded border-status-success/80 bg-status-success-soft/45 hover:border-status-success hover:bg-status-success-soft/75';
   } else if (bonusTone.value === 'positive') {
     if (ignored) {
       state = 'rounded border-dashed border-bonus/45 bg-bonus-soft/15 hover:border-bonus/70 hover:bg-bonus-soft/35';
@@ -94,7 +104,7 @@ const rowClass = computed(() => {
   }
 
   const extras: string[] = [];
-  if (!entry.count && !hasBatch && bonusTone.value !== 'none') {
+  if (!entry.count && !hasBatch && (bonusTone.value !== 'none' || rocketHighlight.value)) {
     extras.push('opacity-80');
   }
   if (entry.disabled && !context.isCheckedOnly) {
@@ -169,7 +179,7 @@ function openMenuFromButton(event: MouseEvent): void {
         :class="rowClass"
       >
         <span
-          v-if="bonusTone !== 'none'"
+          v-if="bonusTone !== 'none' || rocketHighlight"
           aria-hidden="true"
           class="pointer-events-none absolute inset-y-0 left-0 w-[3px]"
           :class="accentBarClass"

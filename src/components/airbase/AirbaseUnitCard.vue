@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import IconBriefcaseVariant from '~icons/mdi/briefcase-variant';
 import IconClipboard from '~icons/mdi/clipboard';
@@ -11,7 +11,14 @@ import type Airbase from '@/classes/airbase/airbase';
 import { AB_MODE } from '@/classes/const';
 import type EnemyFleet from '@/classes/enemy/enemyFleet';
 import type Item from '@/classes/item/item';
+import {
+  CLIPBOARD_AIRBASE_DRAG_MIME,
+  hasClipboardAirbaseDragEvent,
+  useAirbaseClipboardDrag,
+} from '@/composables/useAirbaseClipboardDrag';
+import { useItemSlotDrag } from '@/composables/useItemSlotDrag';
 import { assetUrl } from '@/lib/utils';
+import { useAirbaseClipboardStore } from '@/stores/airbaseClipboard';
 import ItemSlotRow from '@/components/item/ItemSlotRow.vue';
 import { UiButton, UiTooltip } from '@/components/ui';
 import AirStatusResultBar from './AirStatusResultBar.vue';
@@ -37,12 +44,81 @@ const emit = defineEmits<{
   'open-target': [];
   'open-detail': [];
   'open-clipboard': [];
+  'drop-clipboard': [airbase: Airbase];
   'open-preset': [];
   reset: [];
 }>();
 
 const { t } = useI18n();
+const itemDrag = useItemSlotDrag();
+const airbaseDrag = useAirbaseClipboardDrag();
+const airbaseClipboardStore = useAirbaseClipboardStore();
 const emptyResult = new AirCalcResult();
+
+const dragOverClipboard = ref(false);
+let dragEnterDepth = 0;
+
+watch(
+  () => airbaseDrag.isAnyAirbaseDragging.value,
+  (dragging) => {
+    if (!dragging) {
+      dragEnterDepth = 0;
+      dragOverClipboard.value = false;
+    }
+  },
+);
+
+function onAirbaseDragEnter(e: DragEvent): void {
+  if (itemDrag.isAnyDragging.value) return;
+  const isFallback = hasClipboardAirbaseDragEvent(e);
+  if (!airbaseDrag.isAnyAirbaseDragging.value && !isFallback) return;
+  dragEnterDepth += 1;
+  dragOverClipboard.value = true;
+  e.preventDefault();
+  if (e.dataTransfer) {
+    e.dataTransfer.dropEffect = 'copy';
+  }
+}
+
+function onAirbaseDragOver(e: DragEvent): void {
+  if (itemDrag.isAnyDragging.value) {
+    e.preventDefault();
+    return;
+  }
+  const isFallback = hasClipboardAirbaseDragEvent(e);
+  if (!airbaseDrag.isAnyAirbaseDragging.value && !isFallback) return;
+  e.preventDefault();
+  dragOverClipboard.value = true;
+  if (e.dataTransfer) {
+    e.dataTransfer.dropEffect = 'copy';
+  }
+}
+
+function onAirbaseDragLeave(e: DragEvent): void {
+  if (itemDrag.isAnyDragging.value) return;
+  if (!airbaseDrag.isAnyAirbaseDragging.value && !hasClipboardAirbaseDragEvent(e)) return;
+  dragEnterDepth = Math.max(0, dragEnterDepth - 1);
+  if (dragEnterDepth === 0) dragOverClipboard.value = false;
+}
+
+function onAirbaseDrop(e: DragEvent): void {
+  if (itemDrag.isAnyDragging.value) {
+    e.stopPropagation();
+    return;
+  }
+  const entryId = e.dataTransfer?.getData(CLIPBOARD_AIRBASE_DRAG_MIME) ?? '';
+  if (!airbaseDrag.isAnyAirbaseDragging.value && !entryId) return;
+  dragEnterDepth = 0;
+  dragOverClipboard.value = false;
+  e.preventDefault();
+  e.stopPropagation();
+  const handled = airbaseDrag.consumeAirbaseDrop((ab) => emit('drop-clipboard', ab));
+  if (!handled && entryId) {
+    const found = airbaseClipboardStore.entries.find((entry) => entry.id === entryId);
+    if (found) emit('drop-clipboard', found.airbase);
+    airbaseDrag.finishAirbaseDrag();
+  }
+}
 
 const modeOptions = [
   { value: AB_MODE.BATTLE, labelKey: 'Airbase.出撃', activeClass: 'bg-status-danger-soft text-status-danger font-semibold' },
@@ -87,10 +163,17 @@ const targetLabel = computed(() => {
 
 <template>
   <div
-    class="flex flex-col rounded-md border border-border-subtle bg-elevated/60 p-2 transition-opacity"
-    :class="props.unmatched ? 'opacity-60' : ''"
-    @dragover.prevent
-    @drop.stop
+    class="flex flex-col rounded-md border p-2 transition-colors"
+    :class="[
+      props.unmatched ? 'opacity-60' : '',
+      dragOverClipboard
+        ? 'border-accent bg-accent-soft/20 ring-2 ring-accent'
+        : 'border-border-subtle bg-elevated/60',
+    ]"
+    @dragenter="onAirbaseDragEnter"
+    @dragover="onAirbaseDragOver"
+    @dragleave="onAirbaseDragLeave"
+    @drop="onAirbaseDrop"
   >
     <!-- Header row -->
     <div class="mb-1 flex items-center justify-between gap-1.5">

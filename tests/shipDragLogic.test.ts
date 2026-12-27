@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import Ship from '../src/classes/fleet/ship';
 import ShipMaster from '../src/classes/fleet/shipMaster';
-import { canDropShipToTarget, canStartShipDrag } from '../src/composables/shipDragLogic';
+import {
+  canDropShipToClipboard,
+  canDropShipToTarget,
+  canStartShipDrag,
+  type ShipDragSource,
+} from '../src/composables/shipDragLogic';
 
 describe('shipDragLogic', () => {
   const master = new ShipMaster({
@@ -53,11 +58,25 @@ describe('shipDragLogic', () => {
     assert.equal(canStartShipDrag(emptyShip), false);
   });
 
-  it('disallows dropping onto self and allows different slot or fleet', () => {
-    const source = { fleetIndex: 0, shipIndex: 1, ship: activeShip };
+  it('disallows dropping fleet ship onto self and allows different slot or fleet', () => {
+    const source: ShipDragSource = { kind: 'fleet', fleetIndex: 0, shipIndex: 1, ship: activeShip };
     assert.equal(canDropShipToTarget(null, 0, 0), false);
     assert.equal(canDropShipToTarget(source, 0, 1), false);
     assert.equal(canDropShipToTarget(source, 0, 2), true);
     assert.equal(canDropShipToTarget(source, 1, 1), true);
+  });
+
+  it('allows dropping clipboard ship onto any fleet slot', () => {
+    const source: ShipDragSource = { kind: 'clipboard', entryId: 'c1', ship: activeShip };
+    assert.equal(canDropShipToTarget(source, 0, 0), true);
+    assert.equal(canDropShipToTarget(source, 1, 5), true);
+  });
+
+  it('allows dropping only active non-tray fleet ships into clipboard', () => {
+    assert.equal(canDropShipToClipboard(null), false);
+    assert.equal(canDropShipToClipboard({ kind: 'clipboard', entryId: 'c1', ship: activeShip }), false);
+    assert.equal(canDropShipToClipboard({ kind: 'fleet', fleetIndex: 0, shipIndex: 0, ship: emptyShip }), false);
+    assert.equal(canDropShipToClipboard({ kind: 'fleet', fleetIndex: 0, shipIndex: 0, ship: trayShip }), false);
+    assert.equal(canDropShipToClipboard({ kind: 'fleet', fleetIndex: 0, shipIndex: 0, ship: activeShip }), true);
   });
 });

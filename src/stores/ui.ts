@@ -19,10 +19,16 @@ import { useSettingStore } from './setting';
 
 export type ToastVariant = 'info' | 'success' | 'warning' | 'error';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface ToastNotification {
   id: number;
   message: string;
   variant: ToastVariant;
+  action?: ToastAction;
 }
 
 export interface TabSyncEventEntry {
@@ -167,10 +173,15 @@ export const useUiStore = defineStore('ui', () => {
     notifications.value = notifications.value.filter((item) => item.id !== id);
   }
 
-  function notify(message: string, variant: ToastVariant = 'info', durationMs = 3200): number {
+  function notify(
+    message: string,
+    variant: ToastVariant = 'info',
+    durationMs = 3200,
+    action?: ToastAction,
+  ): number {
     const id = nextToastId;
     nextToastId += 1;
-    notifications.value.push({ id, message, variant });
+    notifications.value.push({ id, message, variant, action });
     if (notifications.value.length > 5) {
       notifications.value = notifications.value.slice(-5);
     }

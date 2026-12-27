@@ -10,7 +10,7 @@ import Fleet from '@/classes/fleet/fleet';
 import { hasMatchedShipStock } from '@/classes/fleet/areaTagUpdater';
 import Ship from '@/classes/fleet/ship';
 import type Item from '@/classes/item/item';
-import { useAirCalcStore } from '@/stores/airCalc';
+import { useFleetClipboardStore } from '@/stores/fleetClipboard';
 import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
 import { useStockStore } from '@/stores/stock';
@@ -58,14 +58,15 @@ const emit = defineEmits<{
   'update-slot': [shipIndex: number, slotIndex: number, item: Item];
   'open-batch-item': [shipIndex: number];
   'open-auto-equip': [shipIndex: number];
-  'open-temp-ship': [shipIndex: number];
+  'open-ship-clipboard': [shipIndex: number];
+  'restore-ship-clipboard': [shipIndex: number, ship: Ship];
   'open-preset': [shipIndex: number];
   'create-tray': [shipIndex: number];
   'swap-ship': [fromFleetIndex: number, fromShipIndex: number, toFleetIndex: number, toShipIndex: number];
 }>();
 
 const { t } = useI18n();
-const airCalcStore = useAirCalcStore();
+const fleetClipboardStore = useFleetClipboardStore();
 const masterStore = useMasterStore();
 const stockStore = useStockStore();
 const settingStore = useSettingStore();
@@ -74,7 +75,7 @@ const isShipView2Line = computed(() => settingStore.setting.isShipView2Line);
 const shipAddEnabled = computed(() => props.fleet.ships.length < 11);
 const shipRemoveEnabled = computed(() => props.fleet.ships.length > 1);
 const isShipAllEmpty = computed(() => props.fleet.ships.every((v) => v.isEmpty || v.isTray));
-const tempFleetCount = computed(() => airCalcStore.tempFleetList.length);
+const tempFleetCount = computed(() => fleetClipboardStore.count);
 const areaTagEnabled = computed(() => (
   !stockStore.existsTempStock && hasMatchedShipStock(props.fleet, stockStore.shipStock, masterStore.ships)
 ));
@@ -262,7 +263,8 @@ function resetFleet(): void {
         @update-slot="(slotIdx, it) => emit('update-slot', shipIdx, slotIdx, it)"
         @open-batch-item="emit('open-batch-item', shipIdx)"
         @open-auto-equip="emit('open-auto-equip', shipIdx)"
-        @open-clipboard="emit('open-temp-ship', shipIdx)"
+        @open-clipboard="emit('open-ship-clipboard', shipIdx)"
+        @restore-clipboard="(s) => emit('restore-ship-clipboard', shipIdx, s)"
         @open-preset="emit('open-preset', shipIdx)"
         @create-tray="emit('create-tray', shipIdx)"
         @swap-ship="(ff, fs, tf, ts) => emit('swap-ship', ff, fs, tf, ts)"

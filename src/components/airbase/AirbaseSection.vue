@@ -6,6 +6,7 @@ import IconAirplaneTakeoff from '~icons/mdi/airplane-takeoff';
 import IconAlert from '~icons/mdi/alert';
 import IconBomb from '~icons/mdi/bomb';
 import IconCamera from '~icons/mdi/camera';
+import IconClipboardEdit from '~icons/mdi/clipboard-edit';
 import IconDatabaseSync from '~icons/mdi/database-sync';
 import IconDotsHorizontal from '~icons/mdi/dots-horizontal';
 import IconHelpCircleOutline from '~icons/mdi/help-circle-outline';
@@ -20,8 +21,11 @@ import Convert from '@/classes/convert';
 import Item from '@/classes/item/item';
 import type ItemPreset from '@/classes/item/itemPreset';
 import { evaluateAirbaseRangeErrors } from '@/composables/calcSummaryLogic';
+import { useClipboardTrayActions } from '@/composables/useClipboardTrayActions';
 import { captureElement } from '@/lib/captureElement';
 import { useAirCalcStore } from '@/stores/airCalc';
+import { useAirbaseClipboardStore } from '@/stores/airbaseClipboard';
+import { useClipboardTrayStore } from '@/stores/clipboardTray';
 import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
 import { useUiStore } from '@/stores/ui';
@@ -29,7 +33,6 @@ import ItemPickerDialog from '@/components/item/ItemPickerDialog.vue';
 import ItemPresetDialog from '@/components/item/ItemPresetDialog.vue';
 import { UiButton, UiCard, UiPopover, UiSelect, UiSwitch, UiTooltip } from '@/components/ui';
 import AirbaseBulkUpdateDialog from './AirbaseBulkUpdateDialog.vue';
-import AirbaseClipboardDialog from './AirbaseClipboardDialog.vue';
 import AirbaseDetailDialog from './AirbaseDetailDialog.vue';
 import AirbaseTargetDialog from './AirbaseTargetDialog.vue';
 import AirbaseUnitCard from './AirbaseUnitCard.vue';
@@ -50,6 +53,9 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n();
 const airCalcStore = useAirCalcStore();
+const airbaseClipboardStore = useAirbaseClipboardStore();
+const clipboardTrayStore = useClipboardTrayStore();
+const clipboardActions = useClipboardTrayActions();
 const masterStore = useMasterStore();
 const settingStore = useSettingStore();
 const ui = useUiStore();
@@ -68,8 +74,6 @@ const targetDialogOpen = ref(false);
 const bulkDialogOpen = ref(false);
 const presetDialogOpen = ref(false);
 const presetBaseIndex = ref(0);
-const clipboardDialogOpen = ref(false);
-const clipboardBaseIndex = ref(0);
 const detailDialogOpen = ref(false);
 const detailBaseIndex = ref(0);
 
@@ -140,7 +144,6 @@ const draggableAirbases = computed<Airbase[]>({
 
 const pickerParent = computed(() => airbaseInfo.value.airbases[pickerBaseIndex.value] ?? null);
 const presetTarget = computed(() => airbaseInfo.value.airbases[presetBaseIndex.value] ?? null);
-const clipboardTarget = computed(() => airbaseInfo.value.airbases[clipboardBaseIndex.value] ?? null);
 const detailTarget = computed(() => airbaseInfo.value.airbases[detailBaseIndex.value] ?? null);
 
 // 常に最新ストア状態から新しいインスタンスを構築する（D&D の 2 連続更新での上書き防止）
@@ -252,21 +255,6 @@ function handleExpandPreset(preset: ItemPreset): void {
   mutateAirbase(presetBaseIndex.value, (ab) => (
     ab.expandPreset(items, initialLevels, isDefenseMode.value, lastBattleIndex.value)
   ));
-}
-
-function handleRestoreClipboard(source: Airbase): void {
-  const items = source.items.map((it) => new Item({ item: it }));
-  mutateAirbase(clipboardBaseIndex.value, (ab) => {
-    if (ab.mode === AB_MODE.WAIT) {
-      return new Airbase({
-        airbase: ab,
-        items,
-        mode: isDefenseMode.value ? AB_MODE.DEFENSE : AB_MODE.BATTLE,
-        battleTarget: [lastBattleIndex.value, lastBattleIndex.value],
-      });
-    }
-    return new Airbase({ airbase: ab, items });
-  });
 }
 
 function handleDetailUpdateItems(items: Item[]): void {
@@ -399,6 +387,19 @@ async function captureAirbase(): Promise<void> {
           {{ t('Airbase.基地派遣先設定') }}
         </UiButton>
 
+        <UiTooltip :text="t('Airbase.基地クリップボード')" side="bottom">
+          <UiButton variant="secondary" size="xs" class="h-6 gap-1 px-2 text-[11px]" @click="clipboardTrayStore.openAirbaseTab()">
+            <IconClipboardEdit class="h-3.5 w-3.5 text-text-secondary" />
+            <span class="hidden sm:inline">{{ t('Fleet.クリップボード') }}</span>
+            <span
+              v-if="airbaseClipboardStore.count > 0"
+              class="rounded-full bg-accent-soft px-1.5 text-[10px] font-semibold leading-tight text-accent tabular-nums"
+            >
+              {{ airbaseClipboardStore.count }}
+            </span>
+          </UiButton>
+        </UiTooltip>
+
         <div
           v-if="rangeError"
           class="flex flex-1 items-center gap-1.5 rounded-md border border-status-warning/60 bg-status-warning-soft px-2.5 py-1 text-[11px] text-status-warning"
@@ -489,7 +490,8 @@ async function captureAirbase(): Promise<void> {
           @open-batch="openBatchPicker(mobileTab)"
           @open-target="targetDialogOpen = true"
           @open-detail="detailBaseIndex = mobileTab; detailDialogOpen = true"
-          @open-clipboard="clipboardBaseIndex = mobileTab; clipboardDialogOpen = true"
+          @open-clipboard="clipboardTrayStore.openAirbaseTab(mobileTab)"
+          @drop-clipboard="(ab) => clipboardActions.deployAirbaseToIndex(mobileTab, ab)"
           @open-preset="presetBaseIndex = mobileTab; presetDialogOpen = true"
           @reset="resetUnit(mobileTab)"
         />
@@ -517,7 +519,8 @@ async function captureAirbase(): Promise<void> {
           @open-batch="openBatchPicker(idx)"
           @open-target="targetDialogOpen = true"
           @open-detail="detailBaseIndex = idx; detailDialogOpen = true"
-          @open-clipboard="clipboardBaseIndex = idx; clipboardDialogOpen = true"
+          @open-clipboard="clipboardTrayStore.openAirbaseTab(idx)"
+          @drop-clipboard="(ab) => clipboardActions.deployAirbaseToIndex(idx, ab)"
           @open-preset="presetBaseIndex = idx; presetDialogOpen = true"
           @reset="resetUnit(idx)"
         />
@@ -562,13 +565,6 @@ async function captureAirbase(): Promise<void> {
       v-model:open="bulkDialogOpen"
       :airbase-info="airbaseInfo"
       @update="handleBulkUpdate"
-    />
-
-    <AirbaseClipboardDialog
-      v-model:open="clipboardDialogOpen"
-      :target-airbase="clipboardTarget"
-      :all-airbases="airbaseInfo.airbases"
-      @restore="handleRestoreClipboard"
     />
 
     <AirbaseDetailDialog

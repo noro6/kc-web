@@ -2,8 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import IconBriefcaseVariant from '~icons/mdi/briefcase-variant';
-import IconClipboardArrowDown from '~icons/mdi/clipboard-arrow-down';
-import IconClipboardArrowUp from '~icons/mdi/clipboard-arrow-up';
+import IconClipboard from '~icons/mdi/clipboard';
 import IconClose from '~icons/mdi/close';
 import IconEye from '~icons/mdi/eye';
 import IconEyeOff from '~icons/mdi/eye-off';
@@ -18,13 +17,18 @@ import ShipMaster from '@/classes/fleet/shipMaster';
 import Item from '@/classes/item/item';
 import { canConvertShip, convertShipVersion } from '@/composables/fleetMutations';
 import { useItemSlotDrag } from '@/composables/useItemSlotDrag';
-import { useShipDrag } from '@/composables/useShipDrag';
+import {
+  CLIPBOARD_SHIP_DRAG_MIME,
+  hasClipboardShipDragEvent,
+  useShipDrag,
+} from '@/composables/useShipDrag';
 import { assetUrl } from '@/lib/utils';
-import { useAirCalcStore } from '@/stores/airCalc';
 import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
+import { useShipClipboardStore } from '@/stores/shipClipboard';
 import ItemSlotRow from '@/components/item/ItemSlotRow.vue';
 import { UiButton, UiTooltip } from '@/components/ui';
+import ShipClipboardPopover from './ShipClipboardPopover.vue';
 import ShipStatusEditor from './ShipStatusEditor.vue';
 import ShipTooltip from './ShipTooltip.vue';
 
@@ -53,15 +57,16 @@ const emit = defineEmits<{
   'open-batch-item': [];
   'open-auto-equip': [];
   'open-clipboard': [];
+  'restore-clipboard': [ship: Ship];
   'open-preset': [];
   'create-tray': [];
   'swap-ship': [fromFleetIndex: number, fromShipIndex: number, toFleetIndex: number, toShipIndex: number];
 }>();
 
 const { t, locale } = useI18n();
-const airCalcStore = useAirCalcStore();
 const masterStore = useMasterStore();
 const settingStore = useSettingStore();
+const shipClipboardStore = useShipClipboardStore();
 const itemDrag = useItemSlotDrag();
 const shipDrag = useShipDrag();
 
@@ -83,7 +88,6 @@ const isNotJapanese = computed(() => locale.value !== 'ja');
 const needTrans = computed(() => locale.value !== 'ja' && !setting.value.nameIsNotTranslate);
 const isNoShip = computed(() => props.ship.data.id === 0);
 const noItem = computed(() => props.ship.items.concat(props.ship.exItem).every((v) => !v.data.id));
-const tempShipCount = computed(() => airCalcStore.tempShipList.length);
 const trayUsedCount = computed(() => props.ship.items.filter((v) => v.data.id > 0).length);
 const rateDownValue = computed(() => Math.floor(props.ship.rateDown * 100));
 const canConvert = computed(() => canConvertShip(props.ship, masterStore.ships));
@@ -168,7 +172,7 @@ function onCardDragStart(e: DragEvent): void {
     return;
   }
   if (e.dataTransfer) {
-    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.effectAllowed = 'copyMove';
     e.dataTransfer.setData('text/plain', `ship-${props.fleetIndex}-${props.shipIndex}`);
   }
 }
@@ -186,13 +190,15 @@ watch(
 );
 
 function onCardDragEnter(e: DragEvent): void {
-  if (!shipDrag.isAnyShipDragging.value) return;
+  if (itemDrag.isAnyDragging.value) return;
+  const isClipboardFallback = hasClipboardShipDragEvent(e);
+  if (!shipDrag.isAnyShipDragging.value && !isClipboardFallback) return;
   dragEnterDepth += 1;
-  if (shipDrag.evaluateShipDrop(props.fleetIndex, props.shipIndex) === 'allowed') {
+  if (shipDrag.evaluateShipDrop(props.fleetIndex, props.shipIndex) === 'allowed' || isClipboardFallback) {
     e.preventDefault();
     dragOver.value = true;
     if (e.dataTransfer) {
-      e.dataTransfer.dropEffect = 'move';
+      e.dataTransfer.dropEffect = shipDrag.isClipboardDragging.value || isClipboardFallback ? 'copy' : 'move';
     }
   }
 }
@@ -202,18 +208,19 @@ function onCardDragOver(e: DragEvent): void {
     e.stopPropagation();
     return;
   }
-  if (!shipDrag.isAnyShipDragging.value) return;
-  if (shipDrag.evaluateShipDrop(props.fleetIndex, props.shipIndex) === 'allowed') {
+  const isClipboardFallback = hasClipboardShipDragEvent(e);
+  if (!shipDrag.isAnyShipDragging.value && !isClipboardFallback) return;
+  if (shipDrag.evaluateShipDrop(props.fleetIndex, props.shipIndex) === 'allowed' || isClipboardFallback) {
     e.preventDefault();
     dragOver.value = true;
     if (e.dataTransfer) {
-      e.dataTransfer.dropEffect = 'move';
+      e.dataTransfer.dropEffect = shipDrag.isClipboardDragging.value || isClipboardFallback ? 'copy' : 'move';
     }
   }
 }
 
-function onCardDragLeave(): void {
-  if (!shipDrag.isAnyShipDragging.value) return;
+function onCardDragLeave(e: DragEvent): void {
+  if (!shipDrag.isAnyShipDragging.value && !hasClipboardShipDragEvent(e)) return;
   dragEnterDepth = Math.max(0, dragEnterDepth - 1);
   if (dragEnterDepth === 0) dragOver.value = false;
 }
@@ -224,15 +231,23 @@ function onCardDrop(e: DragEvent): void {
     e.stopPropagation();
     return;
   }
-  if (!shipDrag.isAnyShipDragging.value) return;
+  const clipboardEntryId = e.dataTransfer?.getData(CLIPBOARD_SHIP_DRAG_MIME) ?? '';
+  if (!shipDrag.isAnyShipDragging.value && !clipboardEntryId) return;
   dragEnterDepth = 0;
   dragOver.value = false;
-  if (shipDrag.evaluateShipDrop(props.fleetIndex, props.shipIndex) !== 'allowed') return;
+  const canDrop = shipDrag.evaluateShipDrop(props.fleetIndex, props.shipIndex) === 'allowed' || Boolean(clipboardEntryId);
+  if (!canDrop) return;
   e.preventDefault();
   e.stopPropagation();
-  shipDrag.consumeShipDrop(props.fleetIndex, props.shipIndex, (ff, fs, tf, ts) => {
-    emit('swap-ship', ff, fs, tf, ts);
+  const handled = shipDrag.consumeShipDrop(props.fleetIndex, props.shipIndex, {
+    onSwap: (ff, fs, tf, ts) => emit('swap-ship', ff, fs, tf, ts),
+    onPlaceFromClipboard: (ship) => emit('restore-clipboard', ship),
   });
+  if (!handled && clipboardEntryId) {
+    const found = shipClipboardStore.entries.find((entry) => entry.id === clipboardEntryId);
+    if (found) emit('restore-clipboard', found.ship);
+    shipDrag.finishShipDrag();
+  }
 }
 
 function onCardDragEnd(): void {
@@ -280,23 +295,7 @@ function onCardDragEnd(): void {
       </div>
 
       <div class="kc-capture-hide flex flex-wrap items-center justify-center gap-1.5" @click.stop>
-        <UiTooltip :text="t('Fleet.艦娘クリップボード')" side="bottom">
-          <UiButton
-            variant="secondary"
-            size="xs"
-            class="h-6 gap-1 bg-surface/85 px-2 text-[10px] text-text-secondary hover:text-text-primary"
-            @click.stop="emit('open-clipboard')"
-          >
-            <IconClipboardArrowDown class="h-3.5 w-3.5" />
-            <span>{{ t('Fleet.クリップボード') }}</span>
-            <span
-              v-if="tempShipCount > 0"
-              class="rounded-full bg-accent-soft px-1.5 text-[9.5px] font-semibold leading-tight text-accent tabular-nums"
-            >
-              {{ tempShipCount }}
-            </span>
-          </UiButton>
-        </UiTooltip>
+        <ShipClipboardPopover @select="(ship) => emit('restore-clipboard', ship)" />
         <UiTooltip :text="t('Fleet.装備置き場生成')" side="bottom">
           <UiButton
             variant="secondary"
@@ -402,7 +401,7 @@ function onCardDragEnd(): void {
             <img
               :src="assetUrl(`img/ship/remodel/${props.ship.data.id}.png`)"
               :alt="shipName"
-              class="pointer-events-none absolute inset-y-0 -left-3 z-0 h-full w-auto max-w-none origin-left select-none object-contain object-left transition-[scale,filter] duration-200 ease-out group-has-[.kc-ship-trigger:hover]/ship:scale-[1.06] group-has-[.kc-ship-trigger:hover]/ship:brightness-105"
+              class="pointer-events-none absolute inset-y-0 -left-3 z-0 h-full w-auto max-w-none origin-left select-none object-contain object-left transition-[scale,filter] duration-200 ease-out group-has-[.kc-ship-trigger:hover]/ship:scale-[1.025] group-has-[.kc-ship-trigger:hover]/ship:brightness-105"
               :class="useWideCharacterUp
                 ? '@[450px]:hidden'
                 : '@[450px]:inset-y-auto @[450px]:top-0 @[450px]:h-[var(--ship-wide-remodel-h)]'"
@@ -413,7 +412,7 @@ function onCardDragEnd(): void {
               :src="assetUrl(`img/ship/character_up/${props.ship.data.id}.png`)"
               :alt="shipName"
               loading="lazy"
-              class="pointer-events-none absolute inset-x-0 -top-1.5 z-0 mx-auto hidden h-auto w-[96%] origin-bottom select-none transition-[scale,filter] duration-200 ease-out group-has-[.kc-ship-trigger:hover]/ship:scale-[1.06] group-has-[.kc-ship-trigger:hover]/ship:brightness-105 @[450px]:block"
+              class="pointer-events-none absolute inset-x-0 -top-1.5 z-0 mx-auto hidden h-auto w-[96%] origin-bottom select-none transition-[scale,filter] duration-200 ease-out group-has-[.kc-ship-trigger:hover]/ship:scale-[1.025] group-has-[.kc-ship-trigger:hover]/ship:brightness-105 @[450px]:block"
               :style="{
                 maskImage: 'linear-gradient(to right, transparent 0%, black 8%, black 92%, transparent 100%)',
               }"
@@ -491,10 +490,10 @@ function onCardDragEnd(): void {
           >
             <button type="button" class="kc-ship-trigger relative block shrink-0 cursor-pointer" @click.stop="emit('select-ship', $event)">
               <span class="block overflow-hidden rounded-xs">
-                <img :src="assetUrl(`img/ship/banner/${props.ship.data.id}.png`)" :alt="shipName" class="h-[30px] w-[120px] object-contain transition-[scale,filter] duration-200 ease-out group-has-[.kc-ship-trigger:hover]/ship:scale-[1.04] group-has-[.kc-ship-trigger:hover]/ship:brightness-105" />
+                <img :src="assetUrl(`img/ship/banner/${props.ship.data.id}.png`)" :alt="shipName" draggable="false" class="h-[30px] w-[120px] object-contain transition-[scale,filter] duration-200 ease-out group-has-[.kc-ship-trigger:hover]/ship:scale-[1.02] group-has-[.kc-ship-trigger:hover]/ship:brightness-105" />
               </span>
-              <img v-if="props.ship.area > 0 && props.ship.area <= masterStore.areaCount" :src="assetUrl(`img/tags/area${props.ship.area}.webp`)" alt="" class="pointer-events-none absolute -top-1 left-5 h-9 w-6 object-contain" />
-              <img v-if="props.ship.spEffectItemId" :src="assetUrl(`img/util/${props.ship.spEffectItemId === 1 ? 'miiro' : 'tasuki'}.png`)" alt="" class="pointer-events-none absolute bottom-0 right-1 h-[30px] w-3 object-contain" />
+              <img v-if="props.ship.area > 0 && props.ship.area <= masterStore.areaCount" :src="assetUrl(`img/tags/area${props.ship.area}.webp`)" alt="" draggable="false" class="pointer-events-none absolute -top-1 left-5 h-9 w-6 object-contain" />
+              <img v-if="props.ship.spEffectItemId" :src="assetUrl(`img/util/${props.ship.spEffectItemId === 1 ? 'miiro' : 'tasuki'}.png`)" alt="" draggable="false" class="pointer-events-none absolute bottom-0 right-1 h-[30px] w-3 object-contain" />
             </button>
             <template #content>
               <ShipTooltip :ship="props.ship" :fleet-ros-corr="props.fleetRosCorr" :is-flagship="props.shipIndex === 0" />
@@ -699,7 +698,14 @@ function onCardDragEnd(): void {
               <UiButton variant="ghost" size="icon" class="h-5 w-5 text-text-muted hover:text-accent" @click.stop="emit('open-auto-equip')"><IconRobot class="h-3.5 w-3.5" /></UiButton>
             </UiTooltip>
             <UiTooltip :text="t('Fleet.艦娘クリップボード')" side="top">
-              <UiButton variant="ghost" size="icon" class="h-5 w-5 text-text-muted hover:text-text-primary" @click.stop="emit('open-clipboard')"><IconClipboardArrowUp class="h-3.5 w-3.5" /></UiButton>
+              <UiButton
+                variant="ghost"
+                size="icon"
+                class="h-5 w-5 text-text-muted hover:text-text-primary"
+                @click.stop="emit('open-clipboard')"
+              >
+                <IconClipboard class="h-3.5 w-3.5" />
+              </UiButton>
             </UiTooltip>
             <UiTooltip :text="t('Fleet.装備プリセット展開')" side="top">
               <UiButton variant="ghost" size="icon" class="h-5 w-5 text-text-muted hover:text-text-primary" @click.stop="emit('open-preset')"><IconBriefcaseVariant class="h-3.5 w-3.5" /></UiButton>
@@ -783,7 +789,7 @@ function onCardDragEnd(): void {
     </div>
     <div
       v-if="dragOver"
-      class="pointer-events-none absolute inset-0 z-30 rounded-[5px] bg-accent-soft/15 ring-1 ring-inset ring-accent"
+      class="pointer-events-none absolute inset-0 z-30 rounded-[5px] bg-accent-soft/20 ring-2 ring-inset ring-accent"
       aria-hidden="true"
     ></div>
   </article>

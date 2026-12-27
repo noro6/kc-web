@@ -385,28 +385,6 @@ describe('useAirCalcStore', () => {
     });
   }
 
-  it('艦娘・艦隊クリップボードの追加・削除・クリアが動作する', () => {
-    const airCalcStore = useAirCalcStore();
-    const ship = new Ship({ master: makeShipMaster({ id: 1, name: 'A', type: 2 }) });
-    const fleet = new Fleet({ ships: [ship] });
-
-    airCalcStore.pushTempShip(ship);
-    equal(airCalcStore.tempShipList.length, 1);
-    airCalcStore.deleteTempShip(0);
-    equal(airCalcStore.tempShipList.length, 0);
-    airCalcStore.pushTempShip(ship);
-    airCalcStore.clearTempShipList();
-    equal(airCalcStore.tempShipList.length, 0);
-
-    airCalcStore.pushTempFleet(fleet);
-    airCalcStore.pushTempFleets([fleet]);
-    equal(airCalcStore.tempFleetList.length, 2);
-    airCalcStore.deleteTempFleet(0);
-    equal(airCalcStore.tempFleetList.length, 1);
-    airCalcStore.clearTempFleetList();
-    equal(airCalcStore.tempFleetList.length, 0);
-  });
-
   it('updateBattle で基地ターゲットを丸め・防空切替・敵マスタ更新・参照更新が動作する', async () => {
     const { airCalcStore } = await setup({ autoSave: false });
     const ab = new Airbase({ mode: AB_MODE.BATTLE, battleTarget: [2, 2] });
