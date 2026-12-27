@@ -85,12 +85,12 @@ watch(
     <template #trigger>
       <button
         type="button"
-        class="flex cursor-pointer flex-wrap items-center gap-x-1.5 rounded px-0.5 text-[10px] hover:bg-subtle tabular-nums"
+        class="inline-flex shrink-0 cursor-pointer items-center gap-x-1.5 whitespace-nowrap rounded px-0.5 py-0.5 text-[10px] leading-tight transition-colors hover:bg-subtle tabular-nums"
         @click.stop
       >
         <span class="font-bold text-accent">Lv{{ props.ship.level }}</span>
-        <span class="text-text-muted">{{ t('Common.運') }}<strong class="ml-0.5 text-text-primary">{{ props.ship.luck }}</strong></span>
-        <span class="text-text-muted">{{ t('Common.対空') }}<strong class="ml-0.5 text-text-primary">{{ props.ship.antiAir }}</strong></span>
+        <span class="text-text-muted">{{ t('Common.運') }}<strong class="ml-0.5 font-semibold text-text-primary">{{ props.ship.luck }}</strong></span>
+        <span class="text-text-muted">{{ t('Common.対空') }}<strong class="ml-0.5 font-semibold text-text-primary">{{ props.ship.antiAir }}</strong></span>
       </button>
     </template>
     <div class="flex flex-col gap-2.5 text-xs" @click.stop>

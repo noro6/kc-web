@@ -372,14 +372,17 @@ function onDragEnd(): void {
 
       <!-- Icon -->
       <span
-        class="flex h-4 w-4 shrink-0 items-center justify-center"
-        :class="isDraggable ? 'cursor-move' : ''"
+        class="flex shrink-0 items-center justify-center"
+        :class="[
+          props.dense ? 'h-[18px] w-[18px]' : 'h-[var(--item-icon-size)] w-[var(--item-icon-size)]',
+          isDraggable ? 'cursor-move' : '',
+        ]"
       >
         <img
           v-if="props.item.data.iconTypeId > 0"
           :src="assetUrl(`img/type/icon${props.item.data.iconTypeId}.png`)"
           alt=""
-          class="pointer-events-none h-4 w-4 select-none object-contain"
+          class="pointer-events-none h-full w-full select-none object-contain"
           draggable="false"
         />
       </span>

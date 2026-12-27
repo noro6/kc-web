@@ -25,8 +25,8 @@ const densityOptions: { value: DensityMode; labelKey: string; descKey: string }[
 ];
 
 const bannerOptions: { value: ShipBannerStyle; labelKey: string; descKey: string }[] = [
-  { value: 'remodel', labelKey: 'Setting.リモデル表示', descKey: 'UI.リモデル表示の説明' },
-  { value: 'banner', labelKey: 'Setting.従来バナー', descKey: 'UI.従来バナーの説明' },
+  { value: 'remodel', labelKey: 'Setting.新形式', descKey: 'UI.新形式の説明' },
+  { value: 'banner', labelKey: 'Setting.レガシー形式', descKey: 'UI.レガシー形式の説明' },
 ];
 
 function selectBannerStyle(style: ShipBannerStyle): void {
@@ -113,9 +113,9 @@ function selectBannerStyle(style: ShipBannerStyle): void {
 
     <UiSeparator />
 
-    <!-- Ship banner style preview -->
+    <!-- Ship card style preview -->
     <div class="flex flex-col gap-1.5">
-      <div class="text-[11px] font-medium text-text-secondary">{{ t('Setting.艦娘バナー表示') }}</div>
+      <div class="text-[11px] font-medium text-text-secondary">{{ t('Setting.自艦隊艦娘表示') }}</div>
       <div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
         <button
           v-for="opt in bannerOptions"

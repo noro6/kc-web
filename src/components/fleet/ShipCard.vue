@@ -66,7 +66,10 @@ const RANGE_TEXT = ['', '短', '中', '長', '超長', '超長+', '極', '極+',
 
 const statusMenuOpen = ref(false);
 const remodelFallback = ref(false);
+const characterUpFallback = ref(false);
 const dragOver = ref(false);
+const resetHovering = ref(false);
+const resetPressing = ref(false);
 let dragEnterDepth = 0;
 
 const setting = computed(() => settingStore.setting);
@@ -77,9 +80,11 @@ const noItem = computed(() => props.ship.items.concat(props.ship.exItem).every((
 const rateDownValue = computed(() => Math.floor(props.ship.rateDown * 100));
 const canConvert = computed(() => canConvertShip(props.ship, masterStore.ships));
 const useRemodel = computed(() => setting.value.shipBannerStyle === 'remodel' && !remodelFallback.value);
+const useWideCharacterUp = computed(() => !characterUpFallback.value);
 
 watch(() => [props.ship.data.id, setting.value.shipBannerStyle], () => {
   remodelFallback.value = false;
+  characterUpFallback.value = false;
 });
 
 const shipName = computed(() => {
@@ -97,7 +102,7 @@ const rangeText = computed(() => {
 
 const airPowerDetail = computed(() => {
   const arr = props.ship.items.map((v) => (v.fullAirPower && !v.data.isRecon ? v.fullAirPower : 0));
-  return arr.some((v) => v > 0) ? `( ${arr.join(' | ')} )` : '';
+  return arr.some((v) => v > 0) ? `(${arr.join('|')})` : '';
 });
 
 // ホバーごとの再計算を避けるため装備ボーナス差分をキャッシュする
@@ -113,7 +118,13 @@ function toggleActive(): void {
   emit('update:ship', new Ship({ ship: props.ship, isActive: !props.ship.isActive }));
 }
 
+function clearResetHighlight(): void {
+  resetHovering.value = false;
+  resetPressing.value = false;
+}
+
 function resetItems(): void {
+  clearResetHighlight();
   emit('update:ship', new Ship({ ship: props.ship, items: [], exItem: new Item() }));
 }
 
@@ -123,6 +134,7 @@ function handleConvert(): void {
 }
 
 function onCardDragStart(e: DragEvent): void {
+  clearResetHighlight();
   const started = shipDrag.startShipDrag(props.fleetIndex, props.shipIndex, props.ship);
   if (!started) {
     e.preventDefault();
@@ -137,7 +149,9 @@ function onCardDragStart(e: DragEvent): void {
 watch(
   () => shipDrag.isAnyShipDragging.value,
   (dragging) => {
-    if (!dragging) {
+    if (dragging) {
+      clearResetHighlight();
+    } else {
       dragEnterDepth = 0;
       dragOver.value = false;
     }
@@ -203,7 +217,7 @@ function onCardDragEnd(): void {
 
 <template>
   <article
-    class="relative flex flex-col overflow-hidden rounded-md border bg-elevated/55 transition-all"
+    class="@container relative flex flex-col overflow-hidden rounded-md border bg-elevated/55 transition-all"
     :class="[
       !props.ship.isActive && !props.ship.isTray ? 'opacity-50' : '',
       dragOver ? 'border-accent' : 'border-border-subtle hover:border-border-strong',
@@ -220,7 +234,7 @@ function onCardDragEnd(): void {
     <!-- Empty slot -->
     <div
       v-if="props.ship.isEmpty && !props.ship.isTray"
-      class="relative flex h-full min-h-[82px] cursor-pointer items-center justify-center gap-1 text-xs text-text-secondary transition-colors hover:bg-accent-soft/25 hover:text-text-primary"
+      class="relative flex h-full min-h-[82px] w-full flex-1 cursor-pointer items-center justify-center gap-1 text-xs text-text-secondary transition-colors hover:bg-accent-soft/25 hover:text-text-primary"
       @click="emit('select-ship', $event)"
     >
       <IconPlus class="h-4 w-4" />
@@ -240,7 +254,7 @@ function onCardDragEnd(): void {
     </div>
 
     <!-- Tray slot -->
-    <template v-else-if="props.ship.isTray">
+    <div v-else-if="props.ship.isTray" class="flex min-w-0 flex-1 flex-col">
       <div class="flex items-center gap-2 border-b border-border-subtle bg-surface px-2 py-1.5">
         <img :src="assetUrl('img/util/mushi.png')" alt="" class="h-5 w-5 shrink-0 object-contain" />
         <span class="min-w-0 flex-1 truncate text-[11px] text-text-secondary">{{ t('Fleet.装備を自由に置くスペースです。') }}</span>
@@ -263,78 +277,112 @@ function onCardDragEnd(): void {
           @update:item="(next) => emit('update-slot', slotIdx, next)"
         />
       </div>
-    </template>
+    </div>
 
     <!-- Active ship -->
-    <template v-else>
-      <div class="relative flex items-center border-b border-border-subtle bg-surface">
-        <!-- Remodel style header -->
+    <div
+      v-else
+      class="flex min-w-0 flex-1 flex-col"
+      :class="useRemodel ? ['@[450px]:flex-row', useWideCharacterUp ? '@[450px]:min-h-[var(--ship-wide-min-h)]' : ''] : ''"
+    >
+      <!-- Child 1: Ship info (header on narrow/legacy, left pane on wide >=450px for modern style) -->
+      <div
+        class="relative flex items-center border-b border-border-subtle bg-surface"
+        :class="useRemodel ? '@[450px]:w-[168px] @[450px]:shrink-0 @[450px]:items-stretch @[450px]:border-r @[450px]:border-b-0 @[540px]:w-[184px] @[640px]:w-[200px]' : ''"
+      >
+        <!-- Unified header (Modern remodel/character_up or Legacy 120x30 banner) -->
         <div
-          v-if="useRemodel"
-          class="relative flex h-[50px] min-w-0 flex-1 items-center overflow-hidden"
-          :style="{
-            background: 'linear-gradient(115deg, color-mix(in oklch, var(--accent) 10%, var(--bg-surface)) 0%, var(--bg-surface) 58%)',
-          }"
+          class="relative flex min-w-0 flex-1"
+          :class="useRemodel
+            ? 'h-[var(--ship-header-h)] items-center overflow-hidden @[450px]:h-auto @[450px]:flex-col @[450px]:items-stretch'
+            : 'h-[var(--ship-banner-header-h)] items-center gap-1.5 px-1.5 py-0.5 pr-6'"
+          :style="useRemodel
+            ? {
+              background: 'linear-gradient(115deg, color-mix(in oklch, var(--accent) 10%, var(--bg-surface)) 0%, var(--bg-surface) 58%)',
+            }
+            : undefined"
         >
-          <img
-            :src="assetUrl(`img/ship/remodel/${props.ship.data.id}.png`)"
-            :alt="shipName"
-            class="pointer-events-none absolute inset-y-0 left-0 z-0 h-full w-auto max-w-none select-none object-contain object-left"
-            @error="remodelFallback = true"
-          />
-          <div
-            class="pointer-events-none absolute inset-0 z-[1]"
-            :style="{
-              background: 'linear-gradient(to right, transparent 0%, transparent 72px, color-mix(in oklch, var(--bg-surface) 88%, transparent) 108px, var(--bg-surface) 148px)',
-            }"
-          ></div>
-          <UiTooltip
-            :disabled="setting.disabledShipTooltip || statusMenuOpen || shipDrag.isAnyShipDragging.value"
-            :delay-duration="setting.popUpCount"
-            side="bottom"
-            align="start"
-            follow-cursor
-            class="max-w-[calc(100vw-16px)] p-2.5"
-          >
-            <button
-              type="button"
-              class="relative z-10 h-full w-[104px] shrink-0 cursor-pointer"
-              :aria-label="shipName"
-              @click.stop="emit('select-ship', $event)"
+          <!-- Modern style background & left clickable area -->
+          <template v-if="useRemodel">
+            <img
+              :src="assetUrl(`img/ship/remodel/${props.ship.data.id}.png`)"
+              :alt="shipName"
+              class="pointer-events-none absolute inset-y-0 -left-3 z-0 h-full w-auto max-w-none select-none object-contain object-left"
+              :class="useWideCharacterUp
+                ? '@[450px]:hidden'
+                : '@[450px]:inset-y-auto @[450px]:top-0 @[450px]:h-[var(--ship-wide-remodel-h)]'"
+              @error="remodelFallback = true"
+            />
+            <img
+              v-if="useWideCharacterUp"
+              :src="assetUrl(`img/ship/character_up/${props.ship.data.id}.png`)"
+              :alt="shipName"
+              loading="lazy"
+              class="pointer-events-none absolute inset-x-0 -top-1.5 z-0 mx-auto hidden h-auto w-[96%] select-none @[450px]:block"
+              :style="{
+                maskImage: 'linear-gradient(to right, transparent 0%, black 8%, black 92%, transparent 100%)',
+              }"
+              @error="characterUpFallback = true"
+            />
+            <div
+              class="pointer-events-none absolute inset-0 z-[1] @[450px]:hidden"
+              :style="{
+                background: 'linear-gradient(to right, transparent 0%, transparent 70px, color-mix(in oklch, var(--bg-surface) 88%, transparent) 96px, var(--bg-surface) 124px)',
+              }"
+            ></div>
+            <div
+              v-if="useWideCharacterUp"
+              class="pointer-events-none absolute inset-0 z-[1] hidden @[450px]:block"
+              :style="{
+                background: 'radial-gradient(circle at top right, color-mix(in oklch, var(--bg-surface) 92%, transparent) 0%, color-mix(in oklch, var(--bg-surface) 72%, transparent) 18px, transparent 40px), linear-gradient(to top, var(--bg-surface) 0%, color-mix(in oklch, var(--bg-surface) 92%, transparent) 38px, color-mix(in oklch, var(--bg-surface) 48%, transparent) 56px, transparent 80px)',
+              }"
+            ></div>
+            <div
+              v-else
+              class="pointer-events-none absolute inset-x-0 top-0 z-[1] hidden h-[var(--ship-wide-remodel-h)] @[450px]:block"
+              :style="{
+                background: 'linear-gradient(to right, transparent 0%, transparent 82px, color-mix(in oklch, var(--bg-surface) 88%, transparent) 128px, var(--bg-surface) 172px), linear-gradient(to bottom, transparent 68%, var(--bg-surface) 100%)',
+              }"
+            ></div>
+            <UiTooltip
+              :disabled="setting.disabledShipTooltip || statusMenuOpen || shipDrag.isAnyShipDragging.value"
+              :delay-duration="setting.popUpCount"
+              side="bottom"
+              align="start"
+              follow-cursor
+              class="max-w-[calc(100vw-16px)] p-2.5"
             >
-              <img
-                v-if="props.ship.area > 0 && props.ship.area <= masterStore.areaCount"
-                :src="assetUrl(`img/tags/area${props.ship.area}.webp`)"
-                alt=""
-                class="pointer-events-none absolute -top-0.5 left-4 h-9 w-6 object-contain"
-              />
-              <img
-                v-if="props.ship.spEffectItemId"
-                :src="assetUrl(`img/util/${props.ship.spEffectItemId === 1 ? 'miiro' : 'tasuki'}.png`)"
-                alt=""
-                class="pointer-events-none absolute bottom-0 right-2 h-7 w-3 object-contain"
-              />
-            </button>
-            <template #content>
-              <ShipTooltip :ship="props.ship" :fleet-ros-corr="props.fleetRosCorr" :is-flagship="props.shipIndex === 0" />
-            </template>
-          </UiTooltip>
-          <div class="relative z-20 flex min-w-0 flex-1 flex-col gap-0.5 pr-7">
-            <ShipStatusEditor v-model:open="statusMenuOpen" :ship="props.ship" @update:ship="(next) => emit('update:ship', next)" />
-            <button
-              type="button"
-              class="cursor-pointer truncate rounded px-0.5 text-left text-xs font-semibold hover:bg-subtle"
-              :class="props.ship.noStock ? 'text-status-danger' : 'text-text-primary'"
-              @click.stop="emit('select-ship', $event)"
-            >
-              {{ shipName }}
-            </button>
-          </div>
-        </div>
+              <button
+                type="button"
+                class="relative z-10 h-full min-h-[var(--ship-header-h)] w-[90px] shrink-0 cursor-pointer self-stretch @[450px]:w-full @[450px]:self-auto"
+                :class="useWideCharacterUp
+                  ? '@[450px]:h-auto @[450px]:min-h-[var(--ship-wide-remodel-h)] @[450px]:flex-1'
+                  : '@[450px]:h-[var(--ship-wide-remodel-h)] @[450px]:min-h-0 @[450px]:flex-none'"
+                :aria-label="shipName"
+                @click.stop="emit('select-ship', $event)"
+              >
+                <img
+                  v-if="props.ship.area > 0 && props.ship.area <= masterStore.areaCount"
+                  :src="assetUrl(`img/tags/area${props.ship.area}.webp`)"
+                  alt=""
+                  class="pointer-events-none absolute -top-0.5 left-3 h-9 w-6 object-contain"
+                />
+                <img
+                  v-if="props.ship.spEffectItemId"
+                  :src="assetUrl(`img/util/${props.ship.spEffectItemId === 1 ? 'miiro' : 'tasuki'}.png`)"
+                  alt=""
+                  class="pointer-events-none absolute bottom-0 right-1.5 h-7 w-3 object-contain @[450px]:top-1 @[450px]:right-6 @[450px]:bottom-auto @[450px]:left-auto"
+                />
+              </button>
+              <template #content>
+                <ShipTooltip :ship="props.ship" :fleet-ros-corr="props.fleetRosCorr" :is-flagship="props.shipIndex === 0" />
+              </template>
+            </UiTooltip>
+          </template>
 
-        <!-- Legacy banner style header -->
-        <div v-else class="flex min-w-0 flex-1 items-center gap-1.5 px-1.5 py-1 pr-7">
+          <!-- Legacy banner style (120x30 ratio, always stacked) -->
           <UiTooltip
+            v-else
             :disabled="setting.disabledShipTooltip || statusMenuOpen || shipDrag.isAnyShipDragging.value"
             :delay-duration="setting.popUpCount"
             side="bottom"
@@ -351,143 +399,220 @@ function onCardDragEnd(): void {
               <ShipTooltip :ship="props.ship" :fleet-ros-corr="props.fleetRosCorr" :is-flagship="props.shipIndex === 0" />
             </template>
           </UiTooltip>
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <ShipStatusEditor v-model:open="statusMenuOpen" :ship="props.ship" @update:ship="(next) => emit('update:ship', next)" />
-            <button
-              type="button"
-              class="cursor-pointer truncate rounded px-0.5 text-left text-xs font-semibold hover:bg-subtle"
-              :class="props.ship.noStock ? 'text-status-danger' : 'text-text-primary'"
-              @click.stop="emit('select-ship', $event)"
+
+          <!-- Ship text content (shared between Modern & Legacy) -->
+          <div
+            :class="useRemodel
+              ? 'relative z-20 flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-1 pr-6 @[450px]:flex-initial @[450px]:gap-0.5 @[450px]:px-1.5 @[450px]:pt-1 @[450px]:pb-1.5 @[450px]:pr-1.5'
+              : 'flex min-w-0 flex-1 flex-col justify-center gap-0.5'"
+          >
+            <!-- Row 1: Name + Status editor trigger -->
+            <div
+              class="flex flex-nowrap items-center gap-x-1"
+              :class="useRemodel ? '@[450px]:flex-col @[450px]:items-start @[450px]:gap-0.5' : ''"
             >
-              {{ shipName }}
-            </button>
+              <button
+                type="button"
+                class="min-w-0 shrink cursor-pointer truncate rounded px-0.5 text-left text-xs font-semibold leading-tight transition-colors hover:bg-subtle"
+                :class="[
+                  props.ship.noStock ? 'text-status-danger' : 'text-text-primary',
+                  useRemodel ? '@[450px]:w-full' : '',
+                ]"
+                :title="shipName"
+                @click.stop="emit('select-ship', $event)"
+              >
+                {{ shipName }}
+              </button>
+              <ShipStatusEditor v-model:open="statusMenuOpen" :ship="props.ship" @update:ship="(next) => emit('update:ship', next)" />
+            </div>
+
+            <!-- Row 2: Air power or primary stats -->
+            <div v-if="props.ship.fullAirPower" class="truncate px-0.5 text-[10px] leading-tight tabular-nums">
+              <span class="text-text-muted">{{ t('Common.制空') }}</span>
+              <strong class="ml-0.5 font-semibold text-text-primary">{{ props.ship.fullAirPower }}</strong>
+              <span v-if="airPowerDetail" class="ml-1 text-text-muted">{{ airPowerDetail }}</span>
+            </div>
+            <UiTooltip
+              v-else
+              :disabled="setting.disabledShipTooltip || statusMenuOpen || shipDrag.isAnyShipDragging.value"
+              :delay-duration="setting.popUpCount"
+              side="bottom"
+              align="start"
+              follow-cursor
+              class="max-w-[calc(100vw-16px)] p-2.5"
+            >
+              <div class="flex flex-nowrap items-center gap-x-1.5 overflow-hidden whitespace-nowrap px-0.5 text-[10px] leading-tight tabular-nums">
+                <span>
+                  <span class="text-text-muted">{{ t('Common.火力') }}</span>
+                  <span class="ml-0.5 font-medium text-text-primary">{{ props.ship.displayStatus.firePower }}</span>
+                </span>
+                <span v-if="props.ship.data.torpedo">
+                  <span class="text-text-muted">{{ t('Common.雷装') }}</span>
+                  <span class="ml-0.5 font-medium text-text-primary">{{ props.ship.displayStatus.torpedo }}</span>
+                </span>
+                <span v-else>
+                  <span class="text-text-muted">{{ t('Common.装甲') }}</span>
+                  <span class="ml-0.5 font-medium text-text-primary">{{ props.ship.displayStatus.armor }}</span>
+                </span>
+                <span v-if="props.ship.data.maxAsw">
+                  <span class="text-text-muted">{{ t('Common.対潜') }}</span>
+                  <span class="ml-0.5 font-medium text-text-primary">{{ props.ship.displayStatus.asw }}</span>
+                </span>
+                <span v-else>
+                  <span class="text-text-muted">{{ t('Common.回避') }}</span>
+                  <span class="ml-0.5 font-medium text-text-primary">{{ props.ship.displayStatus.avoid }}</span>
+                </span>
+              </div>
+              <template #content>
+                <ShipTooltip :ship="props.ship" :fleet-ros-corr="props.fleetRosCorr" :is-flagship="props.shipIndex === 0" />
+              </template>
+            </UiTooltip>
           </div>
         </div>
 
-        <UiButton variant="ghost" size="icon" class="kc-capture-hide absolute right-0.5 top-0.5 z-20 h-6 w-6 opacity-60 hover:opacity-100" @click.stop="emit('remove-ship')">
+        <UiButton
+          variant="ghost"
+          size="icon"
+          class="kc-capture-hide absolute right-0.5 top-0.5 z-20 h-5 w-5 opacity-75 hover:opacity-100"
+          @click.stop="emit('remove-ship')"
+        >
           <IconClose class="h-3.5 w-3.5" />
         </UiButton>
       </div>
 
-      <!-- Status row 1 -->
-      <div class="flex flex-wrap items-center gap-x-2 px-1.5 pt-1 text-[10px] text-text-secondary tabular-nums">
-        <span><span class="text-text-muted">{{ t('Fleet.撃墜') }}</span> {{ rateDownValue }}%,{{ props.ship.fixDown }}{{ isNotJapanese ? '' : '機' }}</span>
-        <span v-if="props.ship.hunshinRate"><span class="text-text-muted">{{ t('Fleet.噴進') }}</span> {{ props.ship.hunshinRate.toFixed(1) }}%</span>
-        <span><span class="text-text-muted">{{ t('Common.射程') }}</span> {{ rangeText }}</span>
-        <UiTooltip v-if="props.ship.data.maxAsw || props.ship.enabledTSBK" side="bottom" class="max-w-xs p-2">
-          <span class="cursor-help">
-            <span class="text-text-muted">{{ t('Fleet.先制対潜') }}</span>
-            <span class="ml-0.5 font-medium" :class="props.ship.enabledTSBK ? 'text-status-info' : 'text-status-danger'">
-              {{ props.ship.enabledTSBK ? (isNotJapanese ? '✓' : t('Fleet.可')) : '×' }}
+      <!-- Child 2: Sub-bar + equipment slots (bottom on narrow, right pane on wide >=520px) -->
+      <div class="flex min-w-0 flex-1 flex-col">
+        <!-- Sub-bar: Shootdown / Barrage / Range / OASW + action buttons -->
+        <div class="flex h-[var(--ship-subbar-h)] flex-nowrap items-center justify-between gap-x-1 bg-subtle/25 pl-1.5 pr-2">
+          <div class="flex min-w-0 flex-1 flex-nowrap items-center gap-x-1.5 overflow-hidden whitespace-nowrap px-0.5 text-[10px] leading-tight text-text-secondary tabular-nums">
+            <span>
+              <span class="text-text-muted">{{ t('Fleet.撃墜') }}</span>
+              <span class="ml-0.5 font-medium text-text-primary">{{ rateDownValue }}%,{{ props.ship.fixDown }}{{ isNotJapanese ? '' : '機' }}</span>
             </span>
-          </span>
-          <template #content>
-            <div class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 text-[10px] tabular-nums">
-              <span class="font-medium">{{ t('Fleet.対潜先制爆雷攻撃') }}</span>
-              <span :class="props.ship.enabledTSBK ? 'text-status-info' : 'text-status-danger'">{{ props.ship.enabledTSBK ? t('Fleet.可') : t('Fleet.不可') }}</span>
-              <span class="text-text-muted">{{ t('Common.対潜') }} ({{ t('Fleet.艦娘') }})</span><span>{{ props.ship.asw - props.ship.improveAsw }}</span>
-              <template v-if="props.ship.improveAsw"><span class="text-text-muted">{{ t('Common.対潜') }} ({{ t('Common.改修') }})</span><span>{{ props.ship.improveAsw }}</span></template>
-              <span class="text-text-muted">{{ t('Common.対潜') }} ({{ t('Fleet.装備') }})</span><span>{{ props.ship.itemAsw }}</span>
-              <template v-if="props.ship.itemBonusStatus.asw"><span class="text-text-muted">{{ t('Common.対潜') }} ({{ t('Fleet.装備ボーナス') }})</span><span>{{ props.ship.itemBonusStatus.asw }}</span></template>
-              <span class="border-t border-border-subtle pt-0.5 font-medium">{{ t('Common.合計') }}</span><span class="border-t border-border-subtle pt-0.5 font-medium">{{ props.ship.displayStatus.asw }}</span>
-              <template v-if="!props.ship.enabledTSBK && props.ship.missingAsw"><span class="text-text-muted">{{ t('Fleet.不足対潜値') }}</span><span>{{ props.ship.missingAsw }}</span></template>
-              <template v-if="!props.ship.enabledTSBK && props.ship.needTSBKLevel"><span class="text-text-muted">{{ t('Fleet.必要艦娘Lv') }}</span><span>{{ props.ship.needTSBKLevel }}</span></template>
-            </div>
-          </template>
-        </UiTooltip>
-      </div>
-
-      <!-- Status row 2 & action buttons -->
-      <div class="flex min-h-[26px] flex-wrap items-center justify-between gap-1 px-1 pb-0.5">
-        <UiButton v-if="!isNoShip && noItem" variant="ghost" size="sm" class="kc-capture-hide h-5 px-1.5 text-[10px] text-accent" @click.stop="emit('open-batch-item')">
-          {{ t('ItemList.一括配備') }}
-        </UiButton>
-        <div v-else-if="props.ship.fullAirPower" class="px-0.5 text-[10px] tabular-nums">
-          <span class="text-text-muted">{{ t('Common.制空') }}</span>
-          <strong class="ml-0.5 text-text-primary">{{ props.ship.fullAirPower }}</strong>
-          <span v-if="airPowerDetail" class="ml-1 text-text-muted">{{ airPowerDetail }}</span>
-        </div>
-        <UiTooltip
-          v-else
-          :disabled="setting.disabledShipTooltip || statusMenuOpen || shipDrag.isAnyShipDragging.value"
-          :delay-duration="setting.popUpCount"
-          side="bottom"
-          align="start"
-          follow-cursor
-          class="max-w-[calc(100vw-16px)] p-2.5"
-        >
-          <div class="flex items-center gap-1.5 px-0.5 text-[10px] tabular-nums">
-            <span><span class="text-text-muted">{{ t('Common.火力') }}</span> {{ props.ship.displayStatus.firePower }}</span>
-            <span v-if="props.ship.data.torpedo"><span class="text-text-muted">{{ t('Common.雷装') }}</span> {{ props.ship.displayStatus.torpedo }}</span>
-            <span v-else><span class="text-text-muted">{{ t('Common.装甲') }}</span> {{ props.ship.displayStatus.armor }}</span>
-            <span v-if="props.ship.data.maxAsw"><span class="text-text-muted">{{ t('Common.対潜') }}</span> {{ props.ship.displayStatus.asw }}</span>
-            <span v-else><span class="text-text-muted">{{ t('Common.回避') }}</span> {{ props.ship.displayStatus.avoid }}</span>
+            <span v-if="props.ship.hunshinRate">
+              <span class="text-text-muted">{{ t('Fleet.噴進') }}</span>
+              <span class="ml-0.5 font-medium text-text-primary">{{ props.ship.hunshinRate.toFixed(1) }}%</span>
+            </span>
+            <span>
+              <span class="text-text-muted">{{ t('Common.射程') }}</span>
+              <span class="ml-0.5 font-medium text-text-primary">{{ rangeText }}</span>
+            </span>
+            <UiTooltip v-if="props.ship.data.maxAsw || props.ship.enabledTSBK" side="bottom" class="max-w-xs p-2">
+              <span class="cursor-help">
+                <span class="text-text-muted">{{ t('Fleet.先制対潜') }}</span>
+                <span class="ml-0.5 font-semibold" :class="props.ship.enabledTSBK ? 'text-status-info' : 'text-status-danger'">
+                  {{ props.ship.enabledTSBK ? (isNotJapanese ? '✓' : t('Fleet.可')) : '×' }}
+                </span>
+              </span>
+              <template #content>
+                <div class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 text-[10px] tabular-nums">
+                  <span class="font-medium">{{ t('Fleet.対潜先制爆雷攻撃') }}</span>
+                  <span :class="props.ship.enabledTSBK ? 'text-status-info' : 'text-status-danger'">{{ props.ship.enabledTSBK ? t('Fleet.可') : t('Fleet.不可') }}</span>
+                  <span class="text-text-muted">{{ t('Common.対潜') }} ({{ t('Fleet.艦娘') }})</span><span>{{ props.ship.asw - props.ship.improveAsw }}</span>
+                  <template v-if="props.ship.improveAsw"><span class="text-text-muted">{{ t('Common.対潜') }} ({{ t('Common.改修') }})</span><span>{{ props.ship.improveAsw }}</span></template>
+                  <span class="text-text-muted">{{ t('Common.対潜') }} ({{ t('Fleet.装備') }})</span><span>{{ props.ship.itemAsw }}</span>
+                  <template v-if="props.ship.itemBonusStatus.asw"><span class="text-text-muted">{{ t('Common.対潜') }} ({{ t('Fleet.装備ボーナス') }})</span><span>{{ props.ship.itemBonusStatus.asw }}</span></template>
+                  <span class="border-t border-border-subtle pt-0.5 font-medium">{{ t('Common.合計') }}</span><span class="border-t border-border-subtle pt-0.5 font-medium">{{ props.ship.displayStatus.asw }}</span>
+                  <template v-if="!props.ship.enabledTSBK && props.ship.missingAsw"><span class="text-text-muted">{{ t('Fleet.不足対潜値') }}</span><span>{{ props.ship.missingAsw }}</span></template>
+                  <template v-if="!props.ship.enabledTSBK && props.ship.needTSBKLevel"><span class="text-text-muted">{{ t('Fleet.必要艦娘Lv') }}</span><span>{{ props.ship.needTSBKLevel }}</span></template>
+                </div>
+              </template>
+            </UiTooltip>
           </div>
-          <template #content>
-            <ShipTooltip :ship="props.ship" :fleet-ros-corr="props.fleetRosCorr" :is-flagship="props.shipIndex === 0" />
-          </template>
-        </UiTooltip>
 
-        <div class="kc-capture-hide ml-auto flex items-center gap-0">
-          <UiTooltip v-if="canConvert" :text="t('Fleet.コンバート改造')" side="top">
-            <UiButton variant="ghost" size="icon" class="h-5 w-5 text-sky-500" @click.stop="handleConvert"><IconSync class="h-3.5 w-3.5" /></UiButton>
-          </UiTooltip>
-          <UiTooltip v-if="!isNoShip" :text="t('Fleet.自動搭載')" side="top">
-            <UiButton variant="ghost" size="icon" class="h-5 w-5 text-sky-500" @click.stop="emit('open-auto-equip')"><IconRobot class="h-3.5 w-3.5" /></UiButton>
-          </UiTooltip>
-          <UiTooltip :text="t('Fleet.艦娘クリップボード')" side="top">
-            <UiButton variant="ghost" size="icon" class="h-5 w-5 text-amber-500" @click.stop="emit('open-clipboard')"><IconClipboardArrowUp class="h-3.5 w-3.5" /></UiButton>
-          </UiTooltip>
-          <UiTooltip :text="t('Fleet.装備プリセット展開')" side="top">
-            <UiButton variant="ghost" size="icon" class="h-5 w-5 text-orange-500" @click.stop="emit('open-preset')"><IconBriefcaseVariant class="h-3.5 w-3.5" /></UiButton>
-          </UiTooltip>
-          <UiTooltip v-if="!props.hideActiveButton" :text="props.ship.isActive ? t('Fleet.計算対象から省く') : t('UI.計算対象に戻す')" side="top">
-            <UiButton variant="ghost" size="icon" class="h-5 w-5" @click.stop="toggleActive">
-              <IconEye v-if="props.ship.isActive" class="h-3.5 w-3.5" />
-              <IconEyeOff v-else class="h-3.5 w-3.5" />
+          <div class="kc-capture-hide ml-auto flex shrink-0 items-center gap-0">
+            <UiButton
+              v-if="!isNoShip && noItem"
+              variant="ghost"
+              size="sm"
+              class="mr-1 h-5 bg-accent-soft/60 px-1.5 text-[10px] font-medium text-accent hover:bg-accent-soft"
+              @click.stop="emit('open-batch-item')"
+            >
+              {{ t('ItemList.一括配備') }}
             </UiButton>
-          </UiTooltip>
-          <UiTooltip :text="t('Fleet.装備一括解除')" side="top">
-            <UiButton variant="ghost" size="icon" class="h-5 w-5" @click.stop="resetItems"><IconClose class="h-3.5 w-3.5" /></UiButton>
-          </UiTooltip>
+            <UiTooltip v-if="canConvert" :text="t('Fleet.コンバート改造')" side="top">
+              <UiButton variant="ghost" size="icon" class="h-5 w-5 text-sky-500 opacity-80 transition-opacity hover:opacity-100" @click.stop="handleConvert"><IconSync class="h-3.5 w-3.5" /></UiButton>
+            </UiTooltip>
+            <UiTooltip v-if="!isNoShip" :text="t('Fleet.自動搭載')" side="top">
+              <UiButton variant="ghost" size="icon" class="h-5 w-5 text-sky-500 opacity-80 transition-opacity hover:opacity-100" @click.stop="emit('open-auto-equip')"><IconRobot class="h-3.5 w-3.5" /></UiButton>
+            </UiTooltip>
+            <UiTooltip :text="t('Fleet.艦娘クリップボード')" side="top">
+              <UiButton variant="ghost" size="icon" class="h-5 w-5 text-amber-500 opacity-80 transition-opacity hover:opacity-100" @click.stop="emit('open-clipboard')"><IconClipboardArrowUp class="h-3.5 w-3.5" /></UiButton>
+            </UiTooltip>
+            <UiTooltip :text="t('Fleet.装備プリセット展開')" side="top">
+              <UiButton variant="ghost" size="icon" class="h-5 w-5 text-orange-500 opacity-80 transition-opacity hover:opacity-100" @click.stop="emit('open-preset')"><IconBriefcaseVariant class="h-3.5 w-3.5" /></UiButton>
+            </UiTooltip>
+            <UiTooltip v-if="!props.hideActiveButton" :text="props.ship.isActive ? t('Fleet.計算対象から省く') : t('UI.計算対象に戻す')" side="top">
+              <UiButton variant="ghost" size="icon" class="h-5 w-5 opacity-80 transition-opacity hover:opacity-100" @click.stop="toggleActive">
+                <IconEye v-if="props.ship.isActive" class="h-3.5 w-3.5" />
+                <IconEyeOff v-else class="h-3.5 w-3.5" />
+              </UiButton>
+            </UiTooltip>
+            <UiTooltip :text="t('Fleet.装備一括解除')" side="top">
+              <UiButton
+                variant="ghost"
+                size="icon"
+                class="h-5 w-5 opacity-80 transition-opacity hover:opacity-100"
+                @pointerenter="resetHovering = true"
+                @pointerleave="clearResetHighlight"
+                @pointerdown="resetPressing = true"
+                @pointerup="resetPressing = false"
+                @blur="clearResetHighlight"
+                @click.stop="resetItems"
+              >
+                <IconClose class="h-3.5 w-3.5" />
+              </UiButton>
+            </UiTooltip>
+          </div>
+        </div>
+
+        <!-- Equipment slots -->
+        <div class="flex flex-1 flex-col pb-0.5">
+          <div class="relative flex flex-col px-1">
+            <div
+              aria-hidden="true"
+              class="kc-capture-hide pointer-events-none absolute top-0 bottom-0.5 right-[16.5px] z-20 w-[3px] origin-top rounded-full transition-[transform,opacity,box-shadow] duration-120"
+              :class="resetPressing
+                ? 'scale-y-100 bg-sky-300 opacity-100 shadow-[0_0_10px_rgb(56,189,248)]'
+                : resetHovering
+                  ? 'scale-y-100 bg-sky-400/90 opacity-75 shadow-[0_0_5px_rgb(56,189,248)]'
+                  : 'scale-y-0 bg-sky-400/90 opacity-0'"
+            ></div>
+            <div class="kc-item-slot-top-divider" aria-hidden="true"></div>
+            <ItemSlotRow
+              v-for="(item, slotIdx) in props.ship.items"
+              :key="slotIdx"
+              :item="item"
+              :index="slotIdx"
+              :max-slot="99"
+              :init-slot="props.ship.slots[slotIdx] ?? 0"
+              :item-parent="props.ship"
+              :drag-slot="false"
+              :bonus-status="slotBonusDiffs[slotIdx]"
+              :drag-source-id="`fleet-${props.fleetIndex}-ship-${props.shipIndex}-slot-${slotIdx}`"
+              @select="emit('select-slot', slotIdx)"
+              @remove="emit('remove-slot', slotIdx)"
+              @update:item="(next) => emit('update-slot', slotIdx, next)"
+            />
+            <ItemSlotRow
+              :item="props.ship.exItem"
+              :index="Const.EXPAND_SLOT_INDEX"
+              :max-slot="0"
+              :init-slot="0"
+              is-expand-slot
+              :is-released="props.ship.releaseExpand"
+              :item-parent="props.ship"
+              :drag-slot="false"
+              :bonus-status="exBonusDiff"
+              :drag-source-id="`fleet-${props.fleetIndex}-ship-${props.shipIndex}-slot-ex`"
+              @select="emit('select-slot', Const.EXPAND_SLOT_INDEX)"
+              @remove="emit('remove-slot', Const.EXPAND_SLOT_INDEX)"
+              @update:item="(next) => emit('update-slot', Const.EXPAND_SLOT_INDEX, next)"
+            />
+          </div>
         </div>
       </div>
-
-      <!-- Equipment slots -->
-      <div class="flex flex-col px-1 pb-0.5">
-        <div class="kc-item-slot-top-divider" aria-hidden="true"></div>
-        <ItemSlotRow
-          v-for="(item, slotIdx) in props.ship.items"
-          :key="slotIdx"
-          :item="item"
-          :index="slotIdx"
-          :max-slot="99"
-          :init-slot="props.ship.slots[slotIdx] ?? 0"
-          :item-parent="props.ship"
-          :drag-slot="false"
-          :bonus-status="slotBonusDiffs[slotIdx]"
-          :drag-source-id="`fleet-${props.fleetIndex}-ship-${props.shipIndex}-slot-${slotIdx}`"
-          @select="emit('select-slot', slotIdx)"
-          @remove="emit('remove-slot', slotIdx)"
-          @update:item="(next) => emit('update-slot', slotIdx, next)"
-        />
-        <ItemSlotRow
-          :item="props.ship.exItem"
-          :index="Const.EXPAND_SLOT_INDEX"
-          :max-slot="0"
-          :init-slot="0"
-          is-expand-slot
-          :is-released="props.ship.releaseExpand"
-          :item-parent="props.ship"
-          :drag-slot="false"
-          :bonus-status="exBonusDiff"
-          :drag-source-id="`fleet-${props.fleetIndex}-ship-${props.shipIndex}-slot-ex`"
-          @select="emit('select-slot', Const.EXPAND_SLOT_INDEX)"
-          @remove="emit('remove-slot', Const.EXPAND_SLOT_INDEX)"
-          @update:item="(next) => emit('update-slot', Const.EXPAND_SLOT_INDEX, next)"
-        />
-      </div>
-    </template>
+    </div>
     <div
       v-if="dragOver"
       class="pointer-events-none absolute inset-0 z-30 rounded-[5px] bg-accent-soft/15 ring-1 ring-inset ring-accent"
