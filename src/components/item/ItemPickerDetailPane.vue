@@ -56,6 +56,7 @@ function openWiki(): void {
         :item="props.entry.item"
         :bonus-status="props.entry.bonus"
         :is-airbase="props.isAirbaseMode"
+        hide-type
         class="w-full"
       />
 

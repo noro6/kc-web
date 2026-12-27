@@ -85,12 +85,24 @@ watch(
     <template #trigger>
       <button
         type="button"
-        class="inline-flex shrink-0 cursor-pointer items-center gap-x-1.5 whitespace-nowrap rounded px-0.5 py-0.5 text-[10px] leading-tight transition-colors hover:bg-subtle tabular-nums"
+        class="inline-flex shrink-0 cursor-pointer items-center gap-x-1.5 whitespace-nowrap rounded-md border border-transparent bg-subtle/50 px-1.5 py-0.5 text-[10px] leading-tight transition-colors hover:border-border-strong hover:bg-subtle tabular-nums"
         @click.stop
       >
-        <span class="font-bold text-accent">Lv{{ props.ship.level }}</span>
-        <span class="text-text-muted">{{ t('Common.運') }}<strong class="ml-0.5 font-semibold text-text-primary">{{ props.ship.luck }}</strong></span>
-        <span class="text-text-muted">{{ t('Common.対空') }}<strong class="ml-0.5 font-semibold text-text-primary">{{ props.ship.antiAir }}</strong></span>
+        <span
+          class="rounded-xs px-1 py-px font-bold leading-none"
+          :class="props.ship.level > 99 ? 'bg-status-warning-soft/80 text-status-warning' : 'bg-accent-soft/80 text-accent'"
+        >Lv{{ props.ship.level }}</span>
+        <span class="inline-flex items-baseline gap-0.5">
+          <span class="text-text-muted">{{ t('Common.運') }}</span>
+          <strong
+            class="font-semibold"
+            :class="props.ship.luck > props.ship.data.luck ? 'text-status-info' : 'text-text-primary'"
+          >{{ props.ship.luck }}</strong>
+        </span>
+        <span class="inline-flex items-baseline gap-0.5">
+          <span class="text-text-muted">{{ t('Common.対空') }}</span>
+          <strong class="font-semibold text-text-primary">{{ props.ship.antiAir }}</strong>
+        </span>
       </button>
     </template>
     <div class="flex flex-col gap-2.5 text-xs" @click.stop>

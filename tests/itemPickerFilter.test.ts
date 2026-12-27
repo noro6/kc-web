@@ -13,6 +13,8 @@ import {
   createDefaultFilterState,
   getBaseItemMasters,
   getEnabledItemTypes,
+  getPickerBonusTier,
+  getPickerBonusTone,
   getSelectedSortState,
   getToggledSortState,
   groupEntriesByApiType,
@@ -352,5 +354,30 @@ describe('itemPickerFilter', () => {
     assert.equal(resolveInitialType(ab, enabled, initial.type), 47);
     assert.equal(resolveInitialType(ab, enabled, -1), -1);
     assert.equal(resolveInitialType(ab, enabled, 6), 6);
+  });
+
+  it('classifies synergy bonus tone and tier including offset bonuses and checked-only mode', () => {
+    const cases: Array<{
+      sumBonus: number;
+      bonus: Record<string, number>;
+      tone: string;
+      tier: number;
+    }> = [
+      { sumBonus: 0, bonus: {}, tone: 'none', tier: 0 },
+      { sumBonus: 1, bonus: { firePower: 1 }, tone: 'positive', tier: 1 },
+      { sumBonus: 2, bonus: { firePower: 2 }, tone: 'positive', tier: 1 },
+      { sumBonus: 3, bonus: { firePower: 3 }, tone: 'positive', tier: 2 },
+      { sumBonus: 5, bonus: { firePower: 5 }, tone: 'positive', tier: 2 },
+      { sumBonus: 6, bonus: { firePower: 6 }, tone: 'positive', tier: 3 },
+      { sumBonus: -1, bonus: { avoid: -1 }, tone: 'negative', tier: -1 },
+      { sumBonus: 0, bonus: { firePower: 1, avoid: -1 }, tone: 'positive', tier: 1 },
+    ];
+
+    for (const c of cases) {
+      assert.equal(getPickerBonusTone({ sumBonus: c.sumBonus, bonus: c.bonus }, false), c.tone);
+      assert.equal(getPickerBonusTier({ sumBonus: c.sumBonus, bonus: c.bonus }, false), c.tier);
+      assert.equal(getPickerBonusTone({ sumBonus: c.sumBonus, bonus: c.bonus }, true), 'none');
+      assert.equal(getPickerBonusTier({ sumBonus: c.sumBonus, bonus: c.bonus }, true), 0);
+    }
   });
 });

@@ -1,5 +1,4 @@
-import cloneDeep from 'lodash/cloneDeep';
-import { computed, ref, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import getSpecialAttackPartnerHintMasterIds, {
   type DisplayHintTier,
@@ -15,9 +14,13 @@ import { useSettingStore } from '@/stores/setting';
 import { useStockStore } from '@/stores/stock';
 import {
   buildShipPickerGroups,
+  cloneShipFilter,
+  countActiveShipFiltersByTab,
+  getActiveShipFilterChips,
   getEnabledShipTypes,
   getVisibleShipEquipFilters,
   isApiIdSearchEnabled,
+  type ActiveShipFilterChip,
   type ShipPickerGroup,
   type ShipPickerTypeDef,
   type ViewShip,
@@ -34,6 +37,8 @@ export interface OpenShipPickerOptions {
 }
 
 export type ShipPickerController = ReturnType<typeof useShipPicker>;
+
+const PERSIST_DEBOUNCE_MS = 250;
 
 export function useShipPicker() {
   const { t, locale } = useI18n();
@@ -60,6 +65,9 @@ export function useShipPicker() {
   const isMobile = ref(false);
   const specialAttackPartnerHintMap = shallowRef<Map<number, DisplayHintTier>>(new Map());
 
+  let persistTimer: ReturnType<typeof setTimeout> | null = null;
+  let hasPendingPersist = false;
+
   const setting = computed(() => settingStore.setting);
   const isNotJapanese = computed(() => locale.value !== 'ja');
   const needTrans = computed(() => locale.value !== 'ja' && !setting.value.nameIsNotTranslate);
@@ -69,18 +77,32 @@ export function useShipPicker() {
   ));
   const hasShipStock = computed(() => activeShipStock.value.length > 0);
   const isReadonlyStock = computed(() => stockStore.existsTempStock);
+  const effectiveStockOnly = computed(() => isStockOnly.value && activeShipStock.value.length > 0);
   const apiIdSearchEnabled = computed(() => isApiIdSearchEnabled(isStockOnly.value, activeShipStock.value));
 
   const disabledDetailFilter = computed(() => (
     Boolean(keyword.value.trim()) || isCheckedOnly.value || Boolean(uniqueIdSearch.value.trim())
   ));
 
-  const hasDetailFilter = computed(() => {
-    if (!phase1.value || !phase2.value) return true;
-    return JSON.stringify(shipFilter.value) !== JSON.stringify(new ShipFilter());
-  });
-
   const visibleFilters = computed(() => getVisibleShipEquipFilters(typeIndex.value, types.value));
+
+  const activeFilterChips = computed<ActiveShipFilterChip[]>(() => getActiveShipFilterChips({
+    shipFilter: shipFilter.value,
+    phase1: phase1.value,
+    phase2: phase2.value,
+    isStockOnly: effectiveStockOnly.value,
+    visibleFilters: visibleFilters.value,
+  }));
+
+  const activeFilterCount = computed(() => (
+    activeFilterChips.value.filter((c) => !c.inactiveByType).length
+  ));
+
+  const bookmarkedCount = computed(() => setting.value.bookmarkedShipIds.length);
+
+  const tabFilterCounts = computed(() => countActiveShipFiltersByTab(activeFilterChips.value));
+
+  const hasDetailFilter = computed(() => activeFilterChips.value.length > 0);
 
   function translateShipName(ship: ShipMaster): string {
     if (needTrans.value) {
@@ -107,7 +129,7 @@ export function useShipPicker() {
       shipFilter: shipFilter.value,
       phase1: phase1.value,
       phase2: phase2.value,
-      isStockOnly: isStockOnly.value && activeShipStock.value.length > 0,
+      isStockOnly: effectiveStockOnly.value,
       shipStock: activeShipStock.value,
       usedShips: usedShips.value,
       bookmarks: setting.value.bookmarkedShipIds,
@@ -122,12 +144,41 @@ export function useShipPicker() {
 
   const totalCount = computed(() => groups.value.reduce((acc, g) => acc + g.ships.length, 0));
 
-  function persistFilter(): void {
+  function persistNow(): void {
+    if (persistTimer) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+    hasPendingPersist = false;
     void settingStore.patchSetting({
-      savedShipListFilter: cloneDeep(shipFilter.value),
+      savedShipListFilter: cloneShipFilter(shipFilter.value),
       savedShipListSortKey: sortKey.value,
     });
   }
+
+  function schedulePersistFilter(): void {
+    hasPendingPersist = true;
+    if (persistTimer) clearTimeout(persistTimer);
+    persistTimer = setTimeout(() => {
+      persistTimer = null;
+      if (hasPendingPersist) {
+        hasPendingPersist = false;
+        void settingStore.patchSetting({
+          savedShipListFilter: cloneShipFilter(shipFilter.value),
+          savedShipListSortKey: sortKey.value,
+        });
+      }
+    }, PERSIST_DEBOUNCE_MS);
+  }
+
+  function flushPersistFilter(): void {
+    if (!hasPendingPersist && !persistTimer) return;
+    persistNow();
+  }
+
+  onBeforeUnmount(() => {
+    flushPersistFilter();
+  });
 
   function initialize(options: OpenShipPickerOptions = {}): void {
     const useUserShipFilter = options.enabledUserShip !== false;
@@ -138,6 +189,8 @@ export function useShipPicker() {
     batchMax.value = batch;
     batchList.value = [];
     isCheckedOnly.value = false;
+    keyword.value = '';
+    uniqueIdSearch.value = '';
 
     if (isBatchMode.value || !options.specialAttackHint) {
       specialAttackPartnerHintMap.value = new Map();
@@ -151,7 +204,7 @@ export function useShipPicker() {
       );
     }
 
-    shipFilter.value = ShipFilter.restore(cloneDeep(setting.value.savedShipListFilter));
+    shipFilter.value = ShipFilter.restore(cloneShipFilter(ShipFilter.restore(setting.value.savedShipListFilter)));
     sortKey.value = setting.value.savedShipListSortKey ?? '';
     multiLine.value = isMobile.value ? true : setting.value.isMultiLineForShipList;
 
@@ -183,7 +236,7 @@ export function useShipPicker() {
 
   function setSortKey(key: string): void {
     sortKey.value = key;
-    persistFilter();
+    persistNow();
   }
 
   function setMultiLine(val: boolean): void {
@@ -197,33 +250,71 @@ export function useShipPicker() {
     void settingStore.patchSetting({ isStockOnlyForShipList: val });
   }
 
-  function toggleAreaFilter(): void {
-    const next = cloneDeep(shipFilter.value);
-    if (next.hasAreaOnly) {
+  function setAreaFilterMode(mode: 'all' | 'has' | 'none'): void {
+    const next = cloneShipFilter(shipFilter.value);
+    if (mode === 'all') {
+      next.hasAreaOnly = false;
+      next.hasNotAreaOnly = false;
+      next.selectedArea = 0;
+    } else if (mode === 'has') {
+      next.hasAreaOnly = true;
+      next.hasNotAreaOnly = false;
+      next.selectedArea = 0;
+    } else {
       next.hasAreaOnly = false;
       next.hasNotAreaOnly = true;
-    } else if (next.hasNotAreaOnly) {
-      next.hasNotAreaOnly = false;
-    } else {
-      next.hasAreaOnly = true;
       next.selectedArea = 0;
     }
     shipFilter.value = next;
-    persistFilter();
+    schedulePersistFilter();
+  }
+
+  function toggleAreaFilter(): void {
+    if (shipFilter.value.hasAreaOnly) {
+      setAreaFilterMode('none');
+    } else if (shipFilter.value.hasNotAreaOnly) {
+      setAreaFilterMode('all');
+    } else {
+      setAreaFilterMode('has');
+    }
   }
 
   function selectAreaTag(area: number): void {
-    const next = cloneDeep(shipFilter.value);
+    const next = cloneShipFilter(shipFilter.value);
     next.selectedArea = next.selectedArea === area ? 0 : area;
     shipFilter.value = next;
-    persistFilter();
+    schedulePersistFilter();
   }
 
   function updateShipFilter(updater: (draft: ShipFilter) => void): void {
-    const next = cloneDeep(shipFilter.value);
+    const next = cloneShipFilter(shipFilter.value);
     updater(next);
     shipFilter.value = next;
-    persistFilter();
+    schedulePersistFilter();
+  }
+
+  function setExSlotMode(mode: 'all' | 'ok' | 'ng'): void {
+    updateShipFilter((draft) => {
+      draft.isReleaseExSlotOnly = mode === 'ok';
+      draft.isNotReleaseExSlotOnly = mode === 'ng';
+    });
+  }
+
+  function setSlotExpandedMode(mode: 'all' | 'ok' | 'ng'): void {
+    updateShipFilter((draft) => {
+      draft.isSlotExpandedOnly = mode === 'ok';
+      draft.isNotSlotExpandedOnly = mode === 'ng';
+    });
+  }
+
+  function clearFilterChip(chip: ActiveShipFilterChip): void {
+    const next = cloneShipFilter(shipFilter.value);
+    chip.clear(next, {
+      setPhase1: (v) => { phase1.value = v; },
+      setPhase2: (v) => { phase2.value = v; },
+    });
+    shipFilter.value = next;
+    persistNow();
   }
 
   function resetFilter(): void {
@@ -232,7 +323,7 @@ export function useShipPicker() {
     phase1.value = true;
     phase2.value = true;
     shipFilter.value = new ShipFilter();
-    persistFilter();
+    persistNow();
   }
 
   function toggleBatchShip(ship: ViewShip): void {
@@ -277,6 +368,10 @@ export function useShipPicker() {
     apiIdSearchEnabled,
     disabledDetailFilter,
     hasDetailFilter,
+    activeFilterChips,
+    activeFilterCount,
+    bookmarkedCount,
+    tabFilterCounts,
     visibleFilters,
     groups,
     totalCount,
@@ -285,10 +380,15 @@ export function useShipPicker() {
     setSortKey,
     setMultiLine,
     setStockOnly,
+    setAreaFilterMode,
     toggleAreaFilter,
     selectAreaTag,
     updateShipFilter,
+    setExSlotMode,
+    setSlotExpandedMode,
+    clearFilterChip,
     resetFilter,
+    flushPersistFilter,
     toggleBatchShip,
     getSpecialHintTier,
     translateShipName,

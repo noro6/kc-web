@@ -376,6 +376,9 @@ export default class Fleet {
    */
   public static getSmokeTriggerRate(argShips: Ship[]): number[] {
     const ships = argShips.filter((v) => v.isActive && !v.isEmpty);
+    if (!ships.length) {
+      return [0, 0, 0];
+    }
     /** 発煙搭載数 + 改搭載数*2 */
     let n = 0;
     /** 煙幕の改修値合計 */
@@ -439,6 +442,9 @@ export default class Fleet {
    */
   public static getSmokeTriggerRate2(argShips: Ship[]): number[] {
     const ships = argShips.filter((v) => v.isActive && !v.isEmpty);
+    if (!ships.length) {
+      return [0, 0, 0];
+    }
     /** 発煙搭載数 + 改搭載数*2 */
     let N = 0;
     /** 煙幕の改修値合計 */

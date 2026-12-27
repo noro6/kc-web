@@ -120,6 +120,32 @@ export interface ItemPickerEntry {
   lackRemodel: boolean;
 }
 
+export type ItemPickerBonusTone = 'none' | 'positive' | 'negative';
+export type ItemPickerBonusTier = -1 | 0 | 1 | 2 | 3;
+
+export function getPickerBonusTone(
+  entry: Pick<ItemPickerEntry, 'sumBonus' | 'bonus'>,
+  isCheckedOnly: boolean,
+): ItemPickerBonusTone {
+  if (isCheckedOnly) return 'none';
+  if (entry.sumBonus < 0) return 'negative';
+  if (entry.sumBonus > 0) return 'positive';
+  if (Object.values(entry.bonus).some((v) => typeof v === 'number' && v !== 0)) return 'positive';
+  return 'none';
+}
+
+export function getPickerBonusTier(
+  entry: Pick<ItemPickerEntry, 'sumBonus' | 'bonus'>,
+  isCheckedOnly: boolean,
+): ItemPickerBonusTier {
+  const tone = getPickerBonusTone(entry, isCheckedOnly);
+  if (tone === 'none') return 0;
+  if (entry.sumBonus < 0) return -1;
+  if (entry.sumBonus <= 2) return 1;
+  if (entry.sumBonus <= 5) return 2;
+  return 3;
+}
+
 /** 一覧の行・セルが共通で参照する表示条件 */
 export interface ItemPickerViewContext {
   viewStatus: string[];
@@ -134,6 +160,7 @@ export interface ItemPickerViewContext {
   isBatchMode: boolean;
   batchMax: number;
   isCheckedOnly: boolean;
+  sortExcludeSynergyStatus: boolean;
   needTrans: boolean;
   tooltipDisabled: boolean;
   tooltipDelay: number;

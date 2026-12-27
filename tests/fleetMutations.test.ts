@@ -175,4 +175,17 @@ describe('fleetMutations', () => {
     assert.equal(afterFleetSwap.fleets[1].ships[0].data.id, 2);
     assert.ok(Const.EXPAND_SLOT_INDEX === 99);
   });
+
+  it('returns zero smoke trigger rates when no active non-empty ships exist', () => {
+    const gun = new ItemMaster({ id: 2, name: '12.7cm', type: 1, itype: 1 });
+    const trayWithItem = createShipTray().putItem(new Item({ master: gun }), 0, []);
+    const inactiveShip = new Ship({ master: makeShipMaster({ id: 10, name: 'A', type: 2 }), isActive: false });
+
+    assert.deepEqual(Fleet.getSmokeTriggerRate([]), [0, 0, 0]);
+    assert.deepEqual(Fleet.getSmokeTriggerRate2([]), [0, 0, 0]);
+    assert.deepEqual(Fleet.getSmokeTriggerRate([trayWithItem]), [0, 0, 0]);
+    assert.deepEqual(Fleet.getSmokeTriggerRate2([trayWithItem]), [0, 0, 0]);
+    assert.deepEqual(Fleet.getSmokeTriggerRate([inactiveShip]), [0, 0, 0]);
+    assert.deepEqual(Fleet.getSmokeTriggerRate2([inactiveShip]), [0, 0, 0]);
+  });
 });

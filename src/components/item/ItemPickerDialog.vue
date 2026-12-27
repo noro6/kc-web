@@ -274,6 +274,7 @@ const filterChipListeners = {
         :is-batch-mode="picker.isBatchMode.value"
         :batch-max="picker.batchMax.value"
         :is-checked-only="picker.state.isCheckedOnly"
+        :sort-exclude-synergy-status="picker.state.sortExcludeSynergyStatus"
         :has-active-filter="picker.hasActiveFilter.value"
         :need-trans="picker.needTrans.value"
         :is-mobile="picker.isMobile.value"

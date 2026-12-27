@@ -42,6 +42,8 @@ interface Props {
   align?: 'start' | 'center' | 'end';
   sideOffset?: number;
   followCursor?: boolean;
+  reference?: TooltipTriggerProps['reference'] | null;
+  disableHoverableContent?: boolean;
   delayDuration?: number;
   disabled?: boolean;
   class?: string;
@@ -53,6 +55,8 @@ const props = withDefaults(defineProps<Props>(), {
   align: 'center',
   sideOffset: undefined,
   followCursor: false,
+  reference: undefined,
+  disableHoverableContent: undefined,
   delayDuration: undefined,
   disabled: false,
   class: '',
@@ -98,11 +102,11 @@ const virtualReference: NonNullable<TooltipTriggerProps['reference']> = {
 };
 
 const triggerReference = computed<TooltipTriggerProps['reference']>(() =>
-  props.followCursor ? virtualReference : undefined,
+  props.reference ?? (props.followCursor ? virtualReference : undefined),
 );
 
 const effectiveSideOffset = computed(() =>
-  props.sideOffset ?? (props.followCursor ? 12 : 6),
+  props.sideOffset ?? (props.followCursor && !props.reference ? 12 : 6),
 );
 
 function handlePointerMove(e: PointerEvent): void {
@@ -147,6 +151,7 @@ function handleOpenChange(open: boolean): void {
   <TooltipRoot
     v-model:open="isOpen"
     :disabled="props.disabled"
+    :disable-hoverable-content="props.disableHoverableContent"
     :delay-duration="props.delayDuration"
     @update:open="handleOpenChange"
   >
@@ -170,6 +175,7 @@ function handleOpenChange(open: boolean): void {
         sticky="always"
         :class="cn(
           'ui-tooltip origin-[var(--reka-tooltip-content-transform-origin)] z-50 max-h-[calc(100vh-16px)] max-w-[calc(100vw-16px)] overflow-y-auto rounded-md border border-border-strong bg-elevated px-2.5 py-1 text-[11px] font-medium text-text-primary shadow-xl',
+          props.disableHoverableContent && 'pointer-events-none',
           props.class,
         )"
       >

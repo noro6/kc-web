@@ -6,6 +6,7 @@ import IconAnchor from '~icons/mdi/anchor';
 import IconCamera from '~icons/mdi/camera';
 import IconDatabaseSync from '~icons/mdi/database-sync';
 import IconDotsHorizontal from '~icons/mdi/dots-horizontal';
+import IconImageOutline from '~icons/mdi/image-outline';
 import IconMinus from '~icons/mdi/minus';
 import IconPencil from '~icons/mdi/pencil';
 import IconPlus from '~icons/mdi/plus';
@@ -47,6 +48,7 @@ import FleetBulkUpdateDialog from './FleetBulkUpdateDialog.vue';
 import FleetClipboardDialog from './FleetClipboardDialog.vue';
 import FleetDetailDialog from './FleetDetailDialog.vue';
 import FleetImageExportPanel from './FleetImageExportPanel.vue';
+import FleetInfoBar from './FleetInfoBar.vue';
 import FleetNameDialog from './FleetNameDialog.vue';
 import FleetUnitPanel from './FleetUnitPanel.vue';
 import ShipClipboardDialog from './ShipClipboardDialog.vue';
@@ -117,9 +119,13 @@ const battleInfo = toRef(() => {
 
 const isNotJapanese = computed(() => locale.value !== 'ja');
 const show12 = computed(() => settingStore.setting.isShow12Ships);
+const isShipView2Line = computed(() => settingStore.setting.isShipView2Line);
 const isShow12 = computed(() => show12.value && fleetInfo.value.isUnion);
 // 12隻表示では随伴艦隊のタブを隠すため、主力艦隊のタブに寄せて表示する
 const activeIndex = computed(() => (isShow12.value && fleetInfo.value.mainFleetIndex === 1 ? 0 : fleetInfo.value.mainFleetIndex));
+const isUnionAllEmpty = computed(() => (
+  (fleetInfo.value.unionFleet?.ships ?? []).every((v) => v.isEmpty || v.isTray)
+));
 
 const fleetTypeOptions = computed(() => [
   { value: String(FLEET_TYPE.SINGLE), label: t('Fleet.通常艦隊') },
@@ -165,6 +171,10 @@ function spWarningText(kind: string): string {
   if (kind === 'sub') return t('Fleet.潜水艦隊攻撃配置警告');
   if (kind === 'bbSurface') return t('Fleet.戦艦特殊砲撃水上艦不足警告');
   return '';
+}
+
+function setViewLine(is2Line: boolean): void {
+  void settingStore.patchSetting({ isShipView2Line: is2Line });
 }
 
 function commitFleetInfo(next: FleetInfo, recordHistory = true): void {
@@ -440,9 +450,51 @@ async function captureFleet(): Promise<void> {
 <template>
   <UiCard compact>
     <template #header>
-      <div class="flex items-center gap-1.5">
-        <IconAnchor class="h-3.5 w-3.5 text-accent" />
-        <h3 class="text-xs font-semibold text-text-primary">{{ t('Fleet.自艦隊') }}</h3>
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5">
+        <div class="flex shrink-0 items-center gap-1.5">
+          <IconAnchor class="h-3.5 w-3.5 text-accent" />
+          <h3 class="text-xs font-semibold text-text-primary">{{ t('Fleet.自艦隊') }}</h3>
+        </div>
+
+        <div class="hidden h-3.5 w-px bg-border-subtle sm:block"></div>
+
+        <div class="w-36">
+          <UiSelect
+            :model-value="String(fleetInfo.fleetType)"
+            :options="fleetTypeOptions"
+            class="h-7 text-[11px]"
+            @update:model-value="onFleetTypeChange"
+          />
+        </div>
+
+        <div class="hidden w-24 sm:block">
+          <UiSelect
+            :model-value="String(fleetInfo.mainFleet.formation)"
+            :options="formationOptions"
+            class="h-7 text-[11px]"
+            @update:model-value="(v) => airCalcStore.changeFormation(Number(v))"
+          />
+        </div>
+
+        <UiPopover :open="levelPopoverOpen" align="start" side="bottom" class="w-40 p-2.5" @update:open="onLevelMenuChange">
+          <template #trigger>
+            <button
+              type="button"
+              class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-elevated px-2 text-[11px] transition-colors hover:border-border-strong tabular-nums"
+            >
+              <span class="text-[10px] text-text-muted">{{ t('Fleet.司令部Lv') }}</span>
+              <strong class="text-text-primary">{{ fleetInfo.admiralLevel }}</strong>
+            </button>
+          </template>
+          <div class="flex flex-col gap-1.5 text-xs">
+            <span class="text-[10px] text-text-muted">{{ t('Fleet.司令部Lv') }}</span>
+            <UiNumberInput v-model="levelDraft" :min="1" :max="120" class="h-7 text-right text-xs tabular-nums" @keydown.enter="onLevelMenuChange(false)" />
+          </div>
+        </UiPopover>
+
+        <div v-if="fleetInfo.isUnion" class="hidden sm:inline-flex">
+          <UiSwitch :model-value="show12" :label="t('Fleet.12隻表示')" @update:model-value="onShow12Change" />
+        </div>
       </div>
     </template>
 
@@ -470,35 +522,7 @@ async function captureFleet(): Promise<void> {
       </div>
     </template>
 
-    <!-- Controls row -->
-    <div class="mb-2 flex flex-wrap items-center gap-2.5 text-xs">
-      <UiPopover :open="levelPopoverOpen" align="start" side="bottom" class="w-40 p-2.5" @update:open="onLevelMenuChange">
-        <template #trigger>
-          <button type="button" class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-elevated px-2 text-xs hover:border-border-strong tabular-nums">
-            <span class="text-[10px] text-text-muted">{{ t('Fleet.司令部Lv') }}</span>
-            <strong class="text-text-primary">{{ fleetInfo.admiralLevel }}</strong>
-          </button>
-        </template>
-        <div class="flex flex-col gap-1.5 text-xs">
-          <span class="text-[10px] text-text-muted">{{ t('Fleet.司令部Lv') }}</span>
-          <UiNumberInput v-model="levelDraft" :min="1" :max="120" class="h-7 text-right text-xs tabular-nums" @keydown.enter="onLevelMenuChange(false)" />
-        </div>
-      </UiPopover>
-
-      <div class="hidden w-28 sm:block">
-        <UiSelect :model-value="String(fleetInfo.mainFleet.formation)" :options="formationOptions" @update:model-value="(v) => airCalcStore.changeFormation(Number(v))" />
-      </div>
-
-      <div class="w-40">
-        <UiSelect :model-value="String(fleetInfo.fleetType)" :options="fleetTypeOptions" @update:model-value="onFleetTypeChange" />
-      </div>
-
-      <div v-if="fleetInfo.isUnion" class="hidden sm:block">
-        <UiSwitch :model-value="show12" :label="t('Fleet.12隻表示')" @update:model-value="onShow12Change" />
-      </div>
-    </div>
-
-    <!-- Fleet Tabs -->
+    <!-- Fleet Tabs & View Switcher -->
     <div class="mb-2 flex flex-wrap items-center gap-1 border-b border-border-subtle pb-1.5">
       <template v-for="(_, idx) in fleetInfo.fleets" :key="idx">
         <div
@@ -524,14 +548,39 @@ async function captureFleet(): Promise<void> {
         <span>{{ t('Fleet.艦隊追加') }}</span>
       </UiButton>
 
-      <button
-        type="button"
-        class="ml-auto inline-flex h-7 cursor-pointer items-center rounded-md border px-2.5 text-[11px] font-medium transition-colors"
-        :class="isImageTab ? 'border-accent/60 bg-accent-soft text-text-primary' : 'border-transparent text-text-secondary hover:bg-subtle hover:text-text-primary'"
-        @click="openImageTab"
-      >
-        {{ t('Fleet.画像出力') }}
-      </button>
+      <div class="ml-auto flex items-center gap-1.5">
+        <div
+          v-if="!isImageTab"
+          class="hidden items-center rounded-md border border-border-subtle bg-subtle p-0.5 xl:inline-flex"
+        >
+          <button
+            type="button"
+            class="h-6 cursor-pointer rounded px-2 text-[11px] font-medium transition-colors"
+            :class="isShipView2Line ? 'bg-surface text-text-primary shadow-xs' : 'text-text-muted hover:text-text-primary'"
+            @click="setViewLine(true)"
+          >
+            {{ t('Fleet.x列', { number: 2 }) }}
+          </button>
+          <button
+            type="button"
+            class="h-6 cursor-pointer rounded px-2 text-[11px] font-medium transition-colors"
+            :class="!isShipView2Line ? 'bg-surface text-text-primary shadow-xs' : 'text-text-muted hover:text-text-primary'"
+            @click="setViewLine(false)"
+          >
+            {{ t('Fleet.x列', { number: 3 }) }}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition-colors"
+          :class="isImageTab ? 'border-accent/60 bg-accent-soft text-text-primary' : 'border-transparent text-text-secondary hover:bg-subtle hover:text-text-primary'"
+          @click="openImageTab"
+        >
+          <IconImageOutline class="h-3.5 w-3.5" />
+          <span>{{ t('Fleet.画像出力') }}</span>
+        </button>
+      </div>
     </div>
 
     <!-- Warnings -->
@@ -550,13 +599,27 @@ async function captureFleet(): Promise<void> {
     <!-- Active fleet panel(s) -->
     <div v-if="!isImageTab" ref="captureRef" :class="capturing ? (settingStore.setting.isShipView2Line ? 'w-[54rem] bg-surface p-3' : 'w-[75rem] bg-surface p-3') : ''">
       <template v-if="isShow12 && activeIndex === 0">
-        <div class="mb-1 flex flex-wrap items-center gap-2">
-          <span class="text-xs font-bold text-accent">{{ t('Fleet.主力艦隊') }}</span>
+        <!-- Combined KPI summary (rendered once at top) -->
+        <FleetInfoBar
+          v-if="fleetInfo.unionFleet && !isUnionAllEmpty"
+          class="mb-2"
+          :fleet="fleetInfo.unionFleet"
+          :index="0"
+          :is-union="true"
+          :union-fleet="fleetInfo.unionFleet"
+          :admiral-lv="fleetInfo.admiralLevel"
+          :combined-summary="true"
+          :capturing="capturing"
+          @open-detail="(f) => { detailFleet = f; detailOpen = true; }"
+        />
+
+        <div v-if="unionErrors[0] || spWarnings[0]" class="mb-1 flex flex-wrap items-center gap-1.5">
           <span v-if="unionErrors[0]" class="rounded border border-status-danger/60 bg-status-danger-soft px-2 py-0.5 text-[11px] text-status-danger">{{ unionErrors[0] }}</span>
           <span v-if="spWarnings[0]" class="rounded border border-status-warning/60 bg-status-warning-soft px-2 py-0.5 text-[11px] text-status-warning">{{ spWarningText(spWarnings[0]) }}</span>
         </div>
         <FleetUnitPanel
-          :fleet="fleetInfo.fleets[0]" :index="0" :is-union="true" :union-fleet="fleetInfo.unionFleet" :admiral-lv="fleetInfo.admiralLevel" :capturing="capturing"
+          :fleet="fleetInfo.fleets[0]" :index="0" :is-union="true" :union-fleet="fleetInfo.unionFleet" :admiral-lv="fleetInfo.admiralLevel"
+          :hide-info-bar="true" :hide-result-bar="true" :section-label="t('Fleet.主力艦隊')" section-tone="main" :show-unit-air-power="true" :capturing="capturing"
           @update:fleet="(f) => updateFleetAt(0, f)" @remove-fleet="removeFleet(0)"
           @select-ship="(si, e) => openShipPicker(0, si, e)" @open-batch-ship="openBatchShipPicker(0)"
           @open-temp-fleet="fleetClipboardTarget = 0; fleetClipboardOpen = true" @open-area-tag="areaTagTarget = 0; areaTagOpen = true"
@@ -568,14 +631,16 @@ async function captureFleet(): Promise<void> {
           @open-preset="(si) => { presetTarget = [0, si]; presetDialogOpen = true; }"
           @create-tray="(si) => updateShipAt(0, si, () => createShipTray())" @swap-ship="handleSwapShip"
         />
-        <div class="my-3 h-px bg-border-subtle"></div>
-        <div class="mb-1 flex flex-wrap items-center gap-2">
-          <span class="text-xs font-bold text-status-success">{{ t('Fleet.随伴艦隊') }}</span>
+
+        <div class="my-2.5 h-px bg-border-subtle"></div>
+
+        <div v-if="unionErrors[1] || spWarnings[1]" class="mb-1 flex flex-wrap items-center gap-1.5">
           <span v-if="unionErrors[1]" class="rounded border border-status-danger/60 bg-status-danger-soft px-2 py-0.5 text-[11px] text-status-danger">{{ unionErrors[1] }}</span>
           <span v-if="spWarnings[1]" class="rounded border border-status-warning/60 bg-status-warning-soft px-2 py-0.5 text-[11px] text-status-warning">{{ spWarningText(spWarnings[1]) }}</span>
         </div>
         <FleetUnitPanel
-          :fleet="fleetInfo.fleets[1]" :index="1" :is-union="true" :union-fleet="fleetInfo.unionFleet" :admiral-lv="fleetInfo.admiralLevel" :capturing="capturing"
+          :fleet="fleetInfo.fleets[1]" :index="1" :is-union="true" :union-fleet="fleetInfo.unionFleet" :admiral-lv="fleetInfo.admiralLevel"
+          :hide-info-bar="true" :section-label="t('Fleet.随伴艦隊')" section-tone="escort" :show-unit-air-power="true" :capturing="capturing"
           @update:fleet="(f) => updateFleetAt(1, f)" @remove-fleet="removeFleet(1)"
           @select-ship="(si, e) => openShipPicker(1, si, e)" @open-batch-ship="openBatchShipPicker(1)"
           @open-temp-fleet="fleetClipboardTarget = 1; fleetClipboardOpen = true" @open-area-tag="areaTagTarget = 1; areaTagOpen = true"

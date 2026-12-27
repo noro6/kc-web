@@ -23,6 +23,8 @@ html[data-theme-mode='light'] {
   --air-ai: oklch(0.53 0.19 25);
   --remodel-color: oklch(0.52 0.12 192);
   --rank-color: oklch(0.6 0.15 72);
+  --bonus-color: oklch(0.58 0.145 224);
+  --bonus-soft: oklch(0.955 0.038 222);
 }
 
 html[data-theme-mode='dark'] {
@@ -44,6 +46,8 @@ html[data-theme-mode='dark'] {
   --air-ai: oklch(0.7 0.18 25);
   --remodel-color: oklch(0.78 0.12 192);
   --rank-color: oklch(0.82 0.14 82);
+  --bonus-color: oklch(0.76 0.125 220);
+  --bonus-soft: oklch(0.265 0.05 224);
 }
 
 /* =====================================================================

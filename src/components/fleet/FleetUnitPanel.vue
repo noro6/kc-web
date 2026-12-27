@@ -10,6 +10,7 @@ import Fleet from '@/classes/fleet/fleet';
 import { hasMatchedShipStock } from '@/classes/fleet/areaTagUpdater';
 import Ship from '@/classes/fleet/ship';
 import type Item from '@/classes/item/item';
+import { useAirCalcStore } from '@/stores/airCalc';
 import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
 import { useStockStore } from '@/stores/stock';
@@ -24,7 +25,11 @@ interface Props {
   isUnion?: boolean;
   unionFleet?: Fleet;
   admiralLv?: number;
+  hideInfoBar?: boolean;
   hideResultBar?: boolean;
+  sectionLabel?: string;
+  sectionTone?: 'main' | 'escort';
+  showUnitAirPower?: boolean;
   capturing?: boolean;
 }
 
@@ -32,7 +37,11 @@ const props = withDefaults(defineProps<Props>(), {
   isUnion: false,
   unionFleet: undefined,
   admiralLv: 120,
+  hideInfoBar: false,
   hideResultBar: false,
+  sectionLabel: '',
+  sectionTone: 'main',
+  showUnitAirPower: false,
   capturing: false,
 });
 
@@ -56,6 +65,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const airCalcStore = useAirCalcStore();
 const masterStore = useMasterStore();
 const stockStore = useStockStore();
 const settingStore = useSettingStore();
@@ -63,7 +73,8 @@ const settingStore = useSettingStore();
 const isShipView2Line = computed(() => settingStore.setting.isShipView2Line);
 const shipAddEnabled = computed(() => props.fleet.ships.length < 11);
 const shipRemoveEnabled = computed(() => props.fleet.ships.length > 1);
-const isShipAllEmpty = computed(() => props.fleet.ships.every((v) => v.isEmpty));
+const isShipAllEmpty = computed(() => props.fleet.ships.every((v) => v.isEmpty || v.isTray));
+const tempFleetCount = computed(() => airCalcStore.tempFleetList.length);
 const areaTagEnabled = computed(() => (
   !stockStore.existsTempStock && hasMatchedShipStock(props.fleet, stockStore.shipStock, masterStore.ships)
 ));
@@ -110,10 +121,6 @@ function addEmptyShip(): void {
 function resetFleet(): void {
   emit('update:fleet', new Fleet({ fleet: props.fleet, ships: Array.from({ length: 6 }, () => new Ship()) }));
 }
-
-function setViewLine(is2Line: boolean): void {
-  void settingStore.patchSetting({ isShipView2Line: is2Line });
-}
 </script>
 
 <template>
@@ -124,77 +131,116 @@ function setViewLine(is2Line: boolean): void {
       <UiButton variant="secondary" size="sm" @click="emit('remove-fleet')">{{ t('Fleet.艦隊削除') }}</UiButton>
     </div>
 
-    <!-- Header bar & operations -->
-    <div class="flex flex-wrap items-center gap-2">
-      <UiButton
-        v-if="isShipAllEmpty && !props.capturing"
-        variant="primary"
-        size="sm"
-        class="hidden sm:inline-flex"
-        @click="emit('open-batch-ship')"
-      >
-        {{ t('Fleet.一括編成') }}
-      </UiButton>
-      <FleetInfoBar
-        v-if="!isShipAllEmpty"
-        :fleet="props.fleet"
-        :index="props.index"
-        :is-union="props.isUnion"
-        :union-fleet="props.unionFleet"
-        :admiral-lv="props.admiralLv"
-        :capturing="props.capturing"
-        @open-detail="(f) => emit('open-detail', f)"
-      />
+    <!-- KPI summary strip -->
+    <FleetInfoBar
+      v-if="!props.hideInfoBar && !isShipAllEmpty"
+      :fleet="props.fleet"
+      :index="props.index"
+      :is-union="props.isUnion"
+      :union-fleet="props.unionFleet"
+      :admiral-lv="props.admiralLv"
+      :capturing="props.capturing"
+      @open-detail="(f) => emit('open-detail', f)"
+    />
 
-      <div v-if="!props.capturing" class="ml-auto flex flex-wrap items-center gap-1">
-        <UiTooltip :text="t('Fleet.艦娘入力欄を減らす')" side="bottom">
-          <UiButton variant="ghost" size="icon" class="h-7 w-7" :disabled="!shipRemoveEnabled" @click="removeLastShip">
-            <IconMinus class="h-4 w-4" />
-          </UiButton>
-        </UiTooltip>
-        <UiTooltip :text="t('Fleet.艦娘入力欄を増やす')" side="bottom">
-          <UiButton variant="ghost" size="icon" class="h-7 w-7" :disabled="!shipAddEnabled" @click="addEmptyShip">
-            <IconPlus class="h-4 w-4" />
-          </UiButton>
-        </UiTooltip>
-        <UiTooltip :text="t('Fleet.艦隊リセット')" side="bottom">
-          <UiButton variant="ghost" size="icon" class="h-7 w-7" @click="resetFleet">
-            <IconTrashCanOutline class="h-4 w-4" />
-          </UiButton>
-        </UiTooltip>
+    <!-- Action sub-bar -->
+    <div
+      v-if="!props.capturing || props.sectionLabel"
+      class="flex flex-wrap items-center gap-1.5 rounded-md border border-border-subtle/80 bg-subtle/25 px-2 py-1"
+      :class="props.capturing ? 'border-transparent bg-transparent px-0.5 py-0' : ''"
+    >
+      <!-- Section label (used in 12-ship combined view) -->
+      <div v-if="props.sectionLabel" class="flex items-center gap-1.5">
+        <span
+          class="h-1.5 w-1.5 shrink-0 rounded-full"
+          :class="props.sectionTone === 'escort' ? 'bg-status-success' : 'bg-accent'"
+        ></span>
+        <span
+          class="text-xs font-bold"
+          :class="props.sectionTone === 'escort' ? 'text-status-success' : 'text-accent'"
+        >
+          {{ props.sectionLabel }}
+        </span>
+        <span v-if="props.showUnitAirPower" class="ml-0.5 text-[11px] text-text-muted tabular-nums">
+          {{ t('Common.制空') }}
+          <strong class="font-semibold text-text-primary">{{ props.fleet.fullAirPower }}</strong>
+        </span>
+      </div>
+      <div v-if="props.sectionLabel && !props.capturing" class="kc-capture-hide hidden h-3.5 w-px bg-border-subtle sm:block"></div>
+
+      <!-- Primary edit actions -->
+      <div v-if="!props.capturing" class="kc-capture-hide flex flex-wrap items-center gap-1">
+        <UiButton
+          :variant="isShipAllEmpty ? 'primary' : 'secondary'"
+          size="xs"
+          :class="isShipAllEmpty
+            ? 'h-6 gap-1 px-2 text-[11px]'
+            : 'h-6 gap-1 border-accent/40 bg-accent-soft/25 px-2 text-[11px] text-accent hover:border-accent/65 hover:bg-accent-soft/50'"
+          @click="emit('open-batch-ship')"
+        >
+          <IconPlus class="h-3.5 w-3.5" />
+          <span>{{ t('Fleet.一括編成') }}</span>
+        </UiButton>
+
         <UiTooltip :text="t('Fleet.艦隊クリップボード')" side="bottom">
-          <UiButton variant="ghost" size="icon" class="h-7 w-7 text-amber-500" @click="emit('open-temp-fleet')">
-            <IconClipboardEdit class="h-4 w-4" />
-          </UiButton>
-        </UiTooltip>
-        <UiTooltip :text="t('Database.お札一括更新')" side="bottom">
-          <UiButton variant="ghost" size="icon" class="h-7 w-7 text-lime-500" :disabled="!areaTagEnabled" @click="emit('open-area-tag')">
-            <IconCards class="h-4 w-4" />
+          <UiButton variant="secondary" size="xs" class="h-6 gap-1 px-2 text-[11px]" @click="emit('open-temp-fleet')">
+            <IconClipboardEdit class="h-3.5 w-3.5 text-text-secondary" />
+            <span class="hidden sm:inline">{{ t('Fleet.クリップボード') }}</span>
+            <span
+              v-if="tempFleetCount > 0"
+              class="rounded-full bg-accent-soft px-1.5 text-[10px] font-semibold leading-tight text-accent tabular-nums"
+            >
+              {{ tempFleetCount }}
+            </span>
           </UiButton>
         </UiTooltip>
 
-        <div class="hidden items-center rounded border border-border-subtle bg-subtle p-0.5 xl:inline-flex">
-          <button
-            type="button"
-            class="h-5 cursor-pointer rounded px-1.5 text-[10px] font-medium transition-colors"
-            :class="isShipView2Line ? 'bg-surface text-text-primary shadow-xs' : 'text-text-muted hover:text-text-primary'"
-            @click="setViewLine(true)"
-          >
-            {{ t('Fleet.x列', { number: 2 }) }}
-          </button>
-          <button
-            type="button"
-            class="h-5 cursor-pointer rounded px-1.5 text-[10px] font-medium transition-colors"
-            :class="!isShipView2Line ? 'bg-surface text-text-primary shadow-xs' : 'text-text-muted hover:text-text-primary'"
-            @click="setViewLine(false)"
-          >
-            {{ t('Fleet.x列', { number: 3 }) }}
-          </button>
+        <UiTooltip :text="t('Database.お札一括更新')" side="bottom">
+          <UiButton variant="secondary" size="xs" class="h-6 gap-1 px-2 text-[11px]" :disabled="!areaTagEnabled" @click="emit('open-area-tag')">
+            <IconCards class="h-3.5 w-3.5 text-text-secondary" />
+            <span class="hidden sm:inline">{{ t('Database.お札') }}</span>
+          </UiButton>
+        </UiTooltip>
+      </div>
+
+      <!-- Right controls: ship count stepper & reset -->
+      <div v-if="!props.capturing" class="kc-capture-hide ml-auto flex items-center gap-1.5">
+        <div class="inline-flex h-6 items-center overflow-hidden rounded-md border border-border-subtle bg-surface">
+          <UiTooltip :text="t('Fleet.艦娘入力欄を減らす')" side="bottom">
+            <button
+              type="button"
+              class="inline-flex h-full w-6 cursor-pointer items-center justify-center text-text-secondary transition-colors hover:bg-subtle hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+              :disabled="!shipRemoveEnabled"
+              @click="removeLastShip"
+            >
+              <IconMinus class="h-3.5 w-3.5" />
+            </button>
+          </UiTooltip>
+          <span class="border-x border-border-subtle px-2 text-[11px] font-medium text-text-secondary tabular-nums select-none">
+            {{ t('UI.x隻', { count: props.fleet.ships.length }) }}
+          </span>
+          <UiTooltip :text="t('Fleet.艦娘入力欄を増やす')" side="bottom">
+            <button
+              type="button"
+              class="inline-flex h-full w-6 cursor-pointer items-center justify-center text-text-secondary transition-colors hover:bg-subtle hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+              :disabled="!shipAddEnabled"
+              @click="addEmptyShip"
+            >
+              <IconPlus class="h-3.5 w-3.5" />
+            </button>
+          </UiTooltip>
         </div>
 
-        <UiButton variant="primary" size="sm" class="h-7 px-2.5 text-[11px]" @click="emit('open-batch-ship')">
-          {{ t('Fleet.一括編成') }}
-        </UiButton>
+        <UiTooltip :text="t('Fleet.艦隊リセット')" side="bottom">
+          <UiButton
+            variant="ghost"
+            size="icon"
+            class="h-6 w-6 text-text-muted hover:bg-status-danger-soft hover:text-status-danger"
+            @click="resetFleet"
+          >
+            <IconTrashCanOutline class="h-3.5 w-3.5" />
+          </UiButton>
+        </UiTooltip>
       </div>
     </div>
 
@@ -224,6 +270,6 @@ function setViewLine(is2Line: boolean): void {
     </div>
 
     <!-- Air status bar -->
-    <AirStatusResultBar v-if="!props.hideResultBar" :result="actualFleet.mainResult" class="mt-1" />
+    <AirStatusResultBar v-if="!props.hideResultBar" :result="actualFleet.mainResult" class="mt-0.5" />
   </div>
 </template>

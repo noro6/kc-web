@@ -178,7 +178,7 @@ function handleClick(data: ViewShip, event: MouseEvent): void {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <!-- Single-line sticky column header -->
     <div
       v-if="!props.multiLine && props.groups.length > 0"

@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import IconChevronDoubleDown from '~icons/mdi/chevron-double-down';
-import IconChevronDoubleUp from '~icons/mdi/chevron-double-up';
-import IconChevronTripleUp from '~icons/mdi/chevron-triple-up';
-import IconChevronUp from '~icons/mdi/chevron-up';
 import IconStar from '~icons/mdi/star';
-import type { ItemPickerEntry, ItemPickerViewContext } from '@/composables/itemPickerFilter';
+import {
+  getPickerBonusTier,
+  getPickerBonusTone,
+  type ItemPickerEntry,
+  type ItemPickerViewContext,
+} from '@/composables/itemPickerFilter';
 import { assetUrl } from '@/lib/utils';
 import { UiTooltip } from '@/components/ui';
+import ItemBonusBadge from './ItemBonusBadge.vue';
 import ItemSpecialTags from './ItemSpecialTags.vue';
 import ItemTooltip from './ItemTooltip.vue';
 
@@ -38,15 +40,48 @@ const nameClass = computed(() => {
   return props.entry.item.data.isSpecial ? 'text-status-success' : 'text-text-primary';
 });
 
+const bonusTone = computed(() => getPickerBonusTone(props.entry, props.context.isCheckedOnly));
+const bonusTier = computed(() => getPickerBonusTier(props.entry, props.context.isCheckedOnly));
+
+const accentBarClass = computed(() => {
+  const ignored = props.context.sortExcludeSynergyStatus;
+  if (bonusTone.value === 'negative') return ignored ? 'bg-status-danger/40' : 'bg-status-danger';
+  return ignored ? 'bg-bonus/40' : 'bg-bonus';
+});
+
 const cellClass = computed(() => {
   const { entry, context } = props;
-  let state = 'border-border-subtle bg-elevated/50 hover:border-border-strong hover:bg-subtle/80';
-  if (entry.batchListIndexes.length) state = 'border-status-success/70 bg-status-success-soft/60';
-  else if (props.isSelected) state = 'border-accent bg-elevated/50';
-  else if (!entry.count) {
+  const ignored = context.sortExcludeSynergyStatus;
+  const hasBatch = entry.batchListIndexes.length > 0;
+  let state: string;
+  if (hasBatch) {
+    state = 'border-status-success/80 bg-status-success-soft/65';
+  } else if (bonusTone.value === 'positive') {
+    state = ignored
+      ? 'border-dashed border-bonus/45 bg-bonus-soft/20 hover:border-bonus/70 hover:bg-bonus-soft/40'
+      : 'border-bonus/80 bg-bonus-soft/50 hover:border-bonus hover:bg-bonus-soft/80';
+  } else if (bonusTone.value === 'negative') {
+    state = ignored
+      ? 'border-dashed border-status-danger/45 bg-status-danger-soft/20 hover:border-status-danger/70 hover:bg-status-danger-soft/40'
+      : 'border-status-danger/80 bg-status-danger-soft/50 hover:border-status-danger hover:bg-status-danger-soft/80';
+  } else if (props.isSelected) {
+    state = 'border-accent bg-accent-soft/35';
+  } else if (!entry.count) {
     state = 'border-border-subtle bg-elevated/50 opacity-85 hover:border-status-danger/50 hover:bg-status-danger-soft/50';
+  } else {
+    state = 'border-border-subtle bg-elevated/50 hover:border-border-strong hover:bg-subtle/80';
   }
-  return [state, entry.disabled && !context.isCheckedOnly ? 'ring-1 ring-inset ring-status-danger/50' : ''];
+
+  const extras: string[] = [];
+  if (!entry.count && !hasBatch && bonusTone.value !== 'none') {
+    extras.push('opacity-80');
+  }
+  if (entry.disabled && !context.isCheckedOnly) {
+    extras.push('ring-1 ring-inset ring-status-danger/60');
+  } else if (props.isSelected && (bonusTone.value !== 'none' || hasBatch)) {
+    extras.push('ring-1 ring-inset ring-accent/70');
+  }
+  return [state, ...extras];
 });
 </script>
 
@@ -60,12 +95,18 @@ const cellClass = computed(() => {
     class="max-w-[calc(100vw-16px)] p-2.5"
   >
     <div
-      class="flex h-full min-w-0 cursor-pointer items-center gap-1 rounded border px-1.5 text-[11px] transition-colors"
+      class="relative flex h-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded border px-1.5 text-[11px] transition-colors"
       :class="cellClass"
       @click="emit('select', $event)"
       @mouseenter="emit('preview')"
       @contextmenu.prevent="emit('menu', $event.clientX, $event.clientY)"
     >
+      <span
+        v-if="bonusTone !== 'none'"
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-y-0 left-0 w-[3px]"
+        :class="accentBarClass"
+      ></span>
       <img
         v-if="props.entry.item.data.iconTypeId > 0"
         :src="assetUrl(`img/type/icon${props.entry.item.data.iconTypeId}.png`)"
@@ -74,12 +115,11 @@ const cellClass = computed(() => {
       />
       <span class="min-w-0 flex-1 truncate" :class="nameClass">{{ itemName }}</span>
       <ItemSpecialTags v-if="props.entry.text.length" :texts="props.entry.text" />
-      <template v-if="!props.context.isCheckedOnly && props.entry.sumBonus">
-        <IconChevronDoubleDown v-if="props.entry.sumBonus < 0" class="h-3.5 w-3.5 shrink-0 text-status-danger" />
-        <IconChevronUp v-else-if="props.entry.sumBonus <= 2" class="h-3.5 w-3.5 shrink-0 text-status-info" />
-        <IconChevronDoubleUp v-else-if="props.entry.sumBonus <= 5" class="h-3.5 w-3.5 shrink-0 text-status-info" />
-        <IconChevronTripleUp v-else class="h-3.5 w-3.5 shrink-0 text-status-info" />
-      </template>
+      <ItemBonusBadge
+        :tier="bonusTier"
+        :ignored="props.context.sortExcludeSynergyStatus"
+        :batch-selected="props.entry.batchListIndexes.length > 0"
+      />
       <span
         v-for="index in props.entry.batchListIndexes"
         :key="index"
