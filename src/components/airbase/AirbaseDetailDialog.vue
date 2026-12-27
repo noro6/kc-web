@@ -15,7 +15,7 @@ import {
   UiTabsList,
   UiTabsTrigger,
 } from '@/components/ui';
-import AirbaseFirepowerPanel from './AirbaseFirepowerPanel.vue';
+import AirstrikeCalculatorPanel from '@/components/result/AirstrikeCalculatorPanel.vue';
 import AirStatusResultBar from './AirStatusResultBar.vue';
 import ContactRatePanel from './ContactRatePanel.vue';
 import SlotHistogramChart from './SlotHistogramChart.vue';
@@ -143,7 +143,7 @@ function handleClose(): void {
             <SlotHistogramChart :item="selectedItem" class="transition-opacity" :class="isCalculating ? 'opacity-50' : ''" />
           </div>
 
-          <AirbaseFirepowerPanel :airbase="editableAirbase" :item="selectedItem" :enemy-fleets="props.enemyFleets" />
+          <AirstrikeCalculatorPanel :attacker="editableAirbase" :item="selectedItem" :battle-fleets="props.enemyFleets" />
         </div>
       </UiTabsContent>
 

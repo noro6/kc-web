@@ -7,6 +7,7 @@ interface Props {
   placeholder?: string;
   min?: number;
   max?: number;
+  step?: number | string;
   disabled?: boolean;
   class?: string;
 }
@@ -16,6 +17,7 @@ const props = withDefaults(defineProps<Props>(), {
   placeholder: '',
   min: undefined,
   max: undefined,
+  step: undefined,
   disabled: false,
   class: '',
 });
@@ -37,6 +39,7 @@ function onInput(event: Event): void {
     :placeholder="props.placeholder"
     :min="props.min"
     :max="props.max"
+    :step="props.step"
     :disabled="props.disabled"
     :class="cn(
       'h-7 w-full rounded-md border border-border-subtle bg-elevated px-2.5 text-xs text-text-primary placeholder:text-text-muted transition-colors focus-visible:border-ring-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring-focus disabled:cursor-not-allowed disabled:opacity-50',

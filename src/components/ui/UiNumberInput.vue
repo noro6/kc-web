@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { parseIntegerInput } from '@/lib/numberInput';
+import { parseNumberInput } from '@/lib/numberInput';
 import UiInput from './UiInput.vue';
 
 interface Props {
   modelValue: number;
   min?: number;
   max?: number;
+  step?: number | string;
+  /** false のとき小数入力を許可する（デフォルト true） */
+  integer?: boolean;
   /** min / max をスピナーの範囲だけに使い、手入力の値は補正しない */
   soft?: boolean;
   disabled?: boolean;
@@ -16,6 +19,8 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   min: undefined,
   max: undefined,
+  step: undefined,
+  integer: undefined,
   soft: false,
   disabled: false,
   class: '',
@@ -36,10 +41,23 @@ watch(
   },
 );
 
+function resolveIntegerFlag(): boolean {
+  if (props.integer !== undefined) return props.integer;
+  if (props.step === undefined) return true;
+  if (props.step === 'any') return false;
+  const numericStep = Number(props.step);
+  return !Number.isFinite(numericStep) || Number.isInteger(numericStep);
+}
+
 function onInput(raw: string): void {
   editing.value = true;
   text.value = raw;
-  const value = parseIntegerInput(raw, props);
+  const value = parseNumberInput(raw, {
+    min: props.min,
+    max: props.max,
+    soft: props.soft,
+    integer: resolveIntegerFlag(),
+  });
   if (value !== null && value !== props.modelValue) emit('update:modelValue', value);
 }
 
@@ -55,6 +73,7 @@ function onBlur(): void {
     type="number"
     :min="props.min"
     :max="props.max"
+    :step="props.step"
     :disabled="props.disabled"
     :class="props.class"
     @update:model-value="onInput"

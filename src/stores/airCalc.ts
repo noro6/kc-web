@@ -18,6 +18,7 @@ import type Fleet from '@/classes/fleet/fleet';
 import Optimizer from '@/classes/fleet/optimizer';
 import type Ship from '@/classes/fleet/ship';
 import type ShipStock from '@/classes/fleet/shipStock';
+import type Item from '@/classes/item/item';
 import type ItemMaster from '@/classes/item/itemMaster';
 import type ItemStock from '@/classes/item/itemStock';
 import SaveData from '@/classes/saveData/saveData';
@@ -50,16 +51,27 @@ function renewAirbaseReferences(info: AirbaseInfo): AirbaseInfo {
  * 計算結果は既存インスタンスへ書き戻されるため、艦隊・艦娘・装備の参照も浅く複製して下流の computed / props へ通知する。
  */
 export function renewFleetReferences(info: FleetInfo): FleetInfo {
+  // allPlanes は ships[].items と同じインスタンスを指し、次回の計算結果はそこへ書き戻される。
+  // 複製後も対応を保たないと、2 回目以降の計算結果が艦娘側の装備へ反映されなくなる
+  const renewed = new Map<Item, Item>();
+  const renew = (item: Item): Item => {
+    const next = clone(item);
+    renewed.set(item, next);
+    return next;
+  };
+  const pick = (item: Item): Item => renewed.get(item) ?? item;
+
   const fleets = info.fleets.map((fleet) => {
     const ships = fleet.ships.map((ship) => Object.assign(clone(ship), {
-      items: ship.items.map((item) => clone(item)),
-      exItem: clone(ship.exItem),
+      items: ship.items.map(renew),
+      exItem: renew(ship.exItem),
     }));
-    return Object.assign(clone(fleet), { ships });
+    return Object.assign(clone(fleet), { ships, allPlanes: fleet.allPlanes.map(pick) });
   });
   const unionFleet = info.unionFleet
     ? Object.assign(clone(info.unionFleet), {
       ships: (fleets[0]?.ships ?? []).concat(fleets[1]?.ships ?? []),
+      allPlanes: info.unionFleet.allPlanes.map(pick),
     })
     : undefined;
   return Object.assign(clone(info), { fleets, unionFleet });

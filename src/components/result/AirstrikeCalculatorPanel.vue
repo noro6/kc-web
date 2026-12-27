@@ -7,28 +7,49 @@ import {
   calculateAirstrikeRows,
   createAirstrikeItem,
   getAirbaseMapBonus,
+  getCriticalBonus,
   getRikuteiBonus,
   histogramToSlotDist,
   type AirstrikeDamageRow,
   type AirstrikeOptions,
 } from '@/classes/aerialCombat/airstrikeDamage';
-import type Airbase from '@/classes/airbase/airbase';
+import Airbase from '@/classes/airbase/airbase';
+import { FLEET_TYPE } from '@/classes/const';
+import Enemy from '@/classes/enemy/enemy';
 import type EnemyFleet from '@/classes/enemy/enemyFleet';
+import EnemyMaster from '@/classes/enemy/enemyMaster';
+import type FleetInfo from '@/classes/fleet/fleetInfo';
+import Ship from '@/classes/fleet/ship';
+import ShipMaster from '@/classes/fleet/shipMaster';
 import Item from '@/classes/item/item';
 import { assetUrl } from '@/lib/utils';
 import { useSettingStore } from '@/stores/setting';
-import { UiInput, UiSelect, UiSwitch, UiTooltip } from '@/components/ui';
-import AirstrikeTermsTooltip from './AirstrikeTermsTooltip.vue';
+import AirstrikeTermsTooltip from '@/components/airbase/AirstrikeTermsTooltip.vue';
+import { UiNumberInput, UiSelect, UiSwitch, UiTooltip } from '@/components/ui';
 
 interface Props {
-  airbase: Airbase;
+  attacker: Ship | Airbase | Enemy;
   item: Item | null;
-  enemyFleets: EnemyFleet[];
+  battleFleets: EnemyFleet[];
+  fleetInfo?: FleetInfo;
+  defenseIndex?: number;
+  hideDefenseSelector?: boolean;
+  /** 残機数分布を使わず、搭載数を直接指定して計算する */
+  disableDistribution?: boolean;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  fleetInfo: undefined,
+  defenseIndex: undefined,
+  hideDefenseSelector: false,
+  disableDistribution: false,
+});
 
-const { t } = useI18n();
+const emit = defineEmits<{
+  'update:defenseIndex': [index: number];
+}>();
+
+const { t, locale } = useI18n();
 const settingStore = useSettingStore();
 
 const CONTACT_OPTIONS = [
@@ -38,29 +59,129 @@ const CONTACT_OPTIONS = [
   { value: '1.12', label: '112%' },
 ];
 
+const AMMO_OPTIONS = [
+  { value: '1', label: '～50%' },
+  { value: '0.9', label: '45%' },
+  { value: '0.8', label: '40%' },
+  { value: '0.7', label: '35%' },
+  { value: '0.6', label: '30%' },
+  { value: '0.5', label: '25%' },
+  { value: '0.4', label: '20%' },
+  { value: '0.3', label: '15%' },
+  { value: '0.2', label: '10%' },
+  { value: '0.1', label: '5%' },
+];
+
+interface DefenseOption {
+  label: string;
+  value: number;
+  ships: (Ship | Enemy)[];
+  isUnion: boolean;
+  area: number;
+  node: string;
+  radius: number;
+}
+
+const isAirbase = computed(() => props.attacker instanceof Airbase);
+const isEnemy = computed(() => props.attacker instanceof Enemy);
+const needTrans = computed(() => locale.value !== 'ja' && !settingStore.setting.nameIsNotTranslate);
+
 const rikuteiOptions = computed(() => [
   { value: '1', label: '-' },
   { value: '1.12', label: t('Result.二式陸偵') },
   { value: '1.15', label: t('Result.二式陸偵(熟練)') },
 ]);
 
-const defenseFleet = computed<EnemyFleet | undefined>(() => (
-  props.enemyFleets[Math.min(props.airbase.battleTarget[1], props.enemyFleets.length - 1)]
-));
-const defenses = computed(() => defenseFleet.value?.enemies.filter((v) => v.data.id > 0) ?? []);
-const defenseRadius = computed(() => Math.max(0, ...(defenseFleet.value?.radius ?? [])));
+const defenseFleets = computed<DefenseOption[]>(() => {
+  if (isEnemy.value) {
+    const list: DefenseOption[] = [];
+    const fi = props.fleetInfo;
+    if (fi) {
+      if (fi.unionFleet && fi.unionFleet.ships.length) {
+        list.push({
+          label: t('Fleet.連合艦隊'),
+          value: 0,
+          ships: fi.unionFleet.ships.filter((v) => !v.isEmpty),
+          isUnion: true,
+          area: 0,
+          node: '',
+          radius: 0,
+        });
+      }
+      for (let i = 0; i < Math.max(0, fi.fleets.length - 1); i += 1) {
+        list.push({
+          label: t('Fleet.第x艦隊', { number: i + 1 }),
+          value: list.length,
+          ships: fi.fleets[i].ships.filter((v) => !v.isEmpty),
+          isUnion: false,
+          area: 0,
+          node: '',
+          radius: 0,
+        });
+      }
+    }
+    return list;
+  }
+
+  return props.battleFleets.map((f, i) => ({
+    label: f.nodeName ? `${t('Result.x戦目', { number: i + 1 })} (${f.nodeName})` : t('Result.x戦目', { number: i + 1 }),
+    value: i,
+    ships: f.enemies.filter((v) => v.data.id > 0),
+    isUnion: f.isUnion,
+    area: f.area,
+    node: f.nodeName,
+    radius: Math.max(0, ...f.radius),
+  }));
+});
+
+const localDefenseIndex = ref(0);
+const activeDefenseIndex = computed<number>(() => {
+  const raw = props.defenseIndex !== undefined ? props.defenseIndex : localDefenseIndex.value;
+  return Math.max(0, Math.min(raw, Math.max(0, defenseFleets.value.length - 1)));
+});
+
+watch(
+  () => [props.attacker, defenseFleets.value.length] as const,
+  () => {
+    if (props.defenseIndex !== undefined) return;
+    if (props.attacker instanceof Airbase) {
+      localDefenseIndex.value = Math.min(
+        props.attacker.battleTarget[1] ?? 0,
+        Math.max(0, defenseFleets.value.length - 1),
+      );
+    } else if (props.attacker instanceof Ship) {
+      localDefenseIndex.value = Math.max(0, defenseFleets.value.length - 1);
+    } else {
+      localDefenseIndex.value = 0;
+    }
+  },
+  { immediate: true },
+);
+
+const defenseFleet = computed<DefenseOption | undefined>(() => defenseFleets.value[activeDefenseIndex.value]);
+const defenseRadius = computed(() => defenseFleet.value?.radius ?? 0);
+const defenseSelectOptions = computed(() =>
+  defenseFleets.value.map((d) => ({ value: String(d.value), label: d.label })),
+);
 
 const remodel = ref(0);
 const manualSlot = ref(0);
 const useResult = ref(true);
 const contactBonus = ref(1);
-const defaultRikuteiBonus = computed(() => getRikuteiBonus(props.airbase.items));
-const defaultAfterCapBonus = computed(() => getAirbaseMapBonus(defenseFleet.value?.area ?? 0, props.airbase.items));
-const rikuteiBonus = ref(defaultRikuteiBonus.value);
-const afterCapBonus = ref(defaultAfterCapBonus.value);
+const ammoRate = ref(1);
 const isCritical = ref(false);
 
-// 装備変更で既定値が変わったときだけ追従し、それ以外は手動で入れた値を残す
+const defaultRikuteiBonus = computed(() => (
+  props.attacker instanceof Airbase ? getRikuteiBonus(props.attacker.items) : 1
+));
+const defaultAfterCapBonus = computed(() => (
+  props.attacker instanceof Airbase
+    ? getAirbaseMapBonus(defenseFleet.value?.area ?? 0, props.attacker.items)
+    : 1
+));
+const rikuteiBonus = ref(defaultRikuteiBonus.value);
+const afterCapBonus = ref(defaultAfterCapBonus.value);
+
 watch(defaultRikuteiBonus, (value) => { rikuteiBonus.value = value; });
 watch(defaultAfterCapBonus, (value) => { afterCapBonus.value = value; });
 
@@ -74,34 +195,60 @@ watch(
 );
 
 const resultDist = computed(() => histogramToSlotDist(props.item?.slotHistogram ?? []));
-const enabledDist = computed(() => resultDist.value.length > 0);
+const enabledDist = computed(() => !props.disableDistribution && resultDist.value.length > 0);
 const slotDist = computed(() => (
   useResult.value && enabledDist.value ? resultDist.value : [{ slot: manualSlot.value, rate: 1 }]
 ));
 const minSlot = computed(() => slotDist.value[0].slot);
 const maxSlot = computed(() => slotDist.value[slotDist.value.length - 1].slot);
 
-const options = computed<AirstrikeOptions>(() => ({
-  attacker: props.airbase,
-  item: createAirstrikeItem(props.item ?? new Item(), manualSlot.value, remodel.value),
-  isUnion: defenseFleet.value?.isUnion ?? false,
-  isCritical: isCritical.value,
-  contactBonus: contactBonus.value,
-  rikuteiBonus: rikuteiBonus.value,
-  manualAfterCapBonus: afterCapBonus.value,
-}));
+const calcItem = computed(() => createAirstrikeItem(props.item ?? new Item(), manualSlot.value, remodel.value));
+const criticalBonus = computed(() => getCriticalBonus(props.attacker, calcItem.value));
 
-const rows = computed(() => calculateAirstrikeRows(options.value, slotDist.value, defenses.value));
+const options = computed<AirstrikeOptions>(() => {
+  const isUnion = defenseFleet.value?.isUnion ?? false;
+  const fleetType = isUnion && isEnemy.value && props.fleetInfo
+    ? props.fleetInfo.fleetType
+    : FLEET_TYPE.SINGLE;
+  return {
+    attacker: props.attacker,
+    item: calcItem.value,
+    isUnion,
+    fleetType,
+    isCritical: isCritical.value,
+    contactBonus: contactBonus.value,
+    rikuteiBonus: isAirbase.value ? rikuteiBonus.value : 1,
+    manualAfterCapBonus: afterCapBonus.value,
+    ammoRate: isAirbase.value ? 1 : ammoRate.value,
+  };
+});
 
-function clampInteger(raw: string, max: number): number {
-  return Math.max(0, Math.min(max, Math.floor(Number(raw) || 0)));
+const rows = computed(() => calculateAirstrikeRows(options.value, slotDist.value, defenseFleet.value?.ships ?? []));
+
+function handleDefenseChange(val: string): void {
+  const idx = Number(val);
+  if (!Number.isFinite(idx)) return;
+  localDefenseIndex.value = idx;
+  emit('update:defenseIndex', idx);
+}
+
+function getDefenseName(ship: Ship | Enemy): string {
+  const { data } = ship;
+  if (needTrans.value) {
+    if (data instanceof ShipMaster) {
+      return ShipMaster.getSuffix(data).map((v) => (v ? t(v) : '')).join('');
+    }
+    if (data.name) {
+      return EnemyMaster.getSuffix(data.name).map((v) => (v ? t(v) : '')).join('');
+    }
+  }
+  return data.name || '';
 }
 
 function getDamageText(row: AirstrikeDamageRow): string {
   if (row.status !== 'normal') return '';
   if (row.maxDamage === 0) return maxSlot.value > 0 ? t('Result.割合ダメージ') : '';
   if (row.minDamage > 0) return `${row.minDamage} ~ ${row.maxDamage}`;
-  // 全滅していないのに 0 なら割合ダメージ
   return `${minSlot.value > 0 ? t('Result.割合ダメージ') : 0} ~ ${row.maxDamage}`;
 }
 
@@ -124,34 +271,38 @@ function formatRate(row: AirstrikeDamageRow, rate: number): string {
     <div class="flex flex-wrap items-end gap-2 text-[10px] text-text-secondary">
       <label class="flex w-16 flex-col gap-0.5">
         <span>{{ t('Common.改修値') }}</span>
-        <UiInput
-          type="number"
-          :model-value="remodel"
+        <UiNumberInput
+          v-model="remodel"
           :min="0"
           :max="10"
           class="text-right tabular-nums"
-          @update:model-value="(v) => { remodel = clampInteger(v, 10); }"
         />
       </label>
       <label class="flex w-16 flex-col gap-0.5">
         <span>{{ t('Result.搭載数') }}</span>
-        <UiInput
-          type="number"
-          :model-value="manualSlot"
+        <UiNumberInput
+          v-model="manualSlot"
           :min="0"
           :max="999"
           :disabled="enabledDist && useResult"
           class="text-right tabular-nums"
-          @update:model-value="(v) => { manualSlot = clampInteger(v, 999); }"
         />
       </label>
-      <div class="flex w-36 flex-col gap-0.5">
+      <div v-if="isAirbase" class="flex w-36 flex-col gap-0.5">
         <span>{{ t('EType.陸上偵察機') }}</span>
-        <UiSelect :model-value="String(rikuteiBonus)" :options="rikuteiOptions" @update:model-value="(v) => { rikuteiBonus = Number(v); }" />
+        <UiSelect
+          :model-value="String(rikuteiBonus)"
+          :options="rikuteiOptions"
+          @update:model-value="(v) => { rikuteiBonus = Number(v); }"
+        />
       </div>
       <div class="flex w-20 flex-col gap-0.5">
         <span>{{ t('Fleet.触接') }}</span>
-        <UiSelect :model-value="String(contactBonus)" :options="CONTACT_OPTIONS" @update:model-value="(v) => { contactBonus = Number(v); }" />
+        <UiSelect
+          :model-value="String(contactBonus)"
+          :options="CONTACT_OPTIONS"
+          @update:model-value="(v) => { contactBonus = Number(v); }"
+        />
       </div>
       <div class="flex flex-col gap-0.5">
         <span class="inline-flex items-center gap-1">
@@ -161,13 +312,13 @@ function formatRate(row: AirstrikeDamageRow, rate: number): string {
           </UiTooltip>
         </span>
         <div class="flex items-center gap-1">
-          <UiInput
-            type="number"
-            step="0.01"
-            :model-value="afterCapBonus"
+          <UiNumberInput
+            v-model="afterCapBonus"
             :min="0"
+            :max="9999"
+            :step="0.01"
+            :integer="false"
             class="w-20 text-right tabular-nums"
-            @update:model-value="(v) => { afterCapBonus = Math.max(0, Number(v) || 0); }"
           />
           <button
             type="button"
@@ -179,6 +330,14 @@ function formatRate(row: AirstrikeDamageRow, rate: number): string {
             <IconSync class="h-3.5 w-3.5" />
           </button>
         </div>
+      </div>
+      <div v-if="!isAirbase" class="flex w-24 flex-col gap-0.5">
+        <span>{{ t('Result.残弾薬') }}</span>
+        <UiSelect
+          :model-value="String(ammoRate)"
+          :options="AMMO_OPTIONS"
+          @update:model-value="(v) => { ammoRate = Number(v); }"
+        />
       </div>
     </div>
 
@@ -200,19 +359,29 @@ function formatRate(row: AirstrikeDamageRow, rate: number): string {
           <template #content>
             <p>{{ t('Result.クリティカル発生時のダメージを表示します。') }}</p>
             <p class="tabular-nums">
-              {{ t('Result.クリティカル補正') }}(×1.50) × {{ t('Result.熟練度クリティカル補正') }}(×{{ options.item.getProfCriticalBonus().toFixed(2) }})
+              {{ t('Result.クリティカル補正') }}(×1.50) × {{ t('Result.熟練度クリティカル補正') }}(×{{ criticalBonus.toFixed(2) }})
             </p>
           </template>
         </UiTooltip>
       </div>
     </div>
 
-    <div class="flex items-center justify-between border-t border-border-subtle pt-2 text-xs">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-2 text-xs">
       <span class="font-medium text-text-primary">{{ t('Result.ダメージ計算結果') }}</span>
-      <span class="text-[11px] text-text-secondary tabular-nums">
-        <template v-if="defenseFleet">{{ defenseFleet.nodeName || t('Result.x戦目', { number: Math.min(props.airbase.battleTarget[1], props.enemyFleets.length - 1) + 1 }) }}</template>
+      <span v-if="isAirbase" class="text-[11px] text-text-secondary tabular-nums">
+        <template v-if="defenseFleet">{{ defenseFleet.node || t('Result.x戦目', { number: activeDefenseIndex + 1 }) }}</template>
         <template v-if="defenseRadius"> / {{ t('Common.半径') }} {{ defenseRadius }}</template>
       </span>
+      <div v-else-if="!props.hideDefenseSelector && defenseSelectOptions.length > 0" class="flex items-center gap-2">
+        <span class="hidden text-[11px] text-text-secondary sm:inline">{{ t('Result.防御艦隊') }}</span>
+        <div class="w-40">
+          <UiSelect
+            :model-value="String(activeDefenseIndex)"
+            :options="defenseSelectOptions"
+            @update:model-value="handleDefenseChange"
+          />
+        </div>
+      </div>
     </div>
 
     <div v-if="rows.length" class="overflow-x-auto">
@@ -239,11 +408,11 @@ function formatRate(row: AirstrikeDamageRow, rate: number): string {
             class="p-2.5"
           >
             <tr class="border-b border-border-subtle" :class="getRowClass(row)">
-              <td class="py-0.5">
+              <td class="py-0.5 text-left">
                 <img
                   :src="assetUrl(`img/ship/banner/${row.defense.data.id}.png`)"
-                  :alt="row.defense.data.name"
-                  :title="row.defense.data.name"
+                  :alt="getDefenseName(row.defense)"
+                  :title="getDefenseName(row.defense)"
                   class="h-[24px] w-24 object-contain"
                 />
               </td>
@@ -271,6 +440,8 @@ function formatRate(row: AirstrikeDamageRow, rate: number): string {
         </tbody>
       </table>
     </div>
-    <p v-else class="py-6 text-center text-[11px] text-text-muted">{{ t('UI.敵艦隊が設定されていません。') }}</p>
+    <p v-else class="py-6 text-center text-[11px] text-text-muted">
+      {{ isEnemy ? t('UI.この艦隊に艦娘が配備されていません。') : t('UI.敵艦隊が設定されていません。') }}
+    </p>
   </div>
 </template>

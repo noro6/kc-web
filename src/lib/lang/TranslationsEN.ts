@@ -334,7 +334,7 @@ export default {
       'エラーが発生しました。': 'An error occurred.',
       'Ctrlキー + 艦娘をクリックでwikiを展開します。': 'Ctrl + click a ship to open its wiki page.',
       '絞り込みトグル案内': 'Click icon buttons to cycle Any → OK → NG.',
-      '詳細計算パネルはStep2-5で接続予定です。': 'Detailed calculation panels will be connected in Step 2-5.',
+      '種': ' type',
       '計算対象に戻す': 'Include in calculation',
       'マップデータ読込中': 'Loading map data...',
       '拡大マップ': 'Enlarged Map',

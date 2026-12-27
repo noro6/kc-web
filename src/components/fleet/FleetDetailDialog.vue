@@ -1,7 +1,13 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type Fleet from '@/classes/fleet/fleet';
+import ContactRatePanel from '@/components/airbase/ContactRatePanel.vue';
+import AircraftNightAttackPanel from '@/components/result/AircraftNightAttackPanel.vue';
+import AirstrikeFleetPanel from '@/components/result/AirstrikeFleetPanel.vue';
+import AirstrikeSupportPanel from '@/components/result/AirstrikeSupportPanel.vue';
+import AntiAirCalculatorPanel from '@/components/result/AntiAirCalculatorPanel.vue';
+import AntiSubmarineSupportPanel from '@/components/result/AntiSubmarineSupportPanel.vue';
 import { UiDialog, UiTabs, UiTabsContent, UiTabsList, UiTabsTrigger } from '@/components/ui';
 import FleetStatusPanel from './FleetStatusPanel.vue';
 
@@ -18,14 +24,21 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const activeTab = ref('status');
+
+watch(
+  () => props.open,
+  (open) => {
+    if (open) activeTab.value = 'status';
+  },
+);
 </script>
 
 <template>
   <UiDialog
     :open="props.open"
     :title="t('Fleet.艦隊詳細')"
-    class="flex h-[84vh] w-[min(96vw,56rem)] max-w-none flex-col overflow-hidden"
-    body-class="flex flex-1 flex-col min-h-0 max-h-none overflow-hidden p-2"
+    class="flex h-[86vh] w-[min(96vw,68rem)] max-w-none flex-col overflow-hidden"
+    body-class="flex flex-1 flex-col min-h-0 max-h-none overflow-hidden p-2.5"
     @update:open="(val) => emit('update:open', val)"
   >
     <UiTabs v-model="activeTab" class="flex min-h-0 flex-1 flex-col">
@@ -39,14 +52,30 @@ const activeTab = ref('status');
         <UiTabsTrigger value="asw">{{ t('Fleet.対潜支援火力') }}</UiTabsTrigger>
       </UiTabsList>
 
-      <div v-if="props.fleet" class="min-h-0 flex-1 overflow-y-auto">
+      <div v-if="props.fleet" class="min-h-0 flex-1 overflow-y-auto pr-0.5">
         <UiTabsContent value="status">
           <FleetStatusPanel :fleet="props.fleet" />
         </UiTabsContent>
-        <UiTabsContent v-for="tab in ['stage2', 'contact', 'night', 'airstrike', 'support', 'asw']" :key="tab" :value="tab">
-          <div class="flex h-40 items-center justify-center rounded-md border border-dashed border-border-strong text-xs text-text-muted">
-            {{ t('UI.詳細計算パネルはStep2-5で接続予定です。') }}
-          </div>
+        <UiTabsContent value="stage2">
+          <AntiAirCalculatorPanel :fleet="props.fleet" />
+        </UiTabsContent>
+        <UiTabsContent value="contact">
+          <ContactRatePanel
+            :rates="props.fleet.getContactRates()"
+            :union-rates="props.fleet.getContactRates(true)"
+          />
+        </UiTabsContent>
+        <UiTabsContent value="night">
+          <AircraftNightAttackPanel :fleet="props.fleet" />
+        </UiTabsContent>
+        <UiTabsContent value="airstrike">
+          <AirstrikeFleetPanel :fleet="props.fleet" />
+        </UiTabsContent>
+        <UiTabsContent value="support">
+          <AirstrikeSupportPanel :fleet="props.fleet" />
+        </UiTabsContent>
+        <UiTabsContent value="asw">
+          <AntiSubmarineSupportPanel :fleet="props.fleet" />
         </UiTabsContent>
       </div>
     </UiTabs>

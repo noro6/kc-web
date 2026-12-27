@@ -154,7 +154,7 @@
 
 ## 7. 段階ロードマップと現在進捗
 
-- **現在ステータス**: `Phase 2 進行中（Step 2-4 完了・次は Step 2-5 から再開）`
+- **現在ステータス**: `Phase 2 進行中（Step 2-5 完了・次は v-dialog 整理＆オーナー OK ゲート 2）`
 
 ### Phase 0：基盤構築 ＋ デザイン＆10 テーマ PoC（完了・承認済み）
 - [x] 旧 Vue 2 UI を `_legacy/` へ退避し、`tsconfig` / `vite` / `eslint` 対象外に設定
@@ -181,7 +181,7 @@
 - [x] Step 2-2: 基地航空隊（旧 `AirbaseAll` / `Airbase` / `AirbaseTarget`）・実装備スロット編集（搭載数・改修値・熟練度・D&D）・共通装備ピッカー基盤（`@tanstack/vue-virtual`・比較・ブラックリスト・プリセット）の分割移植
 - [x] Step 2-3: 自艦隊・艦娘/装備リスト（`@tanstack/vue-virtual`・`vue-draggable-plus`・高速フィルタ）の分割移植
 - [x] Step 2-4: 出撃先/敵編成（旧 `WorldList` / `EnemyFleetAll` / `EditableEnemyList`）の分割移植
-- [ ] Step 2-5: 計算結果詳細（旧 `MainResult`・機体別詳細・触接・対空砲火・航空戦・支援・夜襲）の分割移植
+- [x] Step 2-5: 計算結果詳細（旧 `MainResult`・機体別詳細・触接・対空砲火・航空戦・支援・夜襲）の分割移植
 - [ ] `v-dialog` 多用箇所を Drawer / Popover / クイック検索へ適宜整理
 - [ ] **【オーナー OK ゲート 2】**
 
@@ -248,3 +248,5 @@
 | 2026-12-27 | Phase 2 Step 2-4 完了：①UI プリミティブ拡張（`UiSelect` グループ選択 `groups` / `contentClass` 追加、`UiDialog` 上端固定 `alignTop` 追加） ②純粋ロジック整備（`enemyMutations.ts` / `enemyPickerFilter.ts` / `worldPickerLogic.ts`）とストア接続（`airCalc` に `renewBattleReferences`・`updateBattle` 時の基地ターゲットクランプ＆`setDefense`・`applyEnemyMasterUpdate`、`saveData` に `updateEnemyMasterInHistories`） ③敵・海域関連 10 コンポーネント分割移植（`EnemyTooltip` / `EnemyDetailCard` / `EnemyDetailDialog` / `EnemyPickerDialog`（`@tanstack/vue-virtual` + `ResizeObserver`）/ `WorldMapStage` / `WorldPatternPreview` / `WorldPickerDialog`（一括入力・難易度・拡大マップ・防空遷移）/ `EnemyFleetCard`（D&D・主戦切替・撃沈フラグ）/ `EnemySection`（`captureElement`・航路・単戦ボス警告・基地派遣先連携）/ `EditableEnemySection`）を `AirCalculatorView.vue` に接続し、旧 `CalcEnemyPreviewSection.vue` を削除 ④3 言語 `UI.*` キー同期、単体テスト追加（`enemyMutations` / `enemyPickerFilter` / `worldPickerLogic` / `airCalcStore` 拡張）。`npm test` 363/363・`vue-tsc --noEmit`・`npm run lint` 全 0 エラー確認済み（次は Step 2-5 計算結果詳細移植） |
 | 2026-12-27 | Step 2-4 レビュー指摘対応・旧機能パリティ確保：①敵艦の行を押してもメニュー（変更・はずす・撃沈フラグ）が開かない不具合を修正。`UiTooltip` は受け取った属性を中の要素へ渡さないため、**`UiPopover` の `#trigger` 直下に `UiTooltip` を置かず、`button` を直接置いてその内側に `UiTooltip` を入れる** ②通常艦隊で 7 隻以上いるマスの敵を全件表示、敵艦ツールチップを艦娘用の無効設定から切り離し、海域選択は同じ編成の間だけ直前の海域を保持（`resolveInitialWorldArea`） ③敵編成の変更で防空の難易度が「甲」へ戻る旧版由来の不具合を修正 ④`updateBattle` で主戦の味方陣形を計算側の艦隊へ反映（旧版は主戦を選び直すまで表示と計算がずれていた） ⑤`renewBattleReferences` で `mainEnemies` / `escortEnemies` も新しい参照へ差し替え ⑥一括入力フッターのボタン位置を固定し連打による誤展開を防止、撮影時に戦闘形式・陣形が薄く写る問題を修正。`npm test` 370/370・`vue-tsc --noEmit`・`eslint` エラー 0 |
 | 2026-12-27 | 艦娘ピッカー絞り込み UX 刷新・ロジック最適化：①PC を右端オーバーレイドロワー（旧 `ShipPickerFilterDrawer.vue` 削除）からダイアログ内・左インラインペイン（Split-Pane、開閉状態を `localStorage` 保持、一列モード時は幅拡張）、モバイルをボトムシート（`UiDrawer side="bottom"`）へ刷新 ②再利用部品として `ShipFilterPanel.vue`（3 タブ：基本・装備／属性／ステータス範囲、ピル型トグル・セグメント化・艦種対象外整理・**格納庫増設セクション独立**・**装備搭載可否/増設装備の全アイコン表示**）・`ShipFilterStatusSection.vue`・`ShipFilterActiveChips.vue`（**常時 1 行固定高＋横スクロール＋常設リセットでレイアウトシフト解消**）を追加 ③ツールバー常時クイックトグルを `最終改造のみ` → `高速` → `補強増設開放済` → `お気に入り` 順に拡充（お気に入り未登録時は編集ダイアログへ誘導し登録後に自動 ON） ④`shipPickerFilter.ts` の在庫早期絞込・`itemById` lazy Map・`usedByMasterId`/同条件 `Map`/ソート後バケット 1 パス化・非在庫モードの `luckRange` 判定漏れ修正・`cloneShipFilter`・`useShipPicker.ts` の永続化デバウンス（250ms＋`flushPersistFilter`）を実施。3 言語 `UI.*` キー同期、`tests/shipPickerFilter.test.ts` 拡充 |
+| 2026-12-27 | Phase 2 Step 2-5 完了：①`UiInput`/`UiNumberInput`/`numberInput.ts` を小数入力（`step` / `integer`）対応へ拡張、`airstrikeDamage.ts` に `summarizeDamageDistribution` 共通化と `getCriticalBonus` export、`AirstrikeTermsTooltip.vue` に基地航空隊補正・敵連合補正条件・熟練度クリティカル補正・弾薬補正値の旧版パリティを反映 ②純粋ロジック＆作業コピー管理層を整備（`mainResultLogic.ts` / `antiAirLogic.ts` / `nightAttackLogic.ts` / `usePlaneDetail.ts`） ③`ContactRatePanel.vue` の 2 系統（対敵通常/連合）表示拡張、共通 `AirstrikeCalculatorPanel.vue`（旧 `AirbaseFirepowerPanel.vue` を統合削除）、`PlaneDetailDialog.vue`、`AntiAirCalculatorPanel.vue`、`AirstrikeFleetPanel.vue`、`AirstrikeSupportPanel.vue`、`AntiSubmarineSupportPanel.vue`、`AircraftNightAttackPanel.vue` を分割移植 ④メイン計算結果セクション 5 部品（`MainResultPlaneTable` / `MainResultBattleTabs` / `MainResultEnemyTable` / `MainResultSupportTable` / `MainResultSection`）を実装し、`AirCalculatorView.vue`（モダン/クラシック）・`FleetDetailDialog.vue`・`EnemyDetailDialog.vue`・`AirbaseDetailDialog.vue` へ接続 ⑤3 言語辞書からプレースホルダー文言を削除・`UI.種` 追加 |
+| 2026-12-27 | Step 2-5 レビュー指摘対応：①再計算ボタンや基地変更など艦隊を作り直さない再計算で、艦娘側の装備に古い計算結果が残る不具合を修正。**`renewFleetReferences` で装備を複製するときは、同じインスタンスを指す `allPlanes`（`unionFleet` を含む）も複製後の参照へ差し替える**（Step 2-3 由来） ②夜襲 CI の選択を候補の位置ではなく名称で保持し、装備・搭載数の変更で別の CI に変わる不具合を修正 ③艦隊詳細の航空戦火力は旧版同様、残機数分布（全戦闘終了後の値）を使わず搭載数を直接指定（`disableDistribution`） ④詳細計算で日進に大型飛行艇を載せたときの搭載数を 1 に修正、本計算中に開いた場合は再計算、装備変更直後も制空状態の表示を維持 ⑤触接率の制空状態を矢印キーで切替可能に、敵の詳細計算で自艦隊が空のときの文言を修正 |

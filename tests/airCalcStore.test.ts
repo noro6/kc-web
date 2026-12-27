@@ -266,6 +266,37 @@ describe('useAirCalcStore', () => {
     equal(renewed.unionFleet?.ships[0], renewed.fleets[0].ships[0]);
   });
 
+  for (const isUnion of [false, true]) {
+    it(`再計算を繰り返しても、艦娘の装備へ計算結果が反映される（${isUnion ? '連合' : '通常'}艦隊）`, async () => {
+      const { airCalcStore } = await setup({ autoSave: false });
+      const master = makeShipMaster({ id: 1, name: 'A', type: 11, slots: [18], s_count: 1 });
+      const plane = new ItemMaster({ id: 16, name: 'attacker', type: 8, itype: 8, torpedo: 5 });
+      const makeFleet = () => new Fleet({
+        ships: [new Ship({ master, items: [new Item({ master: plane, slot: 18 })] })],
+      });
+      const recorded = (fleetIndex: number): number => airCalcStore.calcManager.fleetInfo
+        .fleets[fleetIndex].ships[0].items[0].slotHistogram.reduce((acc, v) => acc + (v || 0), 0);
+
+      await airCalcStore.updateFleet(new FleetInfo({
+        isUnion,
+        fleetType: isUnion ? FLEET_TYPE.CTF : FLEET_TYPE.SINGLE,
+        fleets: [makeFleet(), makeFleet()],
+      }));
+      equal(recorded(0), 100);
+
+      // 記録回数は計算回数と一致するため、古い結果が残っていれば検出できる
+      for (const count of [300, 500]) {
+        equal(await airCalcStore.runCalculation({ count, recordHistory: false }), true);
+        equal(recorded(0), count);
+        if (isUnion) equal(recorded(1), count);
+        const { mainFleet } = airCalcStore.calcManager.fleetInfo;
+        const shipItems = mainFleet.ships.flatMap((ship) => ship.items);
+        ok(mainFleet.allPlanes.length > 0);
+        ok(mainFleet.allPlanes.every((item) => shipItems.includes(item)));
+      }
+    });
+  }
+
   it('艦娘・艦隊クリップボードの追加・削除・クリアが動作する', () => {
     const airCalcStore = useAirCalcStore();
     const ship = new Ship({ master: makeShipMaster({ id: 1, name: 'A', type: 2 }) });

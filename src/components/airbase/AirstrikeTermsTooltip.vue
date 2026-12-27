@@ -3,9 +3,11 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   getAirstrikeTerms,
+  getCriticalBonus,
   type AirstrikeOptions,
   type AirstrikeTerm,
 } from '@/classes/aerialCombat/airstrikeDamage';
+import Airbase from '@/classes/airbase/airbase';
 import type Enemy from '@/classes/enemy/enemy';
 import type Ship from '@/classes/fleet/ship';
 
@@ -91,27 +93,37 @@ function buildPostCapLines({ post }: AirstrikeTerm): TermLine[] {
   const addMultiplier = (label: string, value: number, text = value.toFixed(2)) => {
     if (value !== 1) lines.push({ label, value: `× ${text}` });
   };
+  if (post.LBASModifiers && post.LBASModifiers !== 1) {
+    lines.push({ label: t('Result.基地航空隊補正'), value: `+ ${post.LBASModifiers}` });
+  }
   addMultiplier(t('Result.触接補正'), options.contactBonus);
   addMultiplier(t('Result.陸攻補正'), post.airbaseAttackerMultiplier);
-  if (options.isUnion && !post.isSubmarine) addMultiplier(t('Result.敵連合補正'), 1.1);
+  if (options.attacker instanceof Airbase && options.isUnion && !post.isSubmarine) {
+    addMultiplier(t('Result.敵連合補正'), 1.1);
+  }
   addMultiplier(t('Result.特殊敵補正'), post.specialEnemyMultiplier);
   addMultiplier(t('Result.特効'), options.manualAfterCapBonus, String(options.manualAfterCapBonus));
   if (options.isCritical) {
     lines.push({ label: t('Result.クリティカル補正'), value: '× 1.50' });
     lines.push({
       label: t('Result.熟練度クリティカル補正'),
-      value: `× ${options.item.getProfCriticalBonus().toFixed(2)}`,
+      value: `× ${getCriticalBonus(options.attacker, options.item).toFixed(2)}`,
     });
   }
   return lines;
 }
 
 function buildResultLines({ post }: AirstrikeTerm): TermLine[] {
-  return [
+  const lines: TermLine[] = [
     { label: t('Result.最終攻撃力'), value: String(floor2(post.finalFirePower)) },
     { label: t('Common.装甲'), value: `${minArmor.value} ~ ${maxArmor.value}` },
-    { label: t('Result.ダメージ幅'), value: getDamageRange(post.finalFirePower) },
   ];
+  const ammoRate = props.options.ammoRate ?? 1;
+  if (ammoRate !== 1) {
+    lines.push({ label: t('Result.弾薬補正値'), value: `× ${ammoRate}` });
+  }
+  lines.push({ label: t('Result.ダメージ幅'), value: getDamageRange(post.finalFirePower) });
+  return lines;
 }
 
 const termGroups = computed<TermLine[][][]>(() => (

@@ -22,6 +22,7 @@ import SyncCurrentDataDialog from '@/components/aircalc/SyncCurrentDataDialog.vu
 import EditableEnemySection from '@/components/enemy/EditableEnemySection.vue';
 import EnemySection from '@/components/enemy/EnemySection.vue';
 import FleetSection from '@/components/fleet/FleetSection.vue';
+import MainResultSection from '@/components/result/MainResultSection.vue';
 import { UiButton, UiCard } from '@/components/ui';
 
 type SectionId =
@@ -282,6 +283,7 @@ function onWorkspaceDrop(e: DragEvent): void {
             <EnemySection />
           </div>
         </div>
+        <MainResultSection v-if="!isDefense" />
         <EditableEnemySection />
       </template>
 
@@ -328,7 +330,7 @@ function onWorkspaceDrop(e: DragEvent): void {
               show-minimize
               @minimize="setMinimized('enemy-content', true)"
             />
-            <CalcResultSummary
+            <MainResultSection
               v-else-if="item.id === 'result-content' && !isDefense && !setting.isMinimizedResult"
               show-minimize
               @minimize="setMinimized('result-content', true)"

@@ -47,10 +47,50 @@ function isSubmarine(ship: Ship | Enemy): boolean {
   return ship.data.type === SHIP_TYPE.SS || ship.data.type === SHIP_TYPE.SSV;
 }
 
-function getCriticalBonus(attacker: Ship | Airbase | Enemy, item: Item): number {
+export interface DamageSummary {
+  minDamage: number;
+  maxDamage: number;
+  /** 撃沈・大破・中破率 [%] */
+  death: number;
+  taiha: number;
+  chuha: number;
+}
+
+export function getCriticalBonus(attacker: Ship | Airbase | Enemy, item: Item): number {
   if (attacker instanceof Airbase) return item.getProfCriticalBonus();
   if (attacker instanceof Ship) return attacker.getProfCriticalBonus();
   return 1;
+}
+
+/** ダメージ分布から最小・最大ダメージと各損傷率（撃沈・大破・中破）を旧版同一丸めで集計する */
+export function summarizeDamageDistribution(
+  dist: readonly { damage: number; rate: number }[],
+  hp: number,
+): DamageSummary {
+  if (!dist.length) {
+    return { minDamage: 0, maxDamage: 0, death: 0, taiha: 0, chuha: 0 };
+  }
+  let minDamage = Infinity;
+  let maxDamage = 0;
+  for (let i = 0; i < dist.length; i += 1) {
+    const d = dist[i].damage;
+    if (d < minDamage) minDamage = d;
+    if (d > maxDamage) maxDamage = d;
+  }
+
+  const getRate = (min: number, max: number): number => {
+    const matched = dist.filter((v) => v.damage >= min && v.damage < max);
+    // 全事象が該当するときは浮動小数の誤差を避けて 100% とする
+    const rate = matched.length === dist.length ? 1 : matched.reduce((acc, v) => acc + v.rate, 0);
+    return Math.floor(rate * 1000) / 10;
+  };
+  return {
+    minDamage,
+    maxDamage,
+    death: getRate(hp, Infinity),
+    taiha: getRate(Math.ceil(hp * 0.75), hp),
+    chuha: getRate(Math.ceil(hp * 0.5), Math.ceil(hp * 0.75)),
+  };
 }
 
 function createArgs(options: AirstrikeOptions, defense: Ship | Enemy, slot = 0): FirePowerCalcArgs {
@@ -149,18 +189,7 @@ function calculateRow(options: AirstrikeOptions, slotDist: SlotDist[], defense: 
   if (!dist.length) return row;
 
   row.status = 'normal';
-  row.minDamage = dist.reduce((acc, v) => Math.min(acc, v.damage), Infinity);
-  row.maxDamage = dist.reduce((acc, v) => Math.max(acc, v.damage), 0);
-
-  const getRate = (min: number, max: number): number => {
-    const matched = dist.filter((v) => v.damage >= min && v.damage < max);
-    // 全事象が該当するときは浮動小数の誤差を避けて 100% とする
-    const rate = matched.length === dist.length ? 1 : matched.reduce((acc, v) => acc + v.rate, 0);
-    return Math.floor(rate * 1000) / 10;
-  };
-  row.death = getRate(hp, Infinity);
-  row.taiha = getRate(Math.ceil(hp * 0.75), hp);
-  row.chuha = getRate(Math.ceil(hp * 0.5), Math.ceil(hp * 0.75));
+  Object.assign(row, summarizeDamageDistribution(dist, hp));
   return row;
 }
 

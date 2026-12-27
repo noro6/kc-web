@@ -2,6 +2,8 @@
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type EnemyFleet from '@/classes/enemy/enemyFleet';
+import ContactRatePanel from '@/components/airbase/ContactRatePanel.vue';
+import AntiAirCalculatorPanel from '@/components/result/AntiAirCalculatorPanel.vue';
 import { UiDialog, UiTabs, UiTabsContent, UiTabsList, UiTabsTrigger } from '@/components/ui';
 import EnemyDetailCard from './EnemyDetailCard.vue';
 
@@ -126,10 +128,14 @@ const borderItems = [
           </template>
         </UiTabsContent>
 
-        <UiTabsContent v-for="tab in ['stage2', 'contact']" :key="tab" :value="tab">
-          <div class="flex h-40 items-center justify-center rounded-md border border-dashed border-border-strong text-xs text-text-muted">
-            {{ t('UI.詳細計算パネルはStep2-5で接続予定です。') }}
-          </div>
+        <UiTabsContent value="stage2">
+          <AntiAirCalculatorPanel :fleet="props.fleet" />
+        </UiTabsContent>
+        <UiTabsContent value="contact">
+          <ContactRatePanel
+            :rates="props.fleet.getContactRates()"
+            :union-rates="props.fleet.getContactRates(true)"
+          />
         </UiTabsContent>
       </div>
     </UiTabs>
