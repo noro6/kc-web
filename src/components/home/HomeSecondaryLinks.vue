@@ -64,14 +64,14 @@ const ui = useUiStore();
 .tile-indigo {
   --tile-color: oklch(0.52 0.12 268);
 }
-:global(html[data-theme-mode='dark']) .tile-indigo {
+html[data-theme-mode='dark'] .tile-indigo {
   --tile-color: oklch(0.72 0.12 268);
 }
 
 .tile-amber {
   --tile-color: oklch(0.6 0.15 68);
 }
-:global(html[data-theme-mode='dark']) .tile-amber {
+html[data-theme-mode='dark'] .tile-amber {
   --tile-color: oklch(0.77 0.15 72);
 }
 

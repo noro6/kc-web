@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, toRef } from 'vue';
+import { computed, nextTick, ref, shallowRef, toRef, watch } from 'vue';
 import { VueDraggable } from 'vue-draggable-plus';
 import { useI18n } from 'vue-i18n';
 import IconCamera from '~icons/mdi/camera';
 import IconCrosshairs from '~icons/mdi/crosshairs';
 import IconMinus from '~icons/mdi/minus';
 import IconTrashCanOutline from '~icons/mdi/trash-can-outline';
+import IconUnfoldLessHorizontal from '~icons/mdi/unfold-less-horizontal';
+import IconUnfoldMoreHorizontal from '~icons/mdi/unfold-more-horizontal';
 import type AirbaseInfo from '@/classes/airbase/airbaseInfo';
 import CommonCalc from '@/classes/commonCalc';
 import { AB_MODE } from '@/classes/const';
@@ -25,6 +27,7 @@ import { captureElement } from '@/lib/captureElement';
 import { assetUrl } from '@/lib/utils';
 import { useAirCalcStore } from '@/stores/airCalc';
 import { useMasterStore } from '@/stores/master';
+import { useSaveDataStore } from '@/stores/saveData';
 import { useSettingStore } from '@/stores/setting';
 import { useUiStore } from '@/stores/ui';
 import AirbaseTargetDialog from '@/components/airbase/AirbaseTargetDialog.vue';
@@ -49,12 +52,14 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const airCalcStore = useAirCalcStore();
 const masterStore = useMasterStore();
+const saveDataStore = useSaveDataStore();
 const settingStore = useSettingStore();
 const ui = useUiStore();
 
 const captureRef = ref<HTMLElement | null>(null);
 const capturing = ref(false);
 const alertAirbaseTarget = ref(false);
+const collapsedIndices = ref<Set<number>>(new Set());
 
 // Dialog states
 const worldPickerOpen = ref(false);
@@ -114,9 +119,60 @@ const dispatchedAirbasesByBattle = computed<{ index: number; waves: number }[][]
   return result;
 });
 
-function handleRouteNodeClick(idx: number): void {
+const allCollapsed = computed(() => (
+  battleInfo.value.fleets.length > 0
+  && battleInfo.value.fleets.every((_, idx) => collapsedIndices.value.has(idx))
+));
+
+function isFleetCollapsed(index: number): boolean {
+  return collapsedIndices.value.has(index);
+}
+
+function toggleFleetCollapsed(index: number): void {
+  const next = new Set(collapsedIndices.value);
+  if (next.has(index)) next.delete(index);
+  else next.add(index);
+  collapsedIndices.value = next;
+}
+
+function toggleCollapseAll(): void {
+  if (allCollapsed.value) {
+    collapsedIndices.value = new Set();
+  } else {
+    collapsedIndices.value = new Set(battleInfo.value.fleets.map((_, idx) => idx));
+  }
+}
+
+watch(
+  () => saveDataStore.mainDeckId,
+  () => {
+    collapsedIndices.value = new Set();
+  },
+);
+
+watch(
+  () => battleInfo.value.fleets.length,
+  (len) => {
+    if (collapsedIndices.value.size === 0) return;
+    let changed = false;
+    const next = new Set<number>();
+    collapsedIndices.value.forEach((idx) => {
+      if (idx < len) next.add(idx);
+      else changed = true;
+    });
+    if (changed) collapsedIndices.value = next;
+  },
+);
+
+async function handleRouteNodeClick(idx: number): Promise<void> {
   if (battleInfo.value.fleets.length > 1) {
     airCalcStore.setMainBattle(idx);
+  }
+  if (collapsedIndices.value.has(idx)) {
+    const next = new Set(collapsedIndices.value);
+    next.delete(idx);
+    collapsedIndices.value = next;
+    await nextTick();
   }
   const el = captureRef.value?.querySelector(`[data-battle-index="${idx}"]`);
   el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -136,6 +192,19 @@ const borderItems = [
 const draggableFleets = computed<EnemyFleet[]>({
   get: () => battleInfo.value.fleets,
   set: (next) => {
+    if (collapsedIndices.value.size > 0) {
+      const prev = battleInfo.value.fleets;
+      const usedOldIndices = new Set<number>();
+      const remapped = new Set<number>();
+      next.forEach((fleet, newIdx) => {
+        const oldIdx = prev.findIndex((item, i) => item === fleet && !usedOldIndices.has(i));
+        if (oldIdx >= 0) {
+          usedOldIndices.add(oldIdx);
+          if (collapsedIndices.value.has(oldIdx)) remapped.add(newIdx);
+        }
+      });
+      collapsedIndices.value = remapped;
+    }
     void airCalcStore.updateBattle(new BattleInfo({ info: battleInfo.value, fleets: next }));
   },
 });
@@ -156,6 +225,7 @@ function handleUpdateFleetAt(index: number, nextFleet: EnemyFleet): void {
 }
 
 function handleResetAll(): void {
+  collapsedIndices.value = new Set();
   if (isDefense.value) {
     void airCalcStore.updateBattle(new BattleInfo({ info: battleInfo.value, airRaidFleet: new EnemyFleet() }));
   } else {
@@ -203,6 +273,7 @@ function handleWorldSelectSingle(fleet: EnemyFleet): void {
 
 function handleWorldCommitContinuous(fleets: EnemyFleet[]): void {
   if (!fleets.length) return;
+  collapsedIndices.value = new Set();
   const prevBattleCount = battleInfo.value.battleCount;
   const adjusted = fleets.map((f) => adjustEnemyFleetFormationForUnion(f, fleetInfo.value.mainFleet.isUnion));
   const nextCount = adjusted.length;
@@ -254,6 +325,16 @@ async function captureEnemies(): Promise<void> {
 
     <template #actions>
       <div class="flex items-center gap-0.5">
+        <UiTooltip
+          v-if="!isDefense && battleInfo.fleets.length > 1"
+          :text="allCollapsed ? t('UI.全て展開') : t('UI.全て折りたたむ')"
+          side="bottom"
+        >
+          <UiButton variant="ghost" size="icon" @click="toggleCollapseAll">
+            <IconUnfoldMoreHorizontal v-if="allCollapsed" class="h-4 w-4" />
+            <IconUnfoldLessHorizontal v-else class="h-4 w-4" />
+          </UiButton>
+        </UiTooltip>
         <UiTooltip :text="t('Common.リセット')" side="bottom">
           <UiButton variant="ghost" size="icon" @click="handleResetAll">
             <IconTrashCanOutline class="h-4 w-4" />
@@ -402,7 +483,7 @@ async function captureEnemies(): Promise<void> {
           v-for="(fleet, idx) in draggableFleets"
           :key="idx"
           :data-battle-index="idx"
-          :class="!capturing && fleet.isUnion ? '@[460px]/section:col-span-2' : ''"
+          :class="!capturing && fleet.isUnion && !isFleetCollapsed(idx) ? '@[460px]/section:col-span-2' : ''"
           :fleet="fleet"
           :index="idx"
           :cell-icon-path="getEnemyCellIconPath(fleet, masterStore.maps, false)"
@@ -411,12 +492,14 @@ async function captureEnemies(): Promise<void> {
           :is-main-battle="battleInfo.fleets.length > 1 && idx === mainBattleIndex"
           :show-main-battle-selector="battleInfo.fleets.length > 1"
           :capturing="capturing"
+          :collapsed="isFleetCollapsed(idx)"
           @update:fleet="(next) => handleUpdateFleetAt(idx, next)"
           @select-world="openWorldSingle"
           @select-enemy="openEnemyPicker"
           @open-detail="(f) => { detailFleet = f; detailOpen = true; }"
           @select-main-battle="(i) => airCalcStore.setMainBattle(i)"
           @open-airbase-target="targetDialogOpen = true"
+          @toggle-collapse="toggleFleetCollapsed(idx)"
         />
       </VueDraggable>
 

@@ -55,9 +55,15 @@ const normalTabs = computed<DeckRecord[]>(() =>
   saveDataStore.activeDecks.filter((d) => !(d.isUnsaved && d.isExternal)),
 );
 
+const isAirCalcPage = computed(() => route.path === '/aircalc');
+
+function isTabActive(deckId: string): boolean {
+  return isAirCalcPage.value && saveDataStore.mainDeckId === deckId;
+}
+
 const externalTabs = computed<DeckRecord[]>(() => saveDataStore.externalDecks);
 const isExternalMain = computed(() =>
-  externalTabs.value.some((d) => d.id === saveDataStore.mainDeckId),
+  isAirCalcPage.value && externalTabs.value.some((d) => d.id === saveDataStore.mainDeckId),
 );
 
 const unsavedOrEditedNormalCount = computed(() =>
@@ -86,9 +92,9 @@ function openEditDialog(deck: DeckRecord): void {
 }
 
 function handleClickTab(deck: DeckRecord, fromMobile = false): void {
-  if (deck.id !== saveDataStore.mainDeckId) {
+  if (!isAirCalcPage.value || deck.id !== saveDataStore.mainDeckId) {
     saveDataStore.activateDeck(deck.id);
-    if (route.path !== '/aircalc') {
+    if (!isAirCalcPage.value) {
       void router.push('/aircalc');
     }
   } else if (!fromMobile) {
@@ -224,10 +230,10 @@ function handleDragEnd(): void {
       :key="tab.id"
       draggable="true"
       role="tab"
-      :aria-selected="saveDataStore.mainDeckId === tab.id"
+      :aria-selected="isTabActive(tab.id)"
       :class="[
         'group relative flex max-w-48 min-w-16 shrink-0 cursor-grab items-center gap-1 rounded-t-md border border-b-0 px-2 text-[11px] transition-all select-none active:cursor-grabbing',
-        saveDataStore.mainDeckId === tab.id
+        isTabActive(tab.id)
           ? 'z-10 h-full border-border-subtle bg-app font-medium text-text-primary'
           : 'mb-px h-[calc(100%-1px)] border-transparent bg-transparent text-text-secondary hover:bg-subtle/70 hover:text-text-primary',
         draggingDeckId === tab.id ? 'scale-[0.98] opacity-40' : '',
@@ -242,7 +248,7 @@ function handleDragEnd(): void {
       @dragend="handleDragEnd"
     >
       <span
-        v-if="saveDataStore.mainDeckId === tab.id"
+        v-if="isTabActive(tab.id)"
         class="pointer-events-none absolute inset-x-0 top-0 h-[2px] rounded-t-md bg-accent"
       ></span>
       <span
@@ -314,7 +320,7 @@ function handleDragEnd(): void {
           :key="ext.id"
           :class="[
             'flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-[11px] transition-colors',
-            saveDataStore.mainDeckId === ext.id
+            isTabActive(ext.id)
               ? 'bg-accent-soft font-medium text-text-primary'
               : 'text-text-secondary hover:bg-subtle hover:text-text-primary',
           ]"
@@ -377,7 +383,7 @@ function handleDragEnd(): void {
     >
       <IconTab class="h-3.5 w-3.5 shrink-0 text-accent" />
       <span class="min-w-0 flex-1 truncate font-medium">
-        {{ saveDataStore.mainDeck?.name ?? t('UI.開いている編成なし') }}
+        {{ isAirCalcPage ? (saveDataStore.mainDeck?.name ?? t('UI.開いている編成なし')) : (totalTabCount > 0 ? t('UI.開いている編成タブ') : t('UI.開いている編成なし')) }}
       </span>
       <UiBadge variant="neutral" size="xs">{{ totalTabCount }}</UiBadge>
     </button>
@@ -411,7 +417,7 @@ function handleDragEnd(): void {
         :key="tab.id"
         :class="[
           'flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs transition-colors',
-          saveDataStore.mainDeckId === tab.id
+          isTabActive(tab.id)
             ? 'border-accent bg-accent-soft text-text-primary font-medium'
             : 'border-border-subtle bg-elevated text-text-secondary',
         ]"
@@ -454,7 +460,7 @@ function handleDragEnd(): void {
           :key="ext.id"
           :class="[
             'flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs',
-            saveDataStore.mainDeckId === ext.id
+            isTabActive(ext.id)
               ? 'border-accent bg-accent-soft text-text-primary font-medium'
               : 'border-border-subtle bg-elevated text-text-secondary',
           ]"

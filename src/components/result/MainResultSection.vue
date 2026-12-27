@@ -5,6 +5,7 @@ import IconCamera from '~icons/mdi/camera';
 import IconChartAreaspline from '~icons/mdi/chart-areaspline';
 import IconMinus from '~icons/mdi/minus';
 import IconRefresh from '~icons/mdi/refresh';
+import IconTimerOutline from '~icons/mdi/timer-outline';
 import Airbase from '@/classes/airbase/airbase';
 import AirbaseInfo from '@/classes/airbase/airbaseInfo';
 import { AB_MODE } from '@/classes/const';
@@ -27,7 +28,7 @@ import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
 import { useUiStore } from '@/stores/ui';
 import { UiButton, UiCard, UiTooltip } from '@/components/ui';
-import MainResultBattleTabs from './MainResultBattleTabs.vue';
+import MainResultAirPhasePanel from './MainResultAirPhasePanel.vue';
 import MainResultEnemyTable from './MainResultEnemyTable.vue';
 import MainResultPlaneTable from './MainResultPlaneTable.vue';
 import MainResultSupportTable from './MainResultSupportTable.vue';
@@ -78,6 +79,13 @@ const airbaseResource = computed(() => calculateAirbaseResourceConsumption(airba
 const calcBauxite = computed(() => Math.round(5 * mainFleet.value.mainResult.avgDownSlot));
 const calcSteel = computed(() => Math.round(mainFleet.value.mainResult.avgUsedSteels));
 const formations = computed(() => battleInfo.value.fleets.map((f) => f.mainFleetFormation));
+
+const bossFlags = computed(() =>
+  battleInfo.value.fleets.map((ef) => {
+    const mapInfo = masterStore.maps.find((m) => m.area === ef.area);
+    return Boolean(ef.nodeName && mapInfo?.boss?.includes(ef.nodeName));
+  }),
+);
 
 const calculateCount = computed(() =>
   airCalcStore.lastSimulationCount || settingStore.setting.simulationCount,
@@ -155,16 +163,42 @@ async function captureResult(): Promise<void> {
 </script>
 
 <template>
-  <UiCard compact>
+  <UiCard id="main-result-section" compact class="scroll-mt-3">
     <template #header>
-      <div class="flex items-center gap-1.5">
-        <IconChartAreaspline class="h-3.5 w-3.5 text-accent" />
-        <h3 class="text-xs font-semibold text-text-primary">{{ t('Result.計算結果') }}</h3>
+      <div class="flex min-w-0 items-center gap-1.5">
+        <IconChartAreaspline class="h-3.5 w-3.5 shrink-0 text-accent" />
+        <h3 class="truncate text-xs font-semibold text-text-primary">{{ t('Result.計算結果') }}</h3>
+        <UiTooltip
+          :text="t('Result.出撃x回分の計算結果が表示されています。', { number: calculateCount.toLocaleString() })"
+          side="bottom"
+        >
+          <span class="hidden items-center gap-1 rounded bg-subtle px-1.5 py-0.5 text-[10px] text-text-muted tabular-nums sm:inline-flex">
+            <IconTimerOutline class="h-3 w-3" />
+            <span>
+              {{ calculateCount.toLocaleString() }}{{ t('UI.回') }}<template v-if="airCalcStore.lastDurationMs > 0"> · {{ airCalcStore.lastDurationMs.toFixed(1) }}ms</template>
+            </span>
+          </span>
+        </UiTooltip>
       </div>
     </template>
 
     <template #actions>
-      <div class="flex items-center gap-0.5">
+      <div class="flex items-center gap-1">
+        <UiTooltip
+          v-if="!airCalcStore.moreCalculateRequested"
+          :text="t('Result.再計算して精度を上げる')"
+          side="bottom"
+        >
+          <UiButton
+            variant="secondary"
+            size="sm"
+            :disabled="airCalcStore.moreCalculateRequested || airCalcStore.isCalculating"
+            @click="airCalcStore.runMoreSimulation(100000)"
+          >
+            <span class="hidden sm:inline">{{ t('UI.10万回計算') }}</span>
+            <span class="sm:hidden">100k</span>
+          </UiButton>
+        </UiTooltip>
         <UiTooltip :text="t('Result.再計算')" side="bottom">
           <UiButton variant="ghost" size="icon" :disabled="airCalcStore.isCalculating" @click="handleRefresh">
             <IconRefresh class="h-4 w-4" />
@@ -184,22 +218,6 @@ async function captureResult(): Promise<void> {
     </template>
 
     <div ref="captureRef" class="flex flex-col gap-3" :class="capturing ? 'w-[1000px] bg-surface p-3' : ''">
-      <!-- Precision notice -->
-      <div
-        v-if="!airCalcStore.moreCalculateRequested && !capturing"
-        class="flex flex-wrap items-center gap-2 rounded-md border border-status-info/50 bg-status-info-soft/40 px-3 py-2 text-xs text-text-primary"
-      >
-        <span>{{ t('Result.出撃x回分の計算結果が表示されています。', { number: calculateCount.toLocaleString() }) }}</span>
-        <UiButton
-          variant="primary"
-          size="sm"
-          :disabled="airCalcStore.moreCalculateRequested || airCalcStore.isCalculating"
-          @click="airCalcStore.runMoreSimulation(100000)"
-        >
-          {{ t('Result.再計算して精度を上げる') }}
-        </UiButton>
-      </div>
-
       <!-- Unknown enemy warning -->
       <div
         v-if="existUnknownEnemy"
@@ -208,9 +226,11 @@ async function captureResult(): Promise<void> {
         {{ t('Enemies.搭載数が未確定の敵艦が含まれています。') }}{{ t('Result.計算結果が実際の制空状態と異なる可能性があります。') }}
       </div>
 
+      <!-- Aircraft slot count transition matrix + aligned per-battle summary & consumption -->
       <MainResultPlaneTable
         :fleet="mainFleet"
-        :battle-count="battleInfo.battleCount"
+        :battles="battleInfo.fleets"
+        :boss-flags="bossFlags"
         :results="mainFleet.results"
         :formations="formations"
         :remaining-fuel-and-ammo="remainingFuelAndAmmo"
@@ -219,30 +239,38 @@ async function captureResult(): Promise<void> {
         :has-battle-airbase="hasBattleAirbase"
         :calc-steel="calcSteel"
         :calc-bauxite="calcBauxite"
+        :is-calculating="airCalcStore.isCalculating"
         :capturing="capturing"
         @select-ship="handleSelectShip"
       />
 
-      <MainResultBattleTabs
-        :battles="battleInfo.fleets"
-        :main-battle="mainBattle"
-        :fleet="mainFleet"
-        :airbases="airbases"
-        @change-battle="handleChangeBattle"
-        @change-formation="handleChangeFormation"
-        @select-airbase="handleSelectAirbase"
-      />
+      <!-- Selected battle detail panel -->
+      <div class="flex flex-col gap-3 rounded-lg border border-border-strong/55 bg-elevated/30 p-2.5 sm:p-3">
+        <MainResultAirPhasePanel
+          :battles="battleInfo.fleets"
+          :boss-flags="bossFlags"
+          :main-battle="mainBattle"
+          :fleet="mainFleet"
+          :airbases="airbases"
+          :capturing="capturing"
+          @change-battle="handleChangeBattle"
+          @change-formation="handleChangeFormation"
+          @select-airbase="handleSelectAirbase"
+        />
 
-      <MainResultEnemyTable
-        :enemy-fleet="activeEnemyFleet"
-        :capturing="capturing"
-        @select-enemy="handleSelectEnemy"
-      />
+        <MainResultEnemyTable
+          :enemy-fleet="activeEnemyFleet"
+          :capturing="capturing"
+          @select-enemy="handleSelectEnemy"
+        />
 
-      <MainResultSupportTable
-        :fleet-info="fleetInfo"
-        :enemy-fleet="activeEnemyFleet"
-      />
+        <MainResultSupportTable
+          :fleet-info="fleetInfo"
+          :enemy-fleet="activeEnemyFleet"
+          :battle-index="mainBattle"
+          :capturing="capturing"
+        />
+      </div>
     </div>
 
     <PlaneDetailDialog

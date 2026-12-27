@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import IconMenu from '~icons/mdi/menu';
@@ -64,6 +65,8 @@ const locales: { value: SupportedLocale; label: string }[] = [
   { value: 'cn', label: 'CN' },
 ];
 
+const isAirCalcPage = computed(() => route.path === '/aircalc');
+
 function isActive(matches: string[]): boolean {
   return matches.includes(route.path);
 }
@@ -73,6 +76,7 @@ function setLocale(next: SupportedLocale): void {
 }
 
 async function handleSave(): Promise<void> {
+  if (!isAirCalcPage.value) return;
   const mainDeck = saveDataStore.mainDeck;
   if (!mainDeck) return;
   if (mainDeck.isUnsaved) {
@@ -86,18 +90,19 @@ async function handleSave(): Promise<void> {
 }
 
 function handleSaveAs(): void {
+  if (!isAirCalcPage.value) return;
   const mainDeck = saveDataStore.mainDeck;
   if (!mainDeck || mainDeck.isUnsaved) return;
   ui.renameDialogState = { mode: 'save-as', deckId: mainDeck.id };
 }
 
 async function handleUndo(): Promise<void> {
-  if (!saveDataStore.canUndo) return;
+  if (!isAirCalcPage.value || !saveDataStore.canUndo) return;
   await airCalcStore.undo();
 }
 
 async function handleRedo(): Promise<void> {
-  if (!saveDataStore.canRedo) return;
+  if (!isAirCalcPage.value || !saveDataStore.canRedo) return;
   await airCalcStore.redo();
 }
 </script>
@@ -148,19 +153,19 @@ async function handleRedo(): Promise<void> {
     <!-- Right: Save / SaveAs / Undo / Redo + Controls -->
     <div class="flex shrink-0 items-center gap-1">
       <div class="hidden items-center gap-0.5 sm:flex">
-        <UiTooltip :text="saveDataStore.mainDeck ? `${t('Common.保存')}: ${saveDataStore.mainDeck.name}` : t('Common.保存')" side="bottom">
+        <UiTooltip :text="isAirCalcPage && saveDataStore.mainDeck ? `${t('Common.保存')}: ${saveDataStore.mainDeck.name}` : t('Common.保存')" side="bottom">
           <UiButton
             variant="secondary"
             size="sm"
             class="hidden xl:inline-flex"
-            :disabled="!saveDataStore.mainDeck"
+            :disabled="!isAirCalcPage || !saveDataStore.mainDeck"
             @click="handleSave"
           >
             <IconContentSaveOutline class="h-3.5 w-3.5 text-accent" />
             <span class="max-w-24 truncate">
-              {{ saveDataStore.mainDeck ? saveDataStore.mainDeck.name : t('Common.保存') }}
+              {{ isAirCalcPage && saveDataStore.mainDeck ? saveDataStore.mainDeck.name : t('Common.保存') }}
             </span>
-            <span v-if="saveDataStore.isMainDeckEdited" class="h-1.5 w-1.5 rounded-full bg-warning"></span>
+            <span v-if="isAirCalcPage && saveDataStore.isMainDeckEdited" class="h-1.5 w-1.5 rounded-full bg-warning"></span>
           </UiButton>
         </UiTooltip>
         <UiTooltip :text="t('Common.保存')" side="bottom">
@@ -169,7 +174,7 @@ async function handleRedo(): Promise<void> {
             size="icon"
             class="xl:hidden"
             :aria-label="t('Common.保存')"
-            :disabled="!saveDataStore.mainDeck"
+            :disabled="!isAirCalcPage || !saveDataStore.mainDeck"
             @click="handleSave"
           >
             <IconContentSaveOutline class="h-4 w-4" />
@@ -180,7 +185,7 @@ async function handleRedo(): Promise<void> {
             variant="ghost"
             size="icon"
             :aria-label="t('Common.別名保存')"
-            :disabled="!saveDataStore.mainDeck || saveDataStore.mainDeck.isUnsaved"
+            :disabled="!isAirCalcPage || !saveDataStore.mainDeck || saveDataStore.mainDeck.isUnsaved"
             @click="handleSaveAs"
           >
             <IconContentDuplicate class="h-4 w-4" />
@@ -191,7 +196,7 @@ async function handleRedo(): Promise<void> {
             variant="ghost"
             size="icon"
             :aria-label="t('Common.元に戻す')"
-            :disabled="!saveDataStore.canUndo"
+            :disabled="!isAirCalcPage || !saveDataStore.canUndo"
             @click="handleUndo"
           >
             <IconUndoVariant class="h-4 w-4" />
@@ -202,7 +207,7 @@ async function handleRedo(): Promise<void> {
             variant="ghost"
             size="icon"
             :aria-label="t('Common.やり直す')"
-            :disabled="!saveDataStore.canRedo"
+            :disabled="!isAirCalcPage || !saveDataStore.canRedo"
             @click="handleRedo"
           >
             <IconRedoVariant class="h-4 w-4" />

@@ -3,6 +3,8 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import IconAirplane from '~icons/mdi/airplane';
 import IconAlert from '~icons/mdi/alert';
+import IconChevronDown from '~icons/mdi/chevron-down';
+import IconChevronRight from '~icons/mdi/chevron-right';
 import IconDragVertical from '~icons/mdi/drag-vertical';
 import IconInformationOutline from '~icons/mdi/information-outline';
 import IconSync from '~icons/mdi/sync';
@@ -33,6 +35,7 @@ interface Props {
   dispatchedAirbases?: DispatchedAirbaseBadge[];
   showMainBattleSelector?: boolean;
   capturing?: boolean;
+  collapsed?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -43,6 +46,7 @@ const props = withDefaults(defineProps<Props>(), {
   dispatchedAirbases: () => [],
   showMainBattleSelector: false,
   capturing: false,
+  collapsed: false,
 });
 
 const emit = defineEmits<{
@@ -52,6 +56,7 @@ const emit = defineEmits<{
   'open-detail': [fleet: EnemyFleet];
   'select-main-battle': [fleetIndex: number];
   'open-airbase-target': [];
+  'toggle-collapse': [];
 }>();
 
 const { t, locale } = useI18n();
@@ -70,6 +75,8 @@ const formationOptions = computed(() => Const.FORMATIONS.map((v) => ({
   label: isNotJapanese.value ? t(`Common.${v.text}`) : v.text,
 })));
 
+const collapsible = computed(() => !props.isDefense && !props.capturing);
+const effectiveCollapsed = computed(() => collapsible.value && props.collapsed);
 const existEnemy = computed(() => props.fleet.enemies.some((e) => e.data.id > 0));
 // 連合でなくても 7 隻以上いるマスがあるため、通常艦隊は全件表示する
 const mainEnemies = computed(() => (props.fleet.isUnion ? props.fleet.enemies.slice(0, 6) : props.fleet.enemies));
@@ -174,6 +181,17 @@ function handlePopoverUpdate(enemyIndex: number, open: boolean): void {
         v-if="!props.isDefense && !props.capturing"
         class="kc-capture-hide enemy-fleet-drag-handle -ml-1 h-3.5 w-3.5 shrink-0 cursor-move text-text-muted/70 hover:text-text-primary"
       />
+      <button
+        v-if="collapsible"
+        type="button"
+        class="kc-capture-hide inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-text-muted transition-colors hover:bg-subtle hover:text-text-primary"
+        :aria-expanded="!effectiveCollapsed"
+        :title="effectiveCollapsed ? t('UI.展開する') : t('UI.折りたたむ')"
+        @click.stop="emit('toggle-collapse')"
+      >
+        <IconChevronRight v-if="effectiveCollapsed" class="h-3.5 w-3.5 shrink-0" />
+        <IconChevronDown v-else class="h-3.5 w-3.5 shrink-0" />
+      </button>
       <button
         type="button"
         class="enemy-fleet-drag-handle group flex shrink-0 items-center gap-1 text-left text-xs font-semibold text-text-primary"
@@ -281,7 +299,10 @@ function handlePopoverUpdate(enemyIndex: number, open: boolean): void {
     </div>
 
     <!-- Selectors toolbar -->
-    <div class="grid grid-cols-2 gap-1 border-b border-border-subtle/70 bg-subtle/20 px-2 py-1">
+    <div
+      v-if="!effectiveCollapsed"
+      class="grid grid-cols-2 gap-1 border-b border-border-subtle/70 bg-subtle/20 px-2 py-1"
+    >
       <UiSelect
         :model-value="String(props.fleet.cellType)"
         :options="cellTypeOptions"
@@ -299,7 +320,11 @@ function handlePopoverUpdate(enemyIndex: number, open: boolean): void {
     </div>
 
     <!-- 4-column KPI strip -->
-    <div class="grid grid-cols-4 divide-x divide-border-subtle/60 border-b border-border-subtle bg-subtle/30 tabular-nums">
+    <div
+      class="grid grid-cols-4 divide-x divide-border-subtle/60 bg-subtle/30 tabular-nums transition-colors"
+      :class="effectiveCollapsed ? 'cursor-pointer border-b-0 hover:bg-subtle/50' : 'border-b border-border-subtle'"
+      @click="effectiveCollapsed && emit('toggle-collapse')"
+    >
       <div class="flex min-w-0 flex-col items-center px-1 py-1">
         <span class="max-w-full truncate text-[9px] text-text-muted">{{ t('Common.制空') }}</span>
         <strong
@@ -339,7 +364,7 @@ function handlePopoverUpdate(enemyIndex: number, open: boolean): void {
     </div>
 
     <!-- Enemy list (Single) -->
-    <div v-if="!props.fleet.isUnion" class="@container/list flex flex-col gap-0.5 p-1.5">
+    <div v-if="!effectiveCollapsed && !props.fleet.isUnion" class="@container/list flex flex-col gap-0.5 p-1.5">
       <EnemyFleetRow
         v-for="(enemy, eIdx) in mainEnemies"
         :key="eIdx"
@@ -356,7 +381,7 @@ function handlePopoverUpdate(enemyIndex: number, open: boolean): void {
     </div>
 
     <!-- Enemy list (Union: main & escort) -->
-    <div v-else class="grid grid-cols-1 gap-1.5 p-1.5 @[460px]/card:grid-cols-2">
+    <div v-else-if="!effectiveCollapsed" class="grid grid-cols-1 gap-1.5 p-1.5 @[460px]/card:grid-cols-2">
       <div
         class="@container/list flex min-w-0 flex-col gap-0.5 @[460px]/card:order-2 @[460px]/card:border-l @[460px]/card:border-border-subtle/70 @[460px]/card:pl-1.5"
       >

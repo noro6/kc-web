@@ -5,9 +5,6 @@ import { useI18n } from 'vue-i18n';
 import IconDragHorizontalVariant from '~icons/mdi/drag-horizontal-variant';
 import IconPlus from '~icons/mdi/plus';
 import IconSortVariant from '~icons/mdi/sort-variant';
-import IconSync from '~icons/mdi/sync';
-import IconViewDashboardOutline from '~icons/mdi/view-dashboard-outline';
-import IconViewSequentialOutline from '~icons/mdi/view-sequential-outline';
 import type { AirCalcLayout } from '@/classes/siteSetting';
 import { useItemSlotDrag } from '@/composables/useItemSlotDrag';
 import { useAirCalcStore } from '@/stores/airCalc';
@@ -108,10 +105,9 @@ const sectionMeta = computed<Record<SectionId, { label: string; minimized: boole
   'result-content': { label: t('Result.計算結果'), minimized: setting.value.isMinimizedResult },
 }));
 
-function setLayout(next: AirCalcLayout): void {
-  if (sortMode.value) sortMode.value = false;
-  void settingStore.setAirCalcLayout(next);
-}
+watch(layout, () => {
+  sortMode.value = false;
+});
 
 function setMinimized(id: SectionId, minimized: boolean): void {
   if (id === 'description-content') void settingStore.patchSetting({ isMinimizedDescription: minimized });
@@ -207,33 +203,14 @@ function onWorkspaceDrop(e: DragEvent): void {
 
     <!-- Main workspace -->
     <template v-else>
-      <!-- Compact toolbar -->
-      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5">
+      <!-- Legacy layout toolbar (restore minimized sections & reorder) -->
+      <div
+        v-if="layout === 'legacy'"
+        class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5"
+      >
         <div class="flex flex-wrap items-center gap-1.5">
-          <!-- Layout switcher -->
-          <div class="inline-flex items-center gap-0.5 rounded-md border border-border-subtle bg-subtle p-0.5">
-            <button
-              type="button"
-              class="inline-flex h-6 cursor-pointer items-center gap-1 rounded px-2 text-[11px] font-medium transition-colors"
-              :class="layout === 'modern' ? 'bg-surface text-text-primary shadow-xs' : 'text-text-secondary hover:text-text-primary'"
-              @click="setLayout('modern')"
-            >
-              <IconViewDashboardOutline class="h-3.5 w-3.5" />
-              <span>{{ t('UI.モダン表示') }}</span>
-            </button>
-            <button
-              type="button"
-              class="inline-flex h-6 cursor-pointer items-center gap-1 rounded px-2 text-[11px] font-medium transition-colors"
-              :class="layout === 'legacy' ? 'bg-surface text-text-primary shadow-xs' : 'text-text-secondary hover:text-text-primary'"
-              @click="setLayout('legacy')"
-            >
-              <IconViewSequentialOutline class="h-3.5 w-3.5" />
-              <span>{{ t('UI.クラシック表示') }}</span>
-            </button>
-          </div>
-
-          <!-- Restore minimized section chips (legacy layout) -->
-          <template v-if="layout === 'legacy' && !sortMode">
+          <!-- Restore minimized section chips -->
+          <template v-if="!sortMode">
             <template v-for="id in DEFAULT_ORDER" :key="id">
               <UiButton
                 v-if="sectionMeta[id].minimized"
@@ -248,24 +225,17 @@ function onWorkspaceDrop(e: DragEvent): void {
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5">
-          <UiButton variant="secondary" size="sm" @click="syncDialogOpen = true">
-            <IconSync class="h-3.5 w-3.5 text-accent" />
-            <span class="hidden sm:inline">{{ t('UI.艦隊反映置換') }}</span>
+          <UiButton v-if="!sortMode" variant="secondary" size="sm" @click="startSortMode">
+            <IconSortVariant class="h-3.5 w-3.5" />
+            <span>{{ t('Common.順序入替') }}</span>
           </UiButton>
-
-          <template v-if="layout === 'legacy'">
-            <UiButton v-if="!sortMode" variant="secondary" size="sm" @click="startSortMode">
-              <IconSortVariant class="h-3.5 w-3.5" />
-              <span>{{ t('Common.順序入替') }}</span>
+          <template v-else>
+            <UiButton variant="primary" size="sm" @click="commitSortMode">
+              {{ t('Common.入替完了') }}
             </UiButton>
-            <template v-else>
-              <UiButton variant="primary" size="sm" @click="commitSortMode">
-                {{ t('Common.入替完了') }}
-              </UiButton>
-              <UiButton variant="secondary" size="sm" @click="cancelSortMode">
-                {{ t('Common.キャンセル') }}
-              </UiButton>
-            </template>
+            <UiButton variant="secondary" size="sm" @click="cancelSortMode">
+              {{ t('Common.キャンセル') }}
+            </UiButton>
           </template>
         </div>
       </div>
@@ -278,12 +248,12 @@ function onWorkspaceDrop(e: DragEvent): void {
             <CalcRemarksCard />
             <AirbaseSection @open-sync="syncDialogOpen = true" />
             <FleetSection v-if="!isDefense" @open-sync="syncDialogOpen = true" />
+            <MainResultSection v-if="!isDefense" />
           </div>
           <div class="flex min-w-0 flex-col density-gap lg:col-span-4 xl:col-span-3">
             <EnemySection />
           </div>
         </div>
-        <MainResultSection v-if="!isDefense" />
         <EditableEnemySection />
       </template>
 

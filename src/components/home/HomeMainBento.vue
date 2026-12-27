@@ -24,7 +24,7 @@ const { t } = useI18n();
         >
           <div class="bento-dots pointer-events-none absolute inset-0" aria-hidden="true"></div>
 
-          <span class="tile-icon-solid relative mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-xs">
+          <span class="tile-icon-soft relative mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border">
             <IconCalculator class="h-5 w-5" />
           </span>
 
@@ -90,14 +90,14 @@ const { t } = useI18n();
 .tile-green {
   --tile-color: oklch(0.54 0.16 150);
 }
-:global(html[data-theme-mode='dark']) .tile-green {
+html[data-theme-mode='dark'] .tile-green {
   --tile-color: oklch(0.72 0.16 150);
 }
 
 .tile-blue {
   --tile-color: oklch(0.53 0.17 252);
 }
-:global(html[data-theme-mode='dark']) .tile-blue {
+html[data-theme-mode='dark'] .tile-blue {
   --tile-color: oklch(0.71 0.15 248);
 }
 
@@ -116,14 +116,6 @@ button.bento-card:not(:disabled):hover {
     color-mix(in oklch, var(--tile-color) 20%, transparent),
     transparent 74%
   );
-}
-
-.tile-icon-solid {
-  background-color: var(--tile-color);
-  color: oklch(0.99 0 0);
-}
-:global(html[data-theme-mode='dark']) .tile-icon-solid {
-  color: oklch(0.14 0.02 150);
 }
 
 .tile-icon-soft {

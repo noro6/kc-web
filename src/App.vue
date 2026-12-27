@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { TooltipProvider } from 'reka-ui';
 import { useI18n } from 'vue-i18n';
 import AppHeader from '@/components/layout/AppHeader.vue';
 import AppSidebar from '@/components/layout/AppSidebar.vue';
@@ -11,7 +10,7 @@ import ToastContainer from '@/components/layout/ToastContainer.vue';
 import SaveDataRenameDialog from '@/components/saveData/SaveDataRenameDialog.vue';
 import SaveDataTabBar from '@/components/saveData/SaveDataTabBar.vue';
 import SiteSettingDrawer from '@/components/settings/SiteSettingDrawer.vue';
-import { UiDrawer } from '@/components/ui';
+import { UiDrawer, UiTooltipProvider } from '@/components/ui';
 import { useAppBootstrap } from '@/composables/useAppBootstrap';
 import { useGlobalShortcuts } from '@/composables/useGlobalShortcuts';
 import { useUiStore } from '@/stores/ui';
@@ -31,7 +30,7 @@ function handleToggleSidebar(): void {
 </script>
 
 <template>
-  <TooltipProvider :delay-duration="220">
+  <UiTooltipProvider :delay-duration="220">
     <div class="flex min-h-screen flex-col bg-app text-text-primary">
       <AppHeader @toggle-sidebar="handleToggleSidebar" />
 
@@ -76,5 +75,5 @@ function handleToggleSidebar(): void {
       <DisabledDbDialog />
       <ToastContainer />
     </div>
-  </TooltipProvider>
+  </UiTooltipProvider>
 </template>

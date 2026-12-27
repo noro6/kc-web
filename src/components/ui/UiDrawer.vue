@@ -63,6 +63,9 @@ const SIDE_CLASSES = {
             <IconClose class="h-4 w-4" />
           </DialogClose>
         </header>
+        <div v-if="$slots.subHeader" class="shrink-0 border-b border-border-subtle px-3 py-2">
+          <slot name="subHeader" />
+        </div>
         <div class="min-h-0 flex-1 overflow-y-auto p-3">
           <slot />
         </div>

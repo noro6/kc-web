@@ -87,7 +87,8 @@ export default class Calculator {
    */
   public static calculateMainPhase(fleet: Fleet, enemyFleet: EnemyFleet, battle: number, calcStage2 = false): void {
     const result = fleet.results[battle];
-    const airPower = enemyFleet.isUnion ? (fleet.airPower + fleet.escortAirPower) : fleet.airPower;
+    const escortAirPower = enemyFleet.isUnion ? fleet.escortAirPower : 0;
+    const airPower = fleet.airPower + escortAirPower;
     let hasSomePlane = enemyFleet.hasPlane;
     if (!hasSomePlane) {
       if (enemyFleet.isUnion) {
@@ -103,6 +104,7 @@ export default class Calculator {
     // 戦闘開始時の結果記録
     result.addRates(state);
     result.loopSumAirPower += airPower;
+    result.loopSumEscortAirPower += escortAirPower;
     result.loopSumEnemyAirPower += enemyFleet.airPower;
 
     // 結果表示戦闘かどうか

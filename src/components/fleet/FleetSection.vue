@@ -619,7 +619,7 @@ async function captureFleet(): Promise<void> {
         </div>
         <FleetUnitPanel
           :fleet="fleetInfo.fleets[0]" :index="0" :is-union="true" :union-fleet="fleetInfo.unionFleet" :admiral-lv="fleetInfo.admiralLevel"
-          :hide-info-bar="true" :hide-result-bar="true" :section-label="t('Fleet.主力艦隊')" section-tone="main" :show-unit-air-power="true" :capturing="capturing"
+          :hide-info-bar="true" :section-label="t('Fleet.主力艦隊')" section-tone="main" :show-unit-air-power="true" :capturing="capturing"
           @update:fleet="(f) => updateFleetAt(0, f)" @remove-fleet="removeFleet(0)"
           @select-ship="(si, e) => openShipPicker(0, si, e)" @open-batch-ship="openBatchShipPicker(0)"
           @open-temp-fleet="fleetClipboardTarget = 0; fleetClipboardOpen = true" @open-area-tag="areaTagTarget = 0; areaTagOpen = true"

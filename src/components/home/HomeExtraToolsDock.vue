@@ -119,42 +119,42 @@ const tools = computed<ExtraToolItem[]>(() => [
 .tile-green {
   --tile-color: oklch(0.54 0.16 150);
 }
-:global(html[data-theme-mode='dark']) .tile-green {
+html[data-theme-mode='dark'] .tile-green {
   --tile-color: oklch(0.72 0.16 150);
 }
 
 .tile-teal {
   --tile-color: oklch(0.54 0.13 186);
 }
-:global(html[data-theme-mode='dark']) .tile-teal {
+html[data-theme-mode='dark'] .tile-teal {
   --tile-color: oklch(0.73 0.13 186);
 }
 
 .tile-sky {
   --tile-color: oklch(0.55 0.15 230);
 }
-:global(html[data-theme-mode='dark']) .tile-sky {
+html[data-theme-mode='dark'] .tile-sky {
   --tile-color: oklch(0.74 0.14 228);
 }
 
 .tile-amber {
   --tile-color: oklch(0.6 0.15 68);
 }
-:global(html[data-theme-mode='dark']) .tile-amber {
+html[data-theme-mode='dark'] .tile-amber {
   --tile-color: oklch(0.77 0.15 72);
 }
 
 .tile-red {
   --tile-color: oklch(0.55 0.19 25);
 }
-:global(html[data-theme-mode='dark']) .tile-red {
+html[data-theme-mode='dark'] .tile-red {
   --tile-color: oklch(0.71 0.18 25);
 }
 
 .tile-pink {
   --tile-color: oklch(0.56 0.19 352);
 }
-:global(html[data-theme-mode='dark']) .tile-pink {
+html[data-theme-mode='dark'] .tile-pink {
   --tile-color: oklch(0.73 0.17 352);
 }
 

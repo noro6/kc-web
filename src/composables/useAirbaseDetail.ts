@@ -111,8 +111,10 @@ export function useAirbaseDetail() {
     const items = current.items.slice();
     const item = cloneItem(nextItem);
     if (item.data.id && item.fullSlot === items[slotIndex].fullSlot) {
-      // 再計算が終わるまでの一瞬、グラフが消えてちらつくのを防ぐ
-      item.slotHistogram = items[slotIndex].slotHistogram;
+      // 再計算が終わるまでの一瞬、グラフや数値が消えてちらつくのを防ぐ
+      item.slotHistogram = items[slotIndex].slotHistogram.slice();
+      item.deathRate = items[slotIndex].deathRate;
+      item.slotResult = items[slotIndex].slotResult;
     }
     items[slotIndex] = item;
     airbase.value = rebuild(current, items);

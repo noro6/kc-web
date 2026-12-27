@@ -11,6 +11,7 @@ export { default as UiTabsList } from './UiTabsList.vue';
 export { default as UiTabsTrigger } from './UiTabsTrigger.vue';
 export { default as UiTabsContent } from './UiTabsContent.vue';
 export { default as UiTooltip } from './UiTooltip.vue';
+export { default as UiTooltipProvider } from './UiTooltipProvider.vue';
 export { default as UiPopover } from './UiPopover.vue';
 export { default as UiDialog } from './UiDialog.vue';
 export { default as UiDrawer } from './UiDrawer.vue';

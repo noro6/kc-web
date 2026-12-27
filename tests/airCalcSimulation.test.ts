@@ -3,6 +3,8 @@ import { describe, it } from 'node:test';
 import AirCalcResult from '../src/classes/airCalcResult';
 import Airbase from '../src/classes/airbase/airbase';
 import AirbaseInfo from '../src/classes/airbase/airbaseInfo';
+import AntiAirCutIn from '../src/classes/aerialCombat/antiAirCutIn';
+import ShootDownInfo from '../src/classes/aerialCombat/shootDownInfo';
 import {
   applySimulationOutput,
   extractSimulationInput,
@@ -11,7 +13,7 @@ import {
 import CalcManager from '../src/classes/calcManager';
 import Calculator from '../src/classes/calculator';
 import CommonCalc from '../src/classes/commonCalc';
-import { AB_MODE, AIR_STATE, CELL_TYPE, FLEET_TYPE } from '../src/classes/const';
+import Const, { AB_MODE, AIR_STATE, CELL_TYPE, FLEET_TYPE, FORMATION } from '../src/classes/const';
 import BattleInfo from '../src/classes/enemy/battleInfo';
 import Enemy from '../src/classes/enemy/enemy';
 import EnemyFleet from '../src/classes/enemy/enemyFleet';
@@ -127,8 +129,7 @@ function makeEnemyMaster(id: number, name: string, type: number, slots: number[]
 }
 
 /**
- * 旧 CalcManager.calculate() と同じアルゴリズムでリファレンス結果を作る
- * （minSlot / maxSlot の初期化だけは、新エンジンとの比較用に毎回行う）
+ * 旧 CalcManager.calculate() を全戦闘一括計算化したリファレンス実装
  */
 function runLegacyReference(manager: CalcManager, maxCount: number): CalcManager {
   const ref: CalcManager = Object.assign(new CalcManager(), {
@@ -155,6 +156,33 @@ function runLegacyReference(manager: CalcManager, maxCount: number): CalcManager
   const fullEscortAirPower = fleet.escortAirPower;
   const battles = cloned.battleInfo.fleets;
   const battleCount = battles.length;
+
+  const enabledShips = fleet.ships.filter((v) => v.isActive && !v.isEmpty);
+  const buildTable = (formationValue: number, isUnion: boolean, isAirRaid: boolean): ShootDownInfo[] => {
+    if (formationValue === fleet.formation) {
+      if (isAirRaid) return isUnion ? fleet.unionShootDownListAirRaid : fleet.shootDownListAirRaid;
+      return isUnion ? fleet.unionShootDownList : fleet.shootDownList;
+    }
+    const formation = Const.FORMATIONS.find((v) => v.value === formationValue);
+    const list: ShootDownInfo[] = [];
+    let sum = 1;
+    let border = 0;
+    for (let i = 0; i < fleet.allAntiAirCutIn.length; i += 1) {
+      const cutIn = fleet.allAntiAirCutIn[i];
+      const rate = sum * cutIn.rate;
+      sum -= rate;
+      border += rate;
+      list.push(new ShootDownInfo(enabledShips, false, isUnion, cutIn, border, formation, isAirRaid));
+    }
+    list.push(new ShootDownInfo(enabledShips, false, isUnion, new AntiAirCutIn(), 1, formation, isAirRaid));
+    return list;
+  };
+
+  const battleTables = battles.map((ef) => (
+    ef.allPlanes.length > 0
+      ? buildTable(ef.mainFleetFormation, ef.isUnion || fleet.isUnion, ef.isAirRaidCell)
+      : null
+  ));
 
   let sumDownSlot = 0;
   let sumUsedSteels = 0;
@@ -196,17 +224,33 @@ function runLegacyReference(manager: CalcManager, maxCount: number): CalcManager
     }
   }
 
+  const origTables = {
+    shootDownList: fleet.shootDownList,
+    unionShootDownList: fleet.unionShootDownList,
+    shootDownListAirRaid: fleet.shootDownListAirRaid,
+    unionShootDownListAirRaid: fleet.unionShootDownListAirRaid,
+  };
+  const hasSupportAir = fleetInfo.fleets.some((f) => f.hasPlane);
+
   for (let count = 0; count < maxCount; count += 1) {
     for (let battle = 0; battle < battleCount; battle += 1) {
       const enemyFleet = battles[battle];
-      const isMainBattle = mainBattle === battle;
+      const table = battleTables[battle];
       Calculator.calculateAirbasePhase(airbases, enemyFleet, battle);
       sumUsedSteels += Calculator.shootDownFleetJet(fleet, enemyFleet);
-      Calculator.calculateMainPhase(fleet, enemyFleet, battle, isMainBattle);
+      if (table) {
+        Object.assign(fleet, {
+          shootDownList: table,
+          unionShootDownList: table,
+          shootDownListAirRaid: table,
+          unionShootDownListAirRaid: table,
+        });
+      }
+      Calculator.calculateMainPhase(fleet, enemyFleet, battle, table !== null);
       if (enemyFleet.isAerialCombatCell) {
         Calculator.calculateAerialCombatCellPhase(fleet, enemyFleet);
       }
-      if (isMainBattle) {
+      if (hasSupportAir) {
         Calculator.calculateAerialSupportPhase(fleetInfo.fleets, enemyFleet, battle);
       }
       if (enemyFleet.needSupply) {
@@ -250,6 +294,7 @@ function runLegacyReference(manager: CalcManager, maxCount: number): CalcManager
     fleet.airPower = fullAirPower;
     fleet.escortAirPower = fullEscortAirPower;
   }
+  Object.assign(fleet, origTables);
 
   for (let i = 0; i < airbases.length; i += 1) {
     AirCalcResult.formatResult(airbases[i].resultWave1, maxCount);
@@ -265,10 +310,10 @@ function runLegacyReference(manager: CalcManager, maxCount: number): CalcManager
   for (let i = 0; i < battleCount; i += 1) {
     AirCalcResult.formatResult(fleet.results[i], maxCount);
     fleet.results[i].isUnknownEnemyAirPower = battles[i].existUnknownEnemy;
+    fleet.results[i].avgDownSlot = sumDownSlot / maxCount;
+    fleet.results[i].avgUsedSteels = sumUsedSteels / maxCount;
   }
   fleet.mainResult = fleet.results[mainBattle];
-  fleet.mainResult.avgDownSlot = sumDownSlot / maxCount;
-  fleet.mainResult.avgUsedSteels = sumUsedSteels / maxCount;
   for (let i = 0; i < fleet.allPlanes.length; i += 1) {
     const it = fleet.allPlanes[i];
     it.slotHistories = it.slotHistories.map((v) => Math.round(v / maxCount));
@@ -280,18 +325,22 @@ function runLegacyReference(manager: CalcManager, maxCount: number): CalcManager
     const r = (100 * fleet.ships[i].allPlaneDeathRate) / maxCount;
     fleet.ships[i].allPlaneDeathRate = r >= 1 ? Math.round(r) : Math.ceil(10 * r) / 10;
   }
-  for (let i = 0; i < battles[mainBattle].allPlanes.length; i += 1) {
-    const it = battles[mainBattle].allPlanes[i].item;
-    it.slotResult = Math.round(it.slotResult / maxCount);
-    it.deathRate = (100 * it.deathRate) / maxCount;
-  }
-  for (let i = 0; i < battles[mainBattle].enemies.length; i += 1) {
-    battles[mainBattle].enemies[i].allPlaneDeathRate = Math.floor(((1000 * battles[mainBattle].enemies[i].allPlaneDeathRate) / maxCount) / 10);
+  for (let b = 0; b < battleCount; b += 1) {
+    for (let i = 0; i < battles[b].allPlanes.length; i += 1) {
+      const it = battles[b].allPlanes[i].item;
+      it.slotResult = Math.round(it.slotResult / maxCount);
+      it.deathRate = (100 * it.deathRate) / maxCount;
+    }
+    for (let i = 0; i < battles[b].enemies.length; i += 1) {
+      battles[b].enemies[i].allPlaneDeathRate = Math.floor(((1000 * battles[b].enemies[i].allPlaneDeathRate) / maxCount) / 10);
+    }
   }
   for (let i = 0; i < fleetInfo.fleets.length; i += 1) {
     const f = fleetInfo.fleets[i];
-    f.results[mainBattle].supportRates = f.results[mainBattle].supportRates.map((v) => (100 * v) / maxCount);
-    f.results[mainBattle].avgEnemySupportAirPower = f.results[mainBattle].loopSumEnemySupportAirPower / maxCount;
+    for (let b = 0; b < battleCount; b += 1) {
+      f.results[b].supportRates = f.results[b].supportRates.map((v) => (100 * v) / maxCount);
+      f.results[b].avgEnemySupportAirPower = f.results[b].loopSumEnemySupportAirPower / maxCount;
+    }
   }
   return cloned;
 }
@@ -503,33 +552,201 @@ describe('simulationRunner', () => {
           legacyMain.ships.map((s) => s.allPlaneDeathRate),
         );
 
-        // 敵結果
-        const enemyNew = mNew.battleInfo.fleets[2];
-        const enemyOld = legacy.battleInfo.fleets[2];
-        assert.deepEqual(
-          enemyNew.enemies.map((e) => e.allPlaneDeathRate),
-          enemyOld.enemies.map((e) => e.allPlaneDeathRate),
-        );
-        for (let i = 0; i < enemyOld.allPlanes.length; i += 1) {
-          assert.equal(enemyNew.allPlanes[i].item.slotResult, enemyOld.allPlanes[i].item.slotResult);
-          assert.equal(enemyNew.allPlanes[i].item.deathRate, enemyOld.allPlanes[i].item.deathRate);
-          const sum = enemyNew.allPlanes[i].item.slotHistogram.reduce((acc, v) => acc + v, 0);
-          assert.equal(sum, iterations);
+        // 敵結果（全戦闘分）
+        for (let b = 0; b < legacy.battleInfo.fleets.length; b += 1) {
+          const enemyNew = mNew.battleInfo.fleets[b];
+          const enemyOld = legacy.battleInfo.fleets[b];
+          assert.deepEqual(
+            enemyNew.enemies.map((e) => e.allPlaneDeathRate),
+            enemyOld.enemies.map((e) => e.allPlaneDeathRate),
+          );
+          for (let i = 0; i < enemyOld.allPlanes.length; i += 1) {
+            assert.equal(enemyNew.allPlanes[i].item.slotResult, enemyOld.allPlanes[i].item.slotResult);
+            assert.equal(enemyNew.allPlanes[i].item.deathRate, enemyOld.allPlanes[i].item.deathRate);
+            const sum = enemyNew.allPlanes[i].item.slotHistogram.reduce((acc, v) => acc + v, 0);
+            assert.equal(sum, iterations);
+          }
         }
 
-        // 支援結果
-        assert.deepEqual(
-          mNew.fleetInfo.fleets[2].results[2].supportRates,
-          legacy.fleetInfo.fleets[2].results[2].supportRates,
-        );
-        assert.equal(
-          mNew.fleetInfo.fleets[2].results[2].avgEnemySupportAirPower,
-          legacy.fleetInfo.fleets[2].results[2].avgEnemySupportAirPower,
-        );
+        // 支援結果（全戦闘分）
+        for (let b = 0; b < legacy.battleInfo.fleets.length; b += 1) {
+          assert.deepEqual(
+            mNew.fleetInfo.fleets[2].results[b].supportRates,
+            legacy.fleetInfo.fleets[2].results[b].supportRates,
+          );
+          assert.equal(
+            mNew.fleetInfo.fleets[2].results[b].avgEnemySupportAirPower,
+            legacy.fleetInfo.fleets[2].results[b].avgEnemySupportAirPower,
+          );
+        }
       } finally {
         Math.random = originalRandom;
       }
     });
+  });
+
+  it('mainBattle を変えても同一乱数シードなら全戦闘の結果が完全一致する', () => {
+    const originalRandom = Math.random;
+    const iterations = 500;
+    try {
+      const results = [0, 1, 2].map((mainBattle) => {
+        const manager = buildScenarioManager(6);
+        manager.mainBattle = mainBattle;
+        Math.random = createMulberry32(987654321);
+        const output = runAirCalcSimulation(extractSimulationInput(manager, iterations));
+        applySimulationOutput(manager, output);
+        return manager;
+      });
+
+      const base = results[0];
+      for (const cur of results.slice(1)) {
+        assert.deepEqual(
+          cur.fleetInfo.mainFleet.results.map((r) => r.rates),
+          base.fleetInfo.mainFleet.results.map((r) => r.rates),
+        );
+        assert.deepEqual(
+          cur.fleetInfo.mainFleet.results.map((r) => r.avgDownSlot),
+          base.fleetInfo.mainFleet.results.map((r) => r.avgDownSlot),
+        );
+        for (let b = 0; b < base.battleInfo.fleets.length; b += 1) {
+          assert.deepEqual(
+            cur.battleInfo.fleets[b].allPlanes.map((p) => p.item.slotResult),
+            base.battleInfo.fleets[b].allPlanes.map((p) => p.item.slotResult),
+          );
+          assert.deepEqual(
+            cur.battleInfo.fleets[b].allPlanes.map((p) => p.item.slotHistogram),
+            base.battleInfo.fleets[b].allPlanes.map((p) => p.item.slotHistogram),
+          );
+          assert.deepEqual(
+            cur.battleInfo.fleets[b].enemies.map((e) => e.allPlaneDeathRate),
+            base.battleInfo.fleets[b].enemies.map((e) => e.allPlaneDeathRate),
+          );
+          assert.deepEqual(
+            cur.fleetInfo.fleets[2].results[b].supportRates,
+            base.fleetInfo.fleets[2].results[b].supportRates,
+          );
+        }
+      }
+    } finally {
+      Math.random = originalRandom;
+    }
+  });
+
+  it('各マスの味方陣形が mainBattle に関わらず敵撃墜テーブルに反映される', () => {
+    const originalRandom = Math.random;
+    const iterations = 1000;
+    try {
+      const makeManager = (mainBattle: number) => {
+        const enemyFighter = makeItemMaster({ id: 1518, name: '深海艦戦', apiTypeId: 6, iconTypeId: 6, antiAir: 4 });
+        const enemyBomber = makeItemMaster({ id: 1520, name: '深海艦攻', apiTypeId: 8, iconTypeId: 8, torpedo: 14, antiAir: 4 });
+        const aaGun = makeItemMaster({ id: 52, name: '高角砲', apiTypeId: 1, iconTypeId: 16, antiAir: 12 });
+        const fighter = makeItemMaster({ id: 55, name: '紫電改二', apiTypeId: 6, iconTypeId: 6, antiAir: 10 });
+        const itemMasters = [enemyFighter, enemyBomber, aaGun, fighter];
+
+        const cv = makeShipMaster(101, '加賀改', 11, [30, 30, 30, 30], 95);
+        const dd = makeShipMaster(104, '秋月改', 2, [0, 0, 0], 116);
+        const s1 = new Ship({ master: cv, level: 99, items: [new Item({ master: fighter, slot: 30, level: 100 })] });
+        const s2 = new Ship({ master: dd, level: 99, items: [new Item({ master: aaGun, slot: 0 }), new Item({ master: aaGun, slot: 0 })] });
+        const fleet = new Fleet({ ships: [s1, s2], formation: FORMATION.LINE_AHEAD });
+        const fleetInfo = new FleetInfo({ fleets: [fleet], mainFleetIndex: 0 });
+
+        const enemyCvMaster = makeEnemyMaster(1601, '空母ヲ級改', 11, [32, 32], [1518, 1520], 80);
+        const makeBattle = (mainFleetFormation: number) => new EnemyFleet({
+          cellType: CELL_TYPE.NORMAL,
+          formation: FORMATION.LINE_AHEAD,
+          mainFleetFormation,
+          enemies: [Enemy.createEnemyFromMasterId(1601, false, [enemyCvMaster], itemMasters)],
+        });
+
+        const manager = new CalcManager();
+        manager.fleetInfo = fleetInfo;
+        manager.battleInfo = new BattleInfo({
+          battleCount: 2,
+          fleets: [makeBattle(FORMATION.DIAMOND), makeBattle(FORMATION.LINE_AHEAD)],
+        });
+        manager.mainBattle = mainBattle;
+        return manager;
+      };
+
+      const m0 = makeManager(0);
+      Math.random = createMulberry32(424242);
+      applySimulationOutput(m0, runAirCalcSimulation(extractSimulationInput(m0, iterations)));
+
+      const m1 = makeManager(1);
+      Math.random = createMulberry32(424242);
+      applySimulationOutput(m1, runAirCalcSimulation(extractSimulationInput(m1, iterations)));
+
+      const diamondRemaining = m1.battleInfo.fleets[0].allPlanes[1].item.slotResult;
+      const lineAheadRemaining = m1.battleInfo.fleets[1].allPlanes[1].item.slotResult;
+      assert.ok(diamondRemaining < lineAheadRemaining, `expected diamond (${diamondRemaining}) < lineAhead (${lineAheadRemaining})`);
+      assert.equal(m0.battleInfo.fleets[0].allPlanes[1].item.slotResult, diamondRemaining);
+      assert.equal(m0.battleInfo.fleets[1].allPlanes[1].item.slotResult, lineAheadRemaining);
+    } finally {
+      Math.random = originalRandom;
+    }
+  });
+
+  it('道中航空戦マスでも 1 回目の敵撃墜が反映され、2 回目航空戦が撃墜後の敵制空値で計算される', () => {
+    const originalRandom = Math.random;
+    const iterations = 1000;
+    try {
+      const makeManager = (mainBattle: number) => {
+        const fighter = makeItemMaster({ id: 55, name: '紫電改二', apiTypeId: 6, iconTypeId: 6, antiAir: 12 });
+        const bomber = makeItemMaster({ id: 60, name: '流星改', apiTypeId: 8, iconTypeId: 8, torpedo: 12, antiAir: 2 });
+        const enemyFighter = makeItemMaster({ id: 1518, name: '深海艦戦', apiTypeId: 6, iconTypeId: 6, antiAir: 6 });
+        const enemyBomber = makeItemMaster({ id: 1520, name: '深海艦攻', apiTypeId: 8, iconTypeId: 8, torpedo: 12, antiAir: 2 });
+        const itemMasters = [fighter, bomber, enemyFighter, enemyBomber];
+
+        const cv = makeShipMaster(101, '加賀改', 11, [40, 40, 40], 90);
+        const ship = new Ship({
+          master: cv,
+          level: 99,
+          items: [
+            new Item({ master: fighter, slot: 40, level: 100 }),
+            new Item({ master: fighter, slot: 40, level: 100 }),
+            new Item({ master: bomber, slot: 40, level: 100 }),
+          ],
+        });
+        const fleetInfo = new FleetInfo({ fleets: [new Fleet({ ships: [ship], formation: FORMATION.DIAMOND })], mainFleetIndex: 0 });
+        const enemyCvMaster = makeEnemyMaster(1601, '空母ヲ級改', 11, [32, 32], [1518, 1520], 90);
+        const makeBattle = (cellType: number) => new EnemyFleet({
+          cellType,
+          formation: FORMATION.DIAMOND,
+          mainFleetFormation: FORMATION.DIAMOND,
+          enemies: [Enemy.createEnemyFromMasterId(1601, false, [enemyCvMaster], itemMasters)],
+        });
+
+        const manager = new CalcManager();
+        manager.fleetInfo = fleetInfo;
+        manager.battleInfo = new BattleInfo({
+          battleCount: 2,
+          fleets: [makeBattle(CELL_TYPE.AERIAL_COMBAT), makeBattle(CELL_TYPE.NORMAL)],
+        });
+        manager.mainBattle = mainBattle;
+        return manager;
+      };
+
+      const mMain0 = makeManager(0);
+      Math.random = createMulberry32(777777);
+      applySimulationOutput(mMain0, runAirCalcSimulation(extractSimulationInput(mMain0, iterations)));
+
+      const mMain1 = makeManager(1);
+      Math.random = createMulberry32(777777);
+      applySimulationOutput(mMain1, runAirCalcSimulation(extractSimulationInput(mMain1, iterations)));
+
+      const enemyPlane = mMain1.battleInfo.fleets[0].allPlanes[0].item;
+      assert.ok(enemyPlane.slotResult < enemyPlane.fullSlot);
+      assert.deepEqual(
+        mMain1.fleetInfo.mainFleet.allPlanes.map((p) => p.slotHistories),
+        mMain0.fleetInfo.mainFleet.allPlanes.map((p) => p.slotHistories),
+      );
+      assert.deepEqual(
+        mMain1.fleetInfo.mainFleet.allPlanes.map((p) => p.slotResult),
+        mMain0.fleetInfo.mainFleet.allPlanes.map((p) => p.slotResult),
+      );
+    } finally {
+      Math.random = originalRandom;
+    }
   });
 
   it('防空通常・重爆・超重爆モードを正しく計算できる', () => {
@@ -598,5 +815,41 @@ describe('simulationRunner', () => {
     console.log(`[benchmark] 100,000 iterations (3 battles + 2 airbases + union): ${output.durationMs.toFixed(1)} ms`);
     assert.ok(output.durationMs >= 0);
     assert.equal(manager.fleetInfo.mainFleet.mainResult.rates.length, 6);
+  });
+
+  it('7 戦（うち 4 戦敵機あり）× 10,000 回シミュレーションが高速に完走する', () => {
+    const base = buildScenarioManager();
+    const enemyBattle = base.battleInfo.fleets[0];
+    const emptyBattle = new EnemyFleet({
+      cellType: CELL_TYPE.NORMAL,
+      formation: FORMATION.LINE_AHEAD,
+      mainFleetFormation: FORMATION.LINE_AHEAD,
+      enemies: [],
+    });
+    const cloneBattle = (ef: EnemyFleet, mainFleetFormation: number) => new EnemyFleet({
+      fleet: ef,
+      mainFleetFormation,
+    });
+    base.battleInfo = new BattleInfo({
+      battleCount: 7,
+      fleets: [
+        cloneBattle(enemyBattle, FORMATION.DIAMOND),
+        emptyBattle,
+        cloneBattle(enemyBattle, FORMATION.LINE_AHEAD),
+        emptyBattle,
+        cloneBattle(enemyBattle, FORMATION.DIAMOND),
+        emptyBattle,
+        cloneBattle(enemyBattle, FORMATION.LINE_AHEAD),
+      ],
+    });
+    base.mainBattle = 6;
+
+    const input = extractSimulationInput(base, 10000);
+    const output = runAirCalcSimulation(input);
+    assert.equal(output.mode, 'normal');
+    applySimulationOutput(base, output);
+    console.log(`[benchmark] 10,000 iterations (7 battles / 4 with planes + 2 airbases + union): ${output.durationMs.toFixed(1)} ms`);
+    assert.equal(output.battleEnemies.length, 7);
+    assert.equal(base.fleetInfo.mainFleet.results.length, 7);
   });
 });

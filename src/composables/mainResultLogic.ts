@@ -1,7 +1,7 @@
 import type AirCalcResult from '@/classes/airCalcResult';
 import type Airbase from '@/classes/airbase/airbase';
 import CommonCalc from '@/classes/commonCalc';
-import { AB_MODE, SUPPORT_TYPE } from '@/classes/const';
+import { AB_MODE, AIR_STATE, SUPPORT_TYPE } from '@/classes/const';
 import type EnemyFleet from '@/classes/enemy/enemyFleet';
 import type FleetInfo from '@/classes/fleet/fleetInfo';
 import type Ship from '@/classes/fleet/ship';
@@ -21,7 +21,10 @@ export interface AirbaseWaveRow {
   text: string;
   result: AirCalcResult;
   baseIndex: number;
+  wave: 1 | 2;
 }
+
+export type AirStateBadgeVariant = 'as-plus' | 'as' | 'ap' | 'ad' | 'ai' | 'neutral';
 
 export interface SupportFleetRow {
   number: number;
@@ -29,8 +32,160 @@ export interface SupportFleetRow {
   airPower: number;
   aswAirPower: number;
   enemyAirPower: string;
+  avgEnemyAirPower: number;
+  enemyBorders: number[];
   rates: number[];
   isMainFleet: boolean;
+  hasAirOrAswSupport: boolean;
+}
+
+export function getAirStateBadgeVariant(stateVal: number): AirStateBadgeVariant {
+  if (stateVal === AIR_STATE.KAKUHO) return 'as-plus';
+  if (stateVal === AIR_STATE.YUSEI) return 'as';
+  if (stateVal === AIR_STATE.KINKO) return 'ap';
+  if (stateVal === AIR_STATE.RESSEI) return 'ad';
+  if (stateVal === AIR_STATE.SOSHITSU) return 'ai';
+  return 'neutral';
+}
+
+export function getDeathRateSeverity(rate: number): 0 | 1 | 2 | 3 {
+  if (rate <= 0) return 0;
+  if (rate < 10) return 1;
+  if (rate < 30) return 2;
+  return 3;
+}
+
+export function calcRemainingRatio(remaining: number, initial: number): number {
+  if (initial <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.round((remaining / initial) * 100)));
+}
+
+export interface SlotRangeSummary {
+  fullSlot: number;
+  avg: number;
+  min: number;
+  p10: number;
+  median: number;
+  p90: number;
+  max: number;
+  hasDistribution: boolean;
+  /** 0..100 の位置（%、小数第 1 位丸め） */
+  minPct: number;
+  p10Pct: number;
+  avgPct: number;
+  p90Pct: number;
+  maxPct: number;
+}
+
+function clampValue(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function toSlotPct(value: number, fullSlot: number): number {
+  if (fullSlot <= 0) return 0;
+  return Math.round(clampValue((value / fullSlot) * 100, 0, 100) * 10) / 10;
+}
+
+export function computeSlotRangeSummary(
+  histogram: readonly number[] | undefined,
+  fullSlot: number,
+  avg: number,
+  fallbackMin?: number,
+  fallbackMax?: number,
+): SlotRangeSummary {
+  if (fullSlot <= 0) {
+    return {
+      fullSlot: 0,
+      avg: 0,
+      min: 0,
+      p10: 0,
+      median: 0,
+      p90: 0,
+      max: 0,
+      hasDistribution: false,
+      minPct: 0,
+      p10Pct: 0,
+      avgPct: 0,
+      p90Pct: 0,
+      maxPct: 0,
+    };
+  }
+
+  let total = 0;
+  let min = fullSlot;
+  let max = 0;
+  if (histogram) {
+    for (let slot = 0; slot < histogram.length; slot += 1) {
+      const count = histogram[slot] ?? 0;
+      if (count > 0) {
+        total += count;
+        if (slot < min) min = slot;
+        if (slot > max) max = slot;
+      }
+    }
+  }
+
+  let p10: number;
+  let median: number;
+  let p90: number;
+  let hasDistribution: boolean;
+  const clampedAvg = clampValue(avg, 0, fullSlot);
+
+  if (total > 0 && histogram) {
+    const pickQuantile = (q: number): number => {
+      const threshold = total * q;
+      let cumulative = 0;
+      for (let slot = 0; slot < histogram.length; slot += 1) {
+        const count = histogram[slot] ?? 0;
+        if (count > 0) {
+          cumulative += count;
+          if (cumulative >= threshold) return slot;
+        }
+      }
+      return max;
+    };
+    p10 = pickQuantile(0.1);
+    median = pickQuantile(0.5);
+    p90 = pickQuantile(0.9);
+    hasDistribution = true;
+  } else {
+    min = fallbackMin !== undefined ? clampValue(fallbackMin, 0, fullSlot) : clampedAvg;
+    max = fallbackMax !== undefined ? clampValue(fallbackMax, min, fullSlot) : clampedAvg;
+    p10 = min;
+    median = clampedAvg;
+    p90 = max;
+    hasDistribution = false;
+  }
+
+  return {
+    fullSlot,
+    avg: clampedAvg,
+    min,
+    p10,
+    median,
+    p90,
+    max,
+    hasDistribution,
+    minPct: toSlotPct(min, fullSlot),
+    p10Pct: toSlotPct(p10, fullSlot),
+    avgPct: toSlotPct(clampedAvg, fullSlot),
+    p90Pct: toSlotPct(p90, fullSlot),
+    maxPct: toSlotPct(max, fullSlot),
+  };
+}
+
+export function getDominantRateIndex(rates: readonly number[]): number {
+  let maxVal = 0;
+  let maxIdx = -1;
+  const len = Math.min(rates.length, 5);
+  for (let i = 0; i < len; i += 1) {
+    const val = rates[i] ?? 0;
+    if (val > maxVal) {
+      maxVal = val;
+      maxIdx = i;
+    }
+  }
+  return maxIdx;
 }
 
 export function getFuelWarningLevel(value: number): 0 | 1 | 2 | 3 | 4 | 5 {
@@ -142,10 +297,10 @@ export function buildAirbaseWaveResults(
     const ab = airbases[i];
     if (ab.mode !== AB_MODE.BATTLE) continue;
     if (ab.battleTarget[0] === battleIndex) {
-      rows.push({ text: formatLabel(i + 1, 1), result: ab.resultWave1, baseIndex: i });
+      rows.push({ text: formatLabel(i + 1, 1), result: ab.resultWave1, baseIndex: i, wave: 1 });
     }
     if (ab.battleTarget[1] === battleIndex) {
-      rows.push({ text: formatLabel(i + 1, 2), result: ab.resultWave2, baseIndex: i });
+      rows.push({ text: formatLabel(i + 1, 2), result: ab.resultWave2, baseIndex: i, wave: 2 });
     }
   }
   return rows;
@@ -157,6 +312,7 @@ export function buildSupportFleetRows(
   enemyFleet: EnemyFleet | undefined,
   translateSupportType: (key: string) => string,
   disabledAswText: string,
+  battleIndex?: number,
 ): SupportFleetRow[] {
   const rows: SupportFleetRow[] = [];
   const mainIndex = fleetInfo.mainFleetIndex;
@@ -166,11 +322,14 @@ export function buildSupportFleetRows(
     const isMainFleet = i === mainIndex || (fleetInfo.isUnion && mainIndex <= 1 && i <= 1);
     const types = fleet.supportTypes;
     const needResult = types.includes(SUPPORT_TYPE.AIRSTRIKE) || types.includes(SUPPORT_TYPE.ANTI_SUBMARINE);
-    const result = fleet.results.find((v) => v.supportRates.some((w) => w > 0));
+    const result = battleIndex !== undefined
+      ? fleet.results[battleIndex]
+      : fleet.results.find((v) => v.supportRates.some((w) => w > 0));
 
     let rates = needResult && result ? result.supportRates.map((v) => Math.round(10 * v) / 10) : [0, 0, 0, 0, 0];
     const avg = needResult && result ? Math.round(result.avgEnemySupportAirPower) : 0;
-    let enemyAirPower = avg ? `${avg}（ ${CommonCalc.getAirStatusBorder(avg).slice(0, 4).join(' / ')} ）` : '';
+    const enemyBorders = avg ? CommonCalc.getAirStatusBorder(avg).slice(0, 4) : [];
+    let enemyAirPower = avg ? `${avg}（ ${enemyBorders.join(' / ')} ）` : '';
 
     if (enemyFleet && !enemyFleet.isAswSupportCell && types.length === 1 && fleet.enabledAswSupport) {
       enemyAirPower = disabledAswText;
@@ -183,8 +342,11 @@ export function buildSupportFleetRows(
       airPower: fleet.supportAirPower,
       aswAirPower: fleet.supportAswAirPower,
       enemyAirPower,
+      avgEnemyAirPower: enemyFleet && !enemyFleet.isAswSupportCell && types.length === 1 && fleet.enabledAswSupport ? 0 : avg,
+      enemyBorders: enemyFleet && !enemyFleet.isAswSupportCell && types.length === 1 && fleet.enabledAswSupport ? [] : enemyBorders,
       rates: rates.slice(0, 5),
       isMainFleet,
+      hasAirOrAswSupport: needResult,
     });
   }
 

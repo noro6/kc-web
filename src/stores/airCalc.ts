@@ -6,6 +6,7 @@ import {
   applySimulationOutput,
   extractSimulationInput,
 } from '@/classes/aerialCombat/simulationRunner';
+import AirCalcResult from '@/classes/airCalcResult';
 import type Airbase from '@/classes/airbase/airbase';
 import AirbaseInfo from '@/classes/airbase/airbaseInfo';
 import CalcManager from '@/classes/calcManager';
@@ -28,6 +29,14 @@ import {
 } from '@/composables/enemyMutations';
 import i18n from '@/i18n';
 import { airCalcWorkerClient } from '@/lib/airCalcWorkerClient';
+import {
+  carryOverAirbaseResults,
+  carryOverBattleResults,
+  carryOverCalcManagerResults,
+  carryOverFleetResults,
+  hasAirCalcResult,
+  resetCalcManagerResults,
+} from './airCalcResultCarryOver';
 import { useMasterStore } from './master';
 import { useSaveDataStore } from './saveData';
 import { useSettingStore } from './setting';
@@ -78,23 +87,86 @@ export function renewFleetReferences(info: FleetInfo): FleetInfo {
 }
 
 /**
- * 計算結果は既存インスタンスへ書き戻されるため、敵艦隊・敵艦の参照も浅く複製して下流の computed / props へ通知する。
+ * 計算結果は既存インスタンスへ書き戻されるため、敵艦隊・敵艦・装備の参照も浅く複製して下流の computed / props へ通知する。
  */
 export function renewBattleReferences(info: BattleInfo): BattleInfo {
   const cloneEnemyFleet = (fleet: EnemyFleet): EnemyFleet => {
+    // allPlanes[].item は enemies[].items と同じインスタンスを指し、次回の計算結果はそこへ書き戻される。
+    // 複製後も対応を保たないと、2 回目以降の計算結果が敵艦側の装備へ反映されなくなる
+    const renewedItems = new Map<Item, Item>();
+    const renewItem = (item: Item): Item => {
+      const next = clone(item);
+      renewedItems.set(item, next);
+      return next;
+    };
+    const pickItem = (item: Item): Item => renewedItems.get(item) ?? item;
+
     // mainEnemies / escortEnemies は enemies と同じインスタンスを指すため、複製後も対応を保つ
-    const renewed = new Map(fleet.enemies.map((enemy) => [enemy, clone(enemy)]));
+    const renewed = new Map(fleet.enemies.map((enemy) => [
+      enemy,
+      Object.assign(clone(enemy), {
+        items: enemy.items.map(renewItem),
+        exItem: renewItem(enemy.exItem),
+      }),
+    ]));
     const pick = (enemy: Enemy): Enemy => renewed.get(enemy) ?? enemy;
     return Object.assign(clone(fleet), {
       enemies: fleet.enemies.map(pick),
       mainEnemies: fleet.mainEnemies.map(pick),
       escortEnemies: fleet.escortEnemies.map(pick),
+      allPlanes: fleet.allPlanes.map((p) => ({
+        enemyIndex: p.enemyIndex,
+        item: pickItem(p.item),
+      })),
     });
   };
   return Object.assign(clone(info), {
     fleets: info.fleets.map(cloneEnemyFleet),
     airRaidFleet: cloneEnemyFleet(info.airRaidFleet),
   });
+}
+
+/**
+ * 戦闘タブ切替時に計算済み結果（results / mainResult / allPlaneDeathRate）を保ったまま
+ * 艦隊の陣形と参照だけを切り替える。
+ */
+export function switchMainBattleFleetInfo(
+  prevInfo: FleetInfo,
+  formation: number,
+  mainBattle: number,
+): FleetInfo {
+  if (formation !== prevInfo.mainFleet.formation) {
+    const nextInfo = FleetInfo.getInfoWithChangedFormation(prevInfo, formation);
+    for (let i = 0; i < nextInfo.fleets.length; i += 1) {
+      const prevFleet = prevInfo.fleets[i];
+      const nextFleet = nextInfo.fleets[i];
+      if (!prevFleet || !nextFleet) continue;
+      nextFleet.results = prevFleet.results.slice();
+      nextFleet.mainResult = nextFleet.results[mainBattle] ?? new AirCalcResult();
+      for (let j = 0; j < nextFleet.ships.length; j += 1) {
+        if (prevFleet.ships[j]) {
+          nextFleet.ships[j].allPlaneDeathRate = prevFleet.ships[j].allPlaneDeathRate;
+        }
+      }
+    }
+    if (nextInfo.unionFleet && prevInfo.unionFleet) {
+      nextInfo.unionFleet.results = prevInfo.unionFleet.results.slice();
+      nextInfo.unionFleet.mainResult = nextInfo.unionFleet.results[mainBattle] ?? new AirCalcResult();
+    }
+    return nextInfo;
+  }
+
+  const fleets = prevInfo.fleets.map((fleet) => Object.assign(clone(fleet), {
+    results: fleet.results.slice(),
+    mainResult: fleet.results[mainBattle] ?? new AirCalcResult(),
+  }));
+  const unionFleet = prevInfo.unionFleet
+    ? Object.assign(clone(prevInfo.unionFleet), {
+      results: prevInfo.unionFleet.results.slice(),
+      mainResult: prevInfo.unionFleet.results[mainBattle] ?? new AirCalcResult(),
+    })
+    : undefined;
+  return Object.assign(clone(prevInfo), { fleets, unionFleet });
 }
 
 export const useAirCalcStore = defineStore('airCalc', () => {
@@ -272,6 +344,7 @@ export const useAirCalcStore = defineStore('airCalc', () => {
       saveDataStore.seedDeckHistory(deckId, manager, Boolean(options?.forceReloadFromRecord));
     }
 
+    resetCalcManagerResults(manager);
     replaceManager(manager);
     await runCalculation({ recordHistory: false });
   }
@@ -307,8 +380,9 @@ export const useAirCalcStore = defineStore('airCalc', () => {
     next: AirbaseInfo,
     options?: { recordHistory?: boolean },
   ): Promise<void> {
-    calcManager.value.airbaseInfo = next;
-    calcManager.value.isDefense = next.isDefense;
+    const resolved = carryOverAirbaseResults(calcManager.value.airbaseInfo, next);
+    calcManager.value.airbaseInfo = resolved;
+    calcManager.value.isDefense = resolved.isDefense;
     bumpRevision();
     await runCalculation({ recordHistory: options?.recordHistory ?? true });
   }
@@ -317,6 +391,12 @@ export const useAirCalcStore = defineStore('airCalc', () => {
     next: FleetInfo,
     options?: { recordHistory?: boolean },
   ): Promise<void> {
+    carryOverFleetResults(
+      calcManager.value.fleetInfo,
+      next,
+      calcManager.value.mainBattle,
+      calcManager.value.battleInfo.fleets.length,
+    );
     calcManager.value.fleetInfo = next;
     bumpRevision();
     await runCalculation({ recordHistory: options?.recordHistory ?? true });
@@ -326,28 +406,49 @@ export const useAirCalcStore = defineStore('airCalc', () => {
     next: BattleInfo,
     options?: { recordHistory?: boolean; setDefense?: boolean },
   ): Promise<void> {
-    const prevLength = calcManager.value.battleInfo.fleets.length;
+    const prevBattle = calcManager.value.battleInfo;
+    const prevAirbase = calcManager.value.airbaseInfo;
+    const prevFleet = calcManager.value.fleetInfo;
+    const prevLength = prevBattle.fleets.length;
+
+    carryOverBattleResults(prevBattle, next);
     calcManager.value.battleInfo = next;
     if (options?.setDefense !== undefined) {
       calcManager.value.isDefense = options.setDefense;
     }
     const clampedAirbase = clampAirbaseTargetsForBattleCount(
-      calcManager.value.airbaseInfo,
+      prevAirbase,
       next.battleCount,
     );
-    calcManager.value.airbaseInfo = options?.setDefense !== undefined
+    const nextAirbase = options?.setDefense !== undefined
       ? new AirbaseInfo({ info: clampedAirbase, isDefense: options.setDefense })
       : clampedAirbase;
-    if (next.fleets.length !== prevLength) {
+    calcManager.value.airbaseInfo = carryOverAirbaseResults(prevAirbase, nextAirbase, {
+      prevAirRaidCellType: prevBattle.airRaidFleet.cellType,
+      nextAirRaidCellType: next.airRaidFleet.cellType,
+    });
+
+    const battleLengthChanged = next.fleets.length !== prevLength;
+    if (battleLengthChanged) {
       calcManager.value.mainBattle = Math.max(0, next.fleets.length - 1);
     }
     // 海域展開や主戦の移動で変わった味方陣形を計算側の艦隊にも反映する（表示と計算のずれ防止）
     const formation = next.fleets[calcManager.value.mainBattle]?.mainFleetFormation;
-    if (formation && formation !== calcManager.value.fleetInfo.mainFleet.formation) {
-      calcManager.value.fleetInfo = FleetInfo.getInfoWithChangedFormation(
-        calcManager.value.fleetInfo,
-        formation,
-      );
+    if (formation && formation !== prevFleet.mainFleet.formation) {
+      const nextFleet = FleetInfo.getInfoWithChangedFormation(prevFleet, formation);
+      carryOverFleetResults(prevFleet, nextFleet, calcManager.value.mainBattle, next.fleets.length);
+      calcManager.value.fleetInfo = nextFleet;
+    } else if (battleLengthChanged) {
+      const { mainFleet, fleets } = calcManager.value.fleetInfo;
+      const candidate = mainFleet.results[calcManager.value.mainBattle];
+      if (hasAirCalcResult(candidate)) {
+        mainFleet.mainResult = candidate;
+      }
+      for (let i = 0; i < fleets.length; i += 1) {
+        if (fleets[i] !== mainFleet && fleets[i].results.length > next.fleets.length) {
+          fleets[i].results = fleets[i].results.slice(0, next.fleets.length);
+        }
+      }
     }
     bumpRevision();
     await runCalculation({ recordHistory: options?.recordHistory ?? true });
@@ -359,6 +460,7 @@ export const useAirCalcStore = defineStore('airCalc', () => {
   ): Promise<void> {
     const res = replaceEnemyMasterInBattleInfo(calcManager.value.battleInfo, enemyMaster, items);
     if (!res.updated) return;
+    carryOverBattleResults(calcManager.value.battleInfo, res.battleInfo);
     calcManager.value.battleInfo = res.battleInfo;
     bumpRevision();
     await runCalculation({ recordHistory: false });
@@ -367,26 +469,33 @@ export const useAirCalcStore = defineStore('airCalc', () => {
   async function setMainBattle(index: number): Promise<void> {
     const fleets = calcManager.value.battleInfo.fleets;
     if (index < 0 || index >= fleets.length) return;
+    if (index === calcManager.value.mainBattle) return;
     calcManager.value.mainBattle = index;
     const formation = fleets[index].mainFleetFormation;
-    calcManager.value.fleetInfo = FleetInfo.getInfoWithChangedFormation(
+    calcManager.value.fleetInfo = switchMainBattleFleetInfo(
       calcManager.value.fleetInfo,
       formation,
+      index,
     );
     bumpRevision();
-    await runCalculation({ recordHistory: false });
   }
 
   async function changeFormation(formation: number): Promise<void> {
     const manager = calcManager.value;
     const index = manager.mainBattle;
     const targetFleet = manager.battleInfo.fleets[index];
-    if (!targetFleet) return;
+    if (!targetFleet || targetFleet.mainFleetFormation === formation) return;
 
-    const nextEnemyFleets = manager.battleInfo.fleets.slice();
+    const prevBattle = manager.battleInfo;
+    const prevFleet = manager.fleetInfo;
+    const nextEnemyFleets = prevBattle.fleets.slice();
     nextEnemyFleets[index] = new EnemyFleet({ fleet: targetFleet, mainFleetFormation: formation });
-    manager.battleInfo = new BattleInfo({ info: manager.battleInfo, fleets: nextEnemyFleets });
-    manager.fleetInfo = FleetInfo.getInfoWithChangedFormation(manager.fleetInfo, formation);
+    const nextBattle = new BattleInfo({ info: prevBattle, fleets: nextEnemyFleets });
+    carryOverBattleResults(prevBattle, nextBattle);
+    const nextFleet = FleetInfo.getInfoWithChangedFormation(prevFleet, formation);
+    carryOverFleetResults(prevFleet, nextFleet, index, nextBattle.fleets.length);
+    manager.battleInfo = nextBattle;
+    manager.fleetInfo = nextFleet;
     bumpRevision();
     await runCalculation({ recordHistory: true });
   }
@@ -415,7 +524,13 @@ export const useAirCalcStore = defineStore('airCalc', () => {
       toEmpty,
       options.ignoreItem,
     );
-    calcManager.value.airbaseInfo = result.airbaseInfo;
+    calcManager.value.airbaseInfo = carryOverAirbaseResults(calcManager.value.airbaseInfo, result.airbaseInfo);
+    carryOverFleetResults(
+      calcManager.value.fleetInfo,
+      result.fleetInfo,
+      calcManager.value.mainBattle,
+      calcManager.value.battleInfo.fleets.length,
+    );
     calcManager.value.fleetInfo = result.fleetInfo;
     bumpRevision();
     await runCalculation({ recordHistory: true });
@@ -429,6 +544,7 @@ export const useAirCalcStore = defineStore('airCalc', () => {
       await loadDeck(deckId);
       return true;
     }
+    carryOverCalcManagerResults(calcManager.value, restored);
     replaceManager(restored);
     await runCalculation({ recordHistory: false });
     return true;

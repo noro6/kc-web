@@ -7,6 +7,14 @@ import { assetUrl } from '@/lib/utils';
 import { useSettingStore } from '@/stores/setting';
 import { UiButton, UiPopover } from '@/components/ui';
 
+interface Props {
+  hideTitle?: boolean;
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  hideTitle: false,
+});
+
 const { t } = useI18n();
 const settingStore = useSettingStore();
 
@@ -51,7 +59,7 @@ function setPopoverOpen(key: string, open: boolean): void {
 
 <template>
   <div class="flex flex-col gap-2">
-    <div class="text-[11px] font-medium text-text-secondary">
+    <div v-if="!props.hideTitle" class="text-[11px] font-medium text-text-secondary">
       {{ t('Setting.装備選択時のデフォルト熟練度') }}
     </div>
 

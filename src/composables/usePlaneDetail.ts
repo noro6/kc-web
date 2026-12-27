@@ -170,9 +170,12 @@ export function usePlaneDetail() {
       activeFleetIndex = target.fleetIndex;
       activeShipIndex = target.shipIndex;
       defenseIndex.value = Math.max(0, workingManager.battleInfo.fleets.length - 1);
+      workingManager.mainBattle = defenseIndex.value;
+      workingManager.fleetInfo.mainFleet.mainResult = (
+        workingManager.fleetInfo.mainFleet.results[defenseIndex.value] ?? new AirCalcResult()
+      );
       syncRefsFromManager();
-      if (isStale || source.mainBattle !== defenseIndex.value) {
-        workingManager.mainBattle = defenseIndex.value;
+      if (isStale) {
         void recalculate();
       }
     } else if (target.kind === 'airbase') {
@@ -189,8 +192,7 @@ export function usePlaneDetail() {
       activeEnemyIndex = target.enemyIndex;
       defenseIndex.value = 0;
       syncRefsFromManager();
-      if (isStale || source.mainBattle !== target.battleIndex) {
-        workingManager.mainBattle = target.battleIndex;
+      if (isStale) {
         void recalculate();
       }
     }
@@ -220,6 +222,10 @@ export function usePlaneDetail() {
       const items = current.items.slice();
       if (item.data.id && item.fullSlot === items[slotIndex]?.fullSlot) {
         item.slotHistogram = items[slotIndex].slotHistogram.slice();
+        item.deathRate = items[slotIndex].deathRate;
+        item.slotResult = items[slotIndex].slotResult;
+        item.minSlot = items[slotIndex].minSlot;
+        item.maxSlot = items[slotIndex].maxSlot;
       }
       items[slotIndex] = item;
       const next = new Airbase({ airbase: current, items, mode: activeAirbaseMode });
@@ -235,6 +241,10 @@ export function usePlaneDetail() {
       const items = current.items.slice();
       if (item.data.id && item.fullSlot === items[slotIndex]?.fullSlot) {
         item.slotHistogram = items[slotIndex].slotHistogram.slice();
+        item.deathRate = items[slotIndex].deathRate;
+        item.slotResult = items[slotIndex].slotResult;
+        item.minSlot = items[slotIndex].minSlot;
+        item.maxSlot = items[slotIndex].maxSlot;
       }
       items[slotIndex] = item;
       const nextShip = new Ship({ ship: current, items });

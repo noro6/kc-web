@@ -2,13 +2,16 @@ import Const from './const';
 
 export default class AirCalcResult {
   /** 制空状態（複数ある場合は一番確率が高いやつ） */
-  public airState: { text: string; value: number; color: string; } = Const.AIR_STATUS[Const.AIR_STATUS.length - 1];
+  public airState: { text: string; value: number; color: string; } = { ...Const.AIR_STATUS[Const.AIR_STATUS.length - 1] };
 
   /** 制空状態テキスト */
   public airStateText = '';
 
   /** 制空ゲージバーの長さ */
   public airStateBarWidth = 0;
+
+  /** 主力艦隊（第1艦隊）のみの制空ゲージバー長さ */
+  public mainAirStateBarWidth = 0;
 
   /** 各制空状態の割合 */
   public rates = [0, 0, 0, 0, 0, 0];
@@ -19,6 +22,9 @@ export default class AirCalcResult {
   /** 計算処理ループ中の表示戦闘での制空値記録用 */
   public loopSumAirPower = 0;
 
+  /** 計算処理ループ中の表示戦闘での随伴艦隊寄与制空値記録用 */
+  public loopSumEscortAirPower = 0;
+
   /** 計算処理ループ中の表示戦闘での敵制空値記録用 */
   public loopSumEnemyAirPower = 0;
 
@@ -27,6 +33,9 @@ export default class AirCalcResult {
 
   /** 表示戦闘での平均制空値 */
   public avgAirPower = 0;
+
+  /** 表示戦闘での随伴艦隊寄与平均制空値 */
+  public avgEscortAirPower = 0;
 
   /** 表示戦闘での敵制空値平均 */
   public avgEnemyAirPower = 0;
@@ -59,25 +68,44 @@ export default class AirCalcResult {
     result.avgEnemyAirPower = Math.round(result.loopSumEnemyAirPower / maxCount);
     const [b0, b1, b2, b3] = AirCalcResult.getBorders(result.avgEnemyAirPower);
 
-    if (b0 <= 0) {
-      // 敵制空値がない場合は確保固定
-      result.airStateBarWidth = 100;
-    } else if (result.avgAirPower >= b0) {
-      result.airStateBarWidth = (result.avgAirPower / b0) * 100 * 0.9;
-    } else if (result.avgAirPower >= b1) {
-      result.airStateBarWidth = (result.avgAirPower / b0) * 100 * 0.9;
-    } else if (result.avgAirPower >= b2) {
-      result.airStateBarWidth = (result.avgAirPower / b1) * 100 * 0.45;
-    } else if (result.avgAirPower >= b3) {
-      result.airStateBarWidth = (result.avgAirPower / b2) * 100 * 0.2;
+    result.airStateBarWidth = AirCalcResult.calcBarWidth(result.avgAirPower, b0, b1, b2, b3);
+    result.avgEscortAirPower = Math.max(
+      0,
+      Math.min(result.avgAirPower, Math.round(result.loopSumEscortAirPower / maxCount)),
+    );
+    if (result.avgEscortAirPower <= 0) {
+      result.mainAirStateBarWidth = result.airStateBarWidth;
     } else {
-      result.airStateBarWidth = (result.avgAirPower / b3) * 100 * 0.1;
+      const avgMainAirPower = Math.max(0, result.avgAirPower - result.avgEscortAirPower);
+      result.mainAirStateBarWidth = b0 <= 0
+        ? (avgMainAirPower > 0 ? 100 : 0)
+        : Math.min(result.airStateBarWidth, AirCalcResult.calcBarWidth(avgMainAirPower, b0, b1, b2, b3));
     }
 
-    // 念のため
-    result.airStateBarWidth = Math.min(result.airStateBarWidth, 100);
     // レートを百分率表記に変換 あといい感じに切る
     result.rates = result.rates.map((v) => Math.floor(100 * ((100 * v) / maxCount)) / 100);
+  }
+
+  /**
+   * 制空値と各ボーダーから制空ゲージバー幅（0〜100）を算出
+   */
+  private static calcBarWidth(airPower: number, b0: number, b1: number, b2: number, b3: number): number {
+    let width = 0;
+    if (b0 <= 0) {
+      // 敵制空値がない場合は確保固定
+      width = 100;
+    } else if (airPower >= b0) {
+      width = (airPower / b0) * 100 * 0.9;
+    } else if (airPower >= b1) {
+      width = (airPower / b0) * 100 * 0.9;
+    } else if (airPower >= b2) {
+      width = (airPower / b1) * 100 * 0.45;
+    } else if (airPower >= b3) {
+      width = (airPower / b2) * 100 * 0.2;
+    } else {
+      width = (airPower / b3) * 100 * 0.1;
+    }
+    return Math.min(Math.max(width, 0), 100);
   }
 
   /**

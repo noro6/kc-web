@@ -3,11 +3,13 @@ import Airbase from '../airbase/airbase';
 import type CalcManager from '../calcManager';
 import Calculator from '../calculator';
 import CommonCalc from '../commonCalc';
-import { AB_MODE, AIR_STATE, CELL_TYPE } from '../const';
+import Const, { AB_MODE, AIR_STATE, CELL_TYPE } from '../const';
 import type EnemyFleet from '../enemy/enemyFleet';
 import type Fleet from '../fleet/fleet';
+import type Ship from '../fleet/ship';
 import Item from '../item/item';
-import type ShootDownInfo from './shootDownInfo';
+import AntiAirCutIn from './antiAirCutIn';
+import ShootDownInfo from './shootDownInfo';
 import type { ShootDownStatus } from './shootDownInfo';
 
 export interface SimItemMasterDTO {
@@ -88,6 +90,7 @@ export interface SimEnemyFleetDTO {
   noCutInStage2: ShootDownStatus[];
   mainPhaseNoCutInStage2: ShootDownStatus[];
   mainPhaseShootDownList: ShootDownInfo[];
+  friendlyShootDownTableIndex: number;
   enemyCount: number;
   activeEnemyOriginalIndices: number[];
   allPlanes: SimEnemyPlaneDTO[];
@@ -107,10 +110,7 @@ export interface SimMainFleetDTO {
   hasJet: boolean;
   hasPlane: boolean;
   hasMainPlane: boolean;
-  shootDownList: ShootDownInfo[];
-  unionShootDownList: ShootDownInfo[];
-  shootDownListAirRaid: ShootDownInfo[];
-  unionShootDownListAirRaid: ShootDownInfo[];
+  shootDownTables: ShootDownInfo[][];
   shipCount: number;
   allPlanes: SimItemDTO[];
 }
@@ -182,12 +182,14 @@ export interface NormalSimulationOutput {
   avgUsedSteels: number;
   fleetItems: SimItemOutput[];
   shipAllPlaneDeathRates: number[];
-  enemyItems: SimItemOutput[];
-  enemyAllPlaneDeathRates: number[];
+  battleEnemies: {
+    items: SimItemOutput[];
+    allPlaneDeathRates: number[];
+  }[];
   supportFleets: {
     supportRates: number[];
     avgEnemySupportAirPower: number;
-  }[];
+  }[][];
 }
 
 export interface DefenseSimulationOutput {
@@ -223,12 +225,15 @@ function cloneResult(result?: AirCalcResult): AirCalcResult {
     next.airState = { ...result.airState };
     next.airStateText = result.airStateText;
     next.airStateBarWidth = result.airStateBarWidth;
+    next.mainAirStateBarWidth = result.mainAirStateBarWidth ?? result.airStateBarWidth;
     next.rates = result.rates.slice();
     next.supportRates = result.supportRates.slice();
     next.loopSumAirPower = result.loopSumAirPower;
+    next.loopSumEscortAirPower = result.loopSumEscortAirPower ?? 0;
     next.loopSumEnemyAirPower = result.loopSumEnemyAirPower;
     next.loopSumEnemySupportAirPower = result.loopSumEnemySupportAirPower;
     next.avgAirPower = result.avgAirPower;
+    next.avgEscortAirPower = result.avgEscortAirPower ?? 0;
     next.avgEnemyAirPower = result.avgEnemyAirPower;
     next.avgEnemySupportAirPower = result.avgEnemySupportAirPower;
     next.avgDownSlot = result.avgDownSlot;
@@ -328,6 +333,35 @@ function roundDeathRate(rawCount: number, maxCount: number): number {
   return rate >= 1 ? Math.round(rate) : Math.ceil(10 * rate) / 10;
 }
 
+function buildFriendlyShootDownList(
+  fleet: Fleet,
+  enabledShips: Ship[],
+  formationValue: number,
+  isUnion: boolean,
+  isAirRaid: boolean,
+): ShootDownInfo[] {
+  if (formationValue === fleet.formation) {
+    if (isAirRaid) {
+      return cloneShootDownInfoList(isUnion ? fleet.unionShootDownListAirRaid : fleet.shootDownListAirRaid);
+    }
+    return cloneShootDownInfoList(isUnion ? fleet.unionShootDownList : fleet.shootDownList);
+  }
+
+  const formation = Const.FORMATIONS.find((v) => v.value === formationValue);
+  const table: ShootDownInfo[] = [];
+  let sum = 1;
+  let border = 0;
+  for (let i = 0; i < fleet.allAntiAirCutIn.length; i += 1) {
+    const cutIn = fleet.allAntiAirCutIn[i];
+    const rate = sum * cutIn.rate;
+    sum -= rate;
+    border += rate;
+    table.push(new ShootDownInfo(enabledShips, false, isUnion, cutIn, border, formation, isAirRaid));
+  }
+  table.push(new ShootDownInfo(enabledShips, false, isUnion, new AntiAirCutIn(), 1, formation, isAirRaid));
+  return table;
+}
+
 /**
  * CalcManager から計算に必要な最小限のプレーン DTO を抽出する（Worker 転送互換）
  */
@@ -380,6 +414,10 @@ export function extractSimulationInput(manager: CalcManager, maxCount = 10000): 
     fleet = fleetInfo.unionFleet;
   }
 
+  const enabledShips = fleet.ships.filter((v) => v.isActive && !v.isEmpty);
+  const shootDownTables: ShootDownInfo[][] = [];
+  const tableIndexMap = new Map<string, number>();
+
   const battles: SimEnemyFleetDTO[] = manager.battleInfo.fleets.map((enemyFleet) => {
     const activeEnemyOriginalIndices: number[] = [];
     for (let i = 0; i < enemyFleet.enemies.length; i += 1) {
@@ -387,6 +425,25 @@ export function extractSimulationInput(manager: CalcManager, maxCount = 10000): 
         activeEnemyOriginalIndices.push(i);
       }
     }
+
+    let friendlyShootDownTableIndex = -1;
+    if (enemyFleet.allPlanes.length > 0) {
+      const isUnion = enemyFleet.isUnion || fleet.isUnion;
+      const isAirRaid = enemyFleet.isAirRaidCell;
+      const formationValue = enemyFleet.mainFleetFormation;
+      const cacheKey = `${formationValue}_${isUnion ? 1 : 0}_${isAirRaid ? 1 : 0}`;
+      const cached = tableIndexMap.get(cacheKey);
+      if (cached !== undefined) {
+        friendlyShootDownTableIndex = cached;
+      } else {
+        friendlyShootDownTableIndex = shootDownTables.length;
+        shootDownTables.push(
+          buildFriendlyShootDownList(fleet, enabledShips, formationValue, isUnion, isAirRaid),
+        );
+        tableIndexMap.set(cacheKey, friendlyShootDownTableIndex);
+      }
+    }
+
     return {
       airPower: enemyFleet.airPower,
       fullAirPower: enemyFleet.fullAirPower,
@@ -405,6 +462,7 @@ export function extractSimulationInput(manager: CalcManager, maxCount = 10000): 
       noCutInStage2: cloneShootDownStatusList(enemyFleet.noCutInStage2),
       mainPhaseNoCutInStage2: cloneShootDownStatusList(enemyFleet.mainPhaseNoCutInStage2),
       mainPhaseShootDownList: cloneShootDownInfoList(enemyFleet.mainPhaseShootDownList),
+      friendlyShootDownTableIndex,
       enemyCount: enemyFleet.enemies.length,
       activeEnemyOriginalIndices,
       allPlanes: enemyFleet.allPlanes.map((p) => ({
@@ -429,10 +487,7 @@ export function extractSimulationInput(manager: CalcManager, maxCount = 10000): 
       hasJet: fleet.hasJet,
       hasPlane: fleet.hasPlane,
       hasMainPlane: fleet.hasMainPlane,
-      shootDownList: cloneShootDownInfoList(fleet.shootDownList),
-      unionShootDownList: cloneShootDownInfoList(fleet.unionShootDownList),
-      shootDownListAirRaid: cloneShootDownInfoList(fleet.shootDownListAirRaid),
-      unionShootDownListAirRaid: cloneShootDownInfoList(fleet.unionShootDownListAirRaid),
+      shootDownTables,
       shipCount: fleet.ships.length,
       allPlanes: fleet.allPlanes.map(cloneItemDTO),
     },
@@ -468,14 +523,25 @@ function runNormalSimulation(input: NormalSimulationInput): NormalSimulationOutp
     return arr;
   });
 
+  const emptyTable: ShootDownInfo[] = [];
   const fleetRuntime = {
     ...mainFleet,
+    shootDownList: emptyTable,
+    unionShootDownList: emptyTable,
+    shootDownListAirRaid: emptyTable,
+    unionShootDownListAirRaid: emptyTable,
     results: fleetResults,
   };
   const supportRuntime = supportFleets.map((f, idx) => ({
     ...f,
     results: supportResults[idx],
   }));
+  const hasSupportAir = supportFleets.some((f) => f.hasPlane);
+  const battleShootDownTables: (ShootDownInfo[] | null)[] = battles.map((ef) => (
+    ef.friendlyShootDownTableIndex >= 0
+      ? (mainFleet.shootDownTables[ef.friendlyShootDownTableIndex] ?? null)
+      : null
+  ));
 
   // 艦載機履歴・ヒストグラム初期化
   const fleetHistograms: number[][] = new Array(mainFleet.allPlanes.length);
@@ -518,8 +584,9 @@ function runNormalSimulation(input: NormalSimulationInput): NormalSimulationOutp
   // 事前インデックス化 2：各戦闘の敵艦攻撃機インデックス配列 & 棒立ちカウント & ヒストグラム
   const enemyDeathCountsByBattle: number[][] = [];
   const enemyAttackerIndicesByBattle: { origIdx: number; planeIndices: number[] }[][] = [];
-  const mainEnemyPlanes = battles[mainBattle]?.allPlanes ?? [];
-  const mainEnemyHistograms: number[][] = mainEnemyPlanes.map((p) => createHistogram(p.item.fullSlot));
+  const enemyHistogramsByBattle: number[][][] = battles.map(
+    (enemyFleet) => enemyFleet.allPlanes.map((p) => createHistogram(p.item.fullSlot)),
+  );
 
   for (let b = 0; b < battleCount; b += 1) {
     const enemyFleet = battles[b];
@@ -549,11 +616,11 @@ function runNormalSimulation(input: NormalSimulationInput): NormalSimulationOutp
   let sumDownSlot = 0;
   let sumUsedSteels = 0;
 
-  // 本計算ループ（計算式・乱数消費順は既存 CalcManager / Calculator と完全同一）
+  // 本計算ループ（全戦闘分の敵撃墜・支援・ヒストグラムを一括計算）
   for (let count = 0; count < maxCount; count += 1) {
     for (let battle = 0; battle < battleCount; battle += 1) {
       const enemyFleet = battles[battle];
-      const isMainBattle = mainBattle === battle;
+      const battleTable = battleShootDownTables[battle];
 
       Calculator.calculateAirbasePhase(
         airbases as unknown as Airbase[],
@@ -566,11 +633,18 @@ function runNormalSimulation(input: NormalSimulationInput): NormalSimulationOutp
         enemyFleet as unknown as EnemyFleet,
       );
 
+      if (battleTable) {
+        fleetRuntime.shootDownList = battleTable;
+        fleetRuntime.unionShootDownList = battleTable;
+        fleetRuntime.shootDownListAirRaid = battleTable;
+        fleetRuntime.unionShootDownListAirRaid = battleTable;
+      }
+
       Calculator.calculateMainPhase(
         fleetRuntime as unknown as Fleet,
         enemyFleet as unknown as EnemyFleet,
         battle,
-        isMainBattle,
+        battleTable !== null,
       );
 
       if (enemyFleet.isAerialCombatCell) {
@@ -580,7 +654,7 @@ function runNormalSimulation(input: NormalSimulationInput): NormalSimulationOutp
         );
       }
 
-      if (isMainBattle) {
+      if (hasSupportAir) {
         Calculator.calculateAerialSupportPhase(
           supportRuntime as unknown as Fleet[],
           enemyFleet as unknown as EnemyFleet,
@@ -592,6 +666,7 @@ function runNormalSimulation(input: NormalSimulationInput): NormalSimulationOutp
         const activeAttackers = enemyAttackerIndicesByBattle[battle];
         const enemyDeathCounts = enemyDeathCountsByBattle[battle];
         const allEnemyPlanes = enemyFleet.allPlanes;
+        const battleHistograms = enemyHistogramsByBattle[battle];
         for (let i = 0; i < activeAttackers.length; i += 1) {
           const entry = activeAttackers[i];
           const pIndices = entry.planeIndices;
@@ -611,9 +686,7 @@ function runNormalSimulation(input: NormalSimulationInput): NormalSimulationOutp
           const item = allEnemyPlanes[i].item;
           item.slotResult += item.slot;
           item.deathRate += item.slot ? 0 : 1;
-          if (isMainBattle) {
-            recordHistogram(mainEnemyHistograms[i], item.slot);
-          }
+          recordHistogram(battleHistograms[i], item.slot);
           Item.supply(item as unknown as Item);
         }
         enemyFleet.airPower = enemyFleet.fullAirPower;
@@ -701,27 +774,24 @@ function runNormalSimulation(input: NormalSimulationInput): NormalSimulationOutp
 
   const shipAllPlaneDeathRates = shipAllPlaneDeathCounts.map((c) => roundDeathRate(c, maxCount));
 
-  // 敵出力整形
-  const enemyItemOutputs: SimItemOutput[] = mainEnemyPlanes.map((ep, i) => ({
-    slotResult: Math.round(ep.item.slotResult / maxCount),
-    deathRate: (100 * ep.item.deathRate) / maxCount,
-    slotHistogram: mainEnemyHistograms[i],
-    dist: ep.item.needRecord ? ep.item.dist.slice() : undefined,
+  // 敵出力整形（全戦闘分）
+  const battleEnemies = battles.map((enemyFleet, b) => ({
+    items: enemyFleet.allPlanes.map((ep, i) => ({
+      slotResult: Math.round(ep.item.slotResult / maxCount),
+      deathRate: (100 * ep.item.deathRate) / maxCount,
+      slotHistogram: enemyHistogramsByBattle[b][i],
+      dist: ep.item.needRecord ? ep.item.dist.slice() : undefined,
+    })),
+    allPlaneDeathRates: (enemyDeathCountsByBattle[b] ?? []).map(
+      (c) => Math.floor(((1000 * c) / maxCount) / 10),
+    ),
   }));
 
-  const mainEnemyDeathCounts = enemyDeathCountsByBattle[mainBattle] ?? [];
-  const enemyAllPlaneDeathRates = mainEnemyDeathCounts.map(
-    (c) => Math.floor(((1000 * c) / maxCount) / 10),
-  );
-
-  // 支援出力整形
-  const supportOutputs = supportResults.map((resArr) => {
-    const res = resArr[mainBattle];
-    return {
-      supportRates: res ? res.supportRates.map((v) => (100 * v) / maxCount) : [0, 0, 0, 0, 0, 0],
-      avgEnemySupportAirPower: res ? res.loopSumEnemySupportAirPower / maxCount : 0,
-    };
-  });
+  // 支援出力整形（全艦隊×全戦闘分）
+  const supportOutputs = supportResults.map((resArr) => resArr.map((res) => ({
+    supportRates: res.supportRates.map((v) => (100 * v) / maxCount),
+    avgEnemySupportAirPower: res.loopSumEnemySupportAirPower / maxCount,
+  })));
 
   return {
     mode: 'normal',
@@ -734,8 +804,7 @@ function runNormalSimulation(input: NormalSimulationInput): NormalSimulationOutp
     avgUsedSteels: sumUsedSteels / maxCount,
     fleetItems: fleetItemOutputs,
     shipAllPlaneDeathRates,
-    enemyItems: enemyItemOutputs,
-    enemyAllPlaneDeathRates,
+    battleEnemies,
     supportFleets: supportOutputs,
   };
 }
@@ -753,22 +822,16 @@ function runDefenseSimulation(input: DefenseSimulationInput): DefenseSimulationO
   result.loopSumEnemyAirPower = enemyAirPower;
 
   if (enemyAirPower <= 0) {
-    result.airState.value = AIR_STATE.KAKUHO;
     result.rates[0] = 1;
   } else if (airPower >= b0) {
-    result.airState.value = AIR_STATE.KAKUHO;
     result.rates[AIR_STATE.KAKUHO] = 1;
   } else if (airPower >= b1) {
-    result.airState.value = AIR_STATE.YUSEI;
     result.rates[AIR_STATE.YUSEI] = 1;
   } else if (airPower >= b2) {
-    result.airState.value = AIR_STATE.KINKO;
     result.rates[AIR_STATE.KINKO] = 1;
   } else if (airPower >= b3) {
-    result.airState.value = AIR_STATE.RESSEI;
     result.rates[AIR_STATE.RESSEI] = 1;
   } else {
-    result.airState.value = AIR_STATE.SOSHITSU;
     result.rates[AIR_STATE.SOSHITSU] = 1;
   }
 
@@ -897,11 +960,17 @@ export function applySimulationOutput(manager: CalcManager, output: SimulationOu
 
   // 本隊結果の書き戻し
   const { mainFleet } = manager.fleetInfo;
-  const formattedResults = output.fleetResults.map(cloneResult);
+  const formattedResults = output.fleetResults.map((res) => {
+    const next = cloneResult(res);
+    next.avgDownSlot = output.avgDownSlot;
+    next.avgUsedSteels = output.avgUsedSteels;
+    return next;
+  });
+  const activeBattle = formattedResults.length > 0
+    ? Math.max(0, Math.min(manager.mainBattle, formattedResults.length - 1))
+    : 0;
   mainFleet.results = formattedResults;
-  mainFleet.mainResult = formattedResults[output.mainBattle] ?? new AirCalcResult();
-  mainFleet.mainResult.avgDownSlot = output.avgDownSlot;
-  mainFleet.mainResult.avgUsedSteels = output.avgUsedSteels;
+  mainFleet.mainResult = formattedResults[activeBattle] ?? new AirCalcResult();
 
   for (let i = 0; i < output.fleetItems.length; i += 1) {
     const mainItem = mainFleet.allPlanes[i];
@@ -923,39 +992,49 @@ export function applySimulationOutput(manager: CalcManager, output: SimulationOu
     mainFleet.ships[i].allPlaneDeathRate = output.shipAllPlaneDeathRates[i] ?? 0;
   }
 
-  // 敵結果の書き戻し
-  const enemyFleet = manager.battleInfo.fleets[output.mainBattle];
-  if (enemyFleet) {
-    for (let i = 0; i < output.enemyItems.length; i += 1) {
-      const mainItem = enemyFleet.allPlanes[i]?.item;
-      const itemOut = output.enemyItems[i];
-      if (!mainItem || !itemOut) continue;
-      mainItem.slotResult = itemOut.slotResult ?? 0;
-      mainItem.deathRate = itemOut.deathRate;
-      mainItem.slotHistogram = itemOut.slotHistogram.slice();
+  // 敵結果の書き戻し（全戦闘分）
+  for (let b = 0; b < output.battleEnemies.length; b += 1) {
+    const enemyFleet = manager.battleInfo.fleets[b];
+    const enemyOut = output.battleEnemies[b];
+    if (!enemyFleet || !enemyOut) continue;
+
+    for (let i = 0; i < enemyOut.items.length; i += 1) {
+      const enemyItem = enemyFleet.allPlanes[i]?.item;
+      const itemOut = enemyOut.items[i];
+      if (!enemyItem || !itemOut) continue;
+      enemyItem.slotResult = itemOut.slotResult ?? 0;
+      enemyItem.deathRate = itemOut.deathRate;
+      enemyItem.slotHistogram = itemOut.slotHistogram.slice();
       if (itemOut.dist) {
-        mainItem.dist = itemOut.dist.slice();
-        mainItem.needRecord = false;
+        enemyItem.dist = itemOut.dist.slice();
+        enemyItem.needRecord = false;
       }
     }
 
     for (let i = 0; i < enemyFleet.enemies.length; i += 1) {
-      enemyFleet.enemies[i].allPlaneDeathRate = output.enemyAllPlaneDeathRates[i] ?? 0;
+      enemyFleet.enemies[i].allPlaneDeathRate = enemyOut.allPlaneDeathRates[i] ?? 0;
     }
   }
 
-  // 支援艦隊結果の書き戻し
+  // 支援艦隊結果の書き戻し（全艦隊×全戦闘分）
   for (let i = 0; i < output.supportFleets.length; i += 1) {
     const fleet = manager.fleetInfo.fleets[i];
-    const supOut = output.supportFleets[i];
-    if (!fleet || !supOut) continue;
-    if (!fleet.results[output.mainBattle]) {
+    const supArr = output.supportFleets[i];
+    if (!fleet || !supArr) continue;
+    if (!Array.isArray(fleet.results)) {
       fleet.results = [];
-      for (let c = 0; c <= output.mainBattle; c += 1) {
-        fleet.results.push(new AirCalcResult());
-      }
     }
-    fleet.results[output.mainBattle].supportRates = supOut.supportRates.slice();
-    fleet.results[output.mainBattle].avgEnemySupportAirPower = supOut.avgEnemySupportAirPower;
+    while (fleet.results.length < supArr.length) {
+      fleet.results.push(new AirCalcResult());
+    }
+    if (fleet !== mainFleet && fleet.results.length > supArr.length) {
+      fleet.results.length = supArr.length;
+    }
+    for (let b = 0; b < supArr.length; b += 1) {
+      const supOut = supArr[b];
+      if (!supOut) continue;
+      fleet.results[b].supportRates = supOut.supportRates.slice();
+      fleet.results[b].avgEnemySupportAirPower = supOut.avgEnemySupportAirPower;
+    }
   }
 }

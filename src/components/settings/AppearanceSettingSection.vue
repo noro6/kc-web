@@ -1,59 +1,29 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import IconTranslate from '~icons/mdi/translate';
-import Item from '@/classes/item/item';
-import ItemMaster from '@/classes/item/itemMaster';
-import type { MasterItem } from '@/classes/interfaces/master';
+import IconCheck from '~icons/mdi/check';
+import IconPaletteOutline from '~icons/mdi/palette-outline';
+import IconWeatherNight from '~icons/mdi/weather-night';
+import IconWhiteBalanceSunny from '~icons/mdi/white-balance-sunny';
+import IconViewCompactOutline from '~icons/mdi/view-compact-outline';
+import IconViewAgendaOutline from '~icons/mdi/view-agenda-outline';
+import IconViewDashboardOutline from '~icons/mdi/view-dashboard-outline';
+import IconViewSequentialOutline from '~icons/mdi/view-sequential-outline';
+import type { AirCalcLayout, DensityMode, ShipBannerStyle } from '@/classes/siteSetting';
+import { THEME_COLOR_OPTIONS, THEME_MODE_OPTIONS, useTheme } from '@/composables/useTheme';
 import { type SupportedLocale } from '@/i18n';
-import { useMasterStore } from '@/stores/master';
+import { assetUrl } from '@/lib/utils';
 import { useSettingStore } from '@/stores/setting';
-import ItemSlotRow from '@/components/item/ItemSlotRow.vue';
-import { UiInput, UiSeparator, UiSwitch } from '@/components/ui';
+import { UiBadge, UiSeparator, UiSwitch } from '@/components/ui';
+import ItemUiSettingCard from './ItemUiSettingCard.vue';
 
 const { t } = useI18n();
-const masterStore = useMasterStore();
 const settingStore = useSettingStore();
 const setting = computed(() => settingStore.setting);
+const { themeColor, themeMode, densityMode, setThemeColor, setThemeMode, setDensity } = useTheme();
 
-function buildPreviewItem(
-  masterId: number,
-  fallback: MasterItem,
-  opts: { slot: number; remodel: number; level: number; deathRate: number },
-): Item {
-  const real = masterStore.items.find((v) => v.id === masterId);
-  const master = real ?? new ItemMaster(fallback);
-  const it = new Item({ master, slot: opts.slot, remodel: opts.remodel, level: opts.level });
-  it.deathRate = opts.deathRate;
-  return it;
-}
-
-const previewItems = computed(() => [
-  buildPreviewItem(
-    55,
-    { id: 55, name: '紫電改二', type: 6, itype: 6, antiAir: 9, canRemodel: 1 },
-    { slot: 18, remodel: 6, level: 100, deathRate: 0 },
-  ),
-  buildPreviewItem(
-    52,
-    { id: 52, name: '流星改', type: 8, itype: 8, torpedo: 13, antiAir: 2, canRemodel: 1 },
-    { slot: 24, remodel: 0, level: 100, deathRate: 14 },
-  ),
-  buildPreviewItem(
-    30,
-    { id: 30, name: '21号対空電探', type: 13, itype: 11, antiAir: 4, scout: 4, canRemodel: 1 },
-    { slot: 0, remodel: 4, level: 0, deathRate: 0 },
-  ),
-]);
-
-const popUpDraft = ref(String(setting.value.popUpCount));
-
-watch(
-  () => setting.value.popUpCount,
-  (val) => {
-    popUpDraft.value = String(val);
-  },
-);
+const shipBannerStyle = computed<ShipBannerStyle>(() => setting.value.shipBannerStyle);
+const airCalcLayout = computed<AirCalcLayout>(() => setting.value.airCalcLayout);
 
 const localeOptions: { value: SupportedLocale; label: string }[] = [
   { value: 'ja', label: '日本語' },
@@ -61,180 +31,210 @@ const localeOptions: { value: SupportedLocale; label: string }[] = [
   { value: 'cn', label: '中文' },
 ];
 
-const imageTypes: { value: 'png' | 'jpg'; label: string }[] = [
-  { value: 'png', label: 'PNG' },
-  { value: 'jpg', label: 'JPG' },
+const densityOptions: { value: DensityMode; labelKey: string; descKey: string }[] = [
+  { value: 'compact', labelKey: 'Setting.高密度', descKey: 'UI.高密度の説明' },
+  { value: 'comfortable', labelKey: 'Setting.標準', descKey: 'UI.標準密度の説明' },
+];
+
+const layoutOptions: { value: AirCalcLayout; labelKey: string; descKey: string }[] = [
+  { value: 'modern', labelKey: 'UI.モダン表示', descKey: 'UI.レイアウトv3の説明' },
+  { value: 'legacy', labelKey: 'UI.クラシック表示', descKey: 'UI.レイアウトv2の説明' },
+];
+
+const bannerOptions: { value: ShipBannerStyle; labelKey: string; descKey: string }[] = [
+  { value: 'remodel', labelKey: 'Setting.新形式', descKey: 'UI.新形式の説明' },
+  { value: 'banner', labelKey: 'Setting.レガシー形式', descKey: 'UI.レガシー形式の説明' },
 ];
 
 function changeLocale(locale: SupportedLocale): void {
   void settingStore.setLocale(locale);
 }
 
-function updateItemUI(patch: Partial<{ border: boolean; bold: boolean; radius: boolean }>): void {
-  void settingStore.patchSetting({
-    itemUI: {
-      ...setting.value.itemUI,
-      ...patch,
-    },
-  });
+function selectLayout(layout: AirCalcLayout): void {
+  void settingStore.setAirCalcLayout(layout);
 }
 
-function commitPopUpCount(): void {
-  const num = Number(popUpDraft.value);
-  if (!Number.isFinite(num) || popUpDraft.value.trim() === '') {
-    popUpDraft.value = String(setting.value.popUpCount);
-    return;
-  }
-  const clamped = Math.min(10000, Math.max(10, Math.round(num)));
-  popUpDraft.value = String(clamped);
-  if (clamped !== setting.value.popUpCount) {
-    void settingStore.patchSetting({ popUpCount: clamped });
-  }
+function selectBannerStyle(style: ShipBannerStyle): void {
+  void settingStore.setShipBannerStyle(style);
 }
 </script>
 
 <template>
-  <section class="flex flex-col density-gap rounded-lg border border-border-subtle bg-surface density-pad">
-    <header class="flex items-center gap-1.5 text-xs font-semibold text-text-primary">
-      <IconTranslate class="h-4 w-4 text-accent" />
-      <span>{{ t('Setting.表示・外観') }}</span>
-    </header>
+  <div class="flex flex-col density-gap">
+    <!-- Card 1: Language & Color Theme -->
+    <section class="flex flex-col density-gap rounded-lg border border-border-subtle bg-surface density-pad">
+      <header class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 text-xs font-semibold text-text-primary">
+          <IconPaletteOutline class="h-4 w-4 text-accent" />
+          <span>{{ t('Setting.言語・カラーテーマ') }}</span>
+        </div>
+        <UiBadge variant="accent" size="xs">{{ themeColor }} / {{ themeMode }}</UiBadge>
+      </header>
 
-    <!-- Language -->
-    <div class="flex flex-col gap-2">
-      <div class="text-[11px] font-medium text-text-secondary">{{ t('Setting.言語') }}</div>
-      <div class="grid grid-cols-3 gap-1 rounded-md border border-border-subtle bg-subtle p-0.5">
-        <button
-          v-for="opt in localeOptions"
-          :key="opt.value"
-          type="button"
-          class="inline-flex h-7 cursor-pointer items-center justify-center rounded text-xs font-medium transition-colors"
-          :class="setting.locale === opt.value ? 'bg-surface text-text-primary shadow-xs' : 'text-text-secondary hover:text-text-primary'"
-          @click="changeLocale(opt.value)"
-        >
-          {{ opt.label }}
-        </button>
-      </div>
-      <UiSwitch
-        :model-value="setting.nameIsNotTranslate"
-        :disabled="setting.locale === 'ja'"
-        :label="t('Setting.艦娘や装備名は翻訳しない')"
-        @update:model-value="(val) => settingStore.patchSetting({ nameIsNotTranslate: val })"
-      />
-    </div>
-
-    <UiSeparator />
-
-    <!-- Item UI toggles -->
-    <div class="flex flex-col gap-2">
-      <div class="text-[11px] font-medium text-text-secondary">{{ t('Setting.装備表示UI調整') }}</div>
-      <div class="flex flex-wrap gap-3">
+      <!-- Language -->
+      <div class="flex flex-col gap-2">
+        <div class="text-[11px] font-medium text-text-secondary">{{ t('Setting.言語') }}</div>
+        <div class="grid grid-cols-3 gap-1 rounded-md border border-border-subtle bg-subtle p-0.5">
+          <button
+            v-for="opt in localeOptions"
+            :key="opt.value"
+            type="button"
+            class="inline-flex h-7 cursor-pointer items-center justify-center rounded text-xs font-medium transition-colors"
+            :class="setting.locale === opt.value ? 'bg-surface text-text-primary shadow-xs' : 'text-text-secondary hover:text-text-primary'"
+            @click="changeLocale(opt.value)"
+          >
+            {{ opt.label }}
+          </button>
+        </div>
         <UiSwitch
-          :model-value="setting.itemUI.border"
-          :label="t('Setting.枠線')"
-          @update:model-value="(val) => updateItemUI({ border: val })"
-        />
-        <UiSwitch
-          :model-value="setting.itemUI.bold"
-          :disabled="!setting.itemUI.border"
-          :label="t('Setting.太枠')"
-          @update:model-value="(val) => updateItemUI({ bold: val })"
-        />
-        <UiSwitch
-          :model-value="setting.itemUI.radius"
-          :disabled="!setting.itemUI.border"
-          :label="t('Setting.角丸')"
-          @update:model-value="(val) => updateItemUI({ radius: val })"
-        />
-      </div>
-      <div class="flex flex-wrap gap-3 pt-0.5">
-        <UiSwitch
-          :model-value="setting.showDeathRateIndicator"
-          :label="t('Setting.全滅率インジケーター表示')"
-          @update:model-value="(val) => settingStore.patchSetting({ showDeathRateIndicator: val })"
-        />
-        <UiSwitch
-          :model-value="setting.isGraphicModeDeathRateIndicator"
-          :disabled="!setting.showDeathRateIndicator"
-          :label="t('Setting.図形で区別')"
-          @update:model-value="(val) => settingStore.patchSetting({ isGraphicModeDeathRateIndicator: val })"
+          :model-value="setting.nameIsNotTranslate"
+          :disabled="setting.locale === 'ja'"
+          :label="t('Setting.艦娘や装備名は翻訳しない')"
+          @update:model-value="(val) => settingStore.patchSetting({ nameIsNotTranslate: val })"
         />
       </div>
 
-      <!-- Live preview using real ItemSlotRow component -->
-      <div
-        class="mt-1 flex max-w-sm flex-col rounded-md border border-border-subtle bg-elevated/60 p-2"
-        data-item-ui-scope
-        :data-item-ui-border="setting.itemUI.border ? 'true' : 'false'"
-        :data-item-ui-bold="setting.itemUI.bold ? 'true' : 'false'"
-        :data-item-ui-radius="setting.itemUI.radius ? 'true' : 'false'"
-      >
-        <div class="mb-1 text-[10px] font-medium text-text-muted">{{ t('UI.プレビュー') }}</div>
-        <div class="flex flex-col">
-          <div class="kc-item-slot-top-divider" aria-hidden="true"></div>
-          <ItemSlotRow
-            v-for="(item, idx) in previewItems"
-            :key="item.data.id || idx"
-            :item="item"
-            :index="idx"
-            readonly
-          />
+      <UiSeparator />
+
+      <!-- Color mode -->
+      <div class="flex flex-col gap-1.5">
+        <div class="text-[11px] font-medium text-text-secondary">{{ t('Setting.カラーモード') }}</div>
+        <div class="grid grid-cols-2 gap-1 rounded-md border border-border-subtle bg-subtle p-0.5">
+          <button
+            v-for="mode in THEME_MODE_OPTIONS"
+            :key="mode.id"
+            type="button"
+            class="inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded text-xs font-medium transition-colors"
+            :class="themeMode === mode.id ? 'bg-surface text-text-primary shadow-xs' : 'text-text-secondary hover:text-text-primary'"
+            @click="setThemeMode(mode.id)"
+          >
+            <IconWhiteBalanceSunny v-if="mode.id === 'light'" class="h-3.5 w-3.5" />
+            <IconWeatherNight v-else class="h-3.5 w-3.5" />
+            <span>{{ mode.label }}</span>
+          </button>
         </div>
       </div>
-    </div>
 
-    <UiSeparator />
-
-    <!-- Tooltip settings -->
-    <div class="flex flex-col gap-2">
-      <div class="text-[11px] font-medium text-text-secondary">{{ t('Setting.マウスホバー時の詳細情報表示') }}</div>
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap gap-3">
-          <UiSwitch
-            :model-value="setting.disabledItemTooltip"
-            :label="t('Setting.無効(装備)')"
-            @update:model-value="(val) => settingStore.patchSetting({ disabledItemTooltip: val })"
-          />
-          <UiSwitch
-            :model-value="setting.disabledShipTooltip"
-            :label="t('Setting.無効(艦娘)')"
-            @update:model-value="(val) => settingStore.patchSetting({ disabledShipTooltip: val })"
-          />
-        </div>
-        <div class="flex items-center gap-1.5">
-          <span class="text-[11px] text-text-muted">{{ t('Setting.表示までのディレイ') }}</span>
-          <UiInput
-            v-model="popUpDraft"
-            type="number"
-            :min="10"
-            :max="10000"
-            :disabled="setting.disabledItemTooltip && setting.disabledShipTooltip"
-            class="w-24 text-right tabular-nums"
-            @blur="commitPopUpCount"
-            @keydown.enter="commitPopUpCount"
-          />
-          <span class="text-[10px] text-text-muted">ms</span>
+      <!-- Theme color swatches -->
+      <div class="flex flex-col gap-1.5">
+        <div class="text-[11px] font-medium text-text-secondary">{{ t('Setting.テーマカラー') }}</div>
+        <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+          <button
+            v-for="opt in THEME_COLOR_OPTIONS"
+            :key="opt.id"
+            type="button"
+            class="flex cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left transition-colors"
+            :class="themeColor === opt.id ? 'border-accent bg-accent-soft' : 'border-border-subtle bg-elevated hover:border-border-strong'"
+            @click="setThemeColor(opt.id)"
+          >
+            <div class="flex min-w-0 items-center gap-2">
+              <span
+                class="h-3.5 w-3.5 shrink-0 rounded-full border border-black/15 dark:border-white/25"
+                :style="{ backgroundColor: themeMode === 'dark' ? opt.swatchDark : opt.swatchLight }"
+              ></span>
+              <span class="truncate text-xs font-medium text-text-primary">{{ opt.label }}</span>
+            </div>
+            <IconCheck v-if="themeColor === opt.id" class="h-3.5 w-3.5 shrink-0 text-accent" />
+          </button>
         </div>
       </div>
-    </div>
+    </section>
 
-    <UiSeparator />
+    <!-- Card 2: Layout & Display Style -->
+    <section class="flex flex-col density-gap rounded-lg border border-border-subtle bg-surface density-pad">
+      <header class="flex items-center gap-1.5 text-xs font-semibold text-text-primary">
+        <IconViewDashboardOutline class="h-4 w-4 text-accent" />
+        <span>{{ t('Setting.レイアウト・表示形式') }}</span>
+      </header>
 
-    <!-- Image save type -->
-    <div class="flex items-center justify-between gap-2">
-      <div class="text-[11px] font-medium text-text-secondary">{{ t('Setting.画像保存形式') }}</div>
-      <div class="grid w-32 grid-cols-2 gap-1 rounded-md border border-border-subtle bg-subtle p-0.5">
-        <button
-          v-for="opt in imageTypes"
-          :key="opt.value"
-          type="button"
-          class="inline-flex h-6 cursor-pointer items-center justify-center rounded text-[11px] font-medium transition-colors"
-          :class="setting.imageType === opt.value ? 'bg-surface text-text-primary shadow-xs' : 'text-text-secondary hover:text-text-primary'"
-          @click="settingStore.patchSetting({ imageType: opt.value })"
-        >
-          {{ opt.label }}
-        </button>
+      <!-- AirCalc layout -->
+      <div class="flex flex-col gap-1.5">
+        <div class="text-[11px] font-medium text-text-secondary">{{ t('Setting.画面レイアウト') }}</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button
+            v-for="opt in layoutOptions"
+            :key="opt.value"
+            type="button"
+            class="flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors"
+            :class="airCalcLayout === opt.value ? 'border-accent bg-accent-soft' : 'border-border-subtle bg-elevated hover:border-border-strong'"
+            @click="selectLayout(opt.value)"
+          >
+            <IconViewDashboardOutline v-if="opt.value === 'modern'" class="h-4 w-4 shrink-0 text-accent" />
+            <IconViewSequentialOutline v-else class="h-4 w-4 shrink-0 text-accent" />
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-medium text-text-primary">{{ t(opt.labelKey) }}</div>
+              <div class="truncate text-[10px] text-text-muted">{{ t(opt.descKey) }}</div>
+            </div>
+            <IconCheck v-if="airCalcLayout === opt.value" class="h-3.5 w-3.5 shrink-0 text-accent" />
+          </button>
+        </div>
       </div>
-    </div>
-  </section>
+
+      <!-- Density mode -->
+      <div class="flex flex-col gap-1.5">
+        <div class="text-[11px] font-medium text-text-secondary">{{ t('Setting.表示密度') }}</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button
+            v-for="opt in densityOptions"
+            :key="opt.value"
+            type="button"
+            class="flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors"
+            :class="densityMode === opt.value ? 'border-accent bg-accent-soft' : 'border-border-subtle bg-elevated hover:border-border-strong'"
+            @click="setDensity(opt.value)"
+          >
+            <IconViewCompactOutline v-if="opt.value === 'compact'" class="h-4 w-4 shrink-0 text-accent" />
+            <IconViewAgendaOutline v-else class="h-4 w-4 shrink-0 text-accent" />
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-medium text-text-primary">{{ t(opt.labelKey) }}</div>
+              <div class="truncate text-[10px] text-text-muted">{{ t(opt.descKey) }}</div>
+            </div>
+            <IconCheck v-if="densityMode === opt.value" class="h-3.5 w-3.5 shrink-0 text-accent" />
+          </button>
+        </div>
+      </div>
+
+      <UiSeparator />
+
+      <!-- Ship card style preview -->
+      <div class="flex flex-col gap-1.5">
+        <div class="text-[11px] font-medium text-text-secondary">{{ t('Setting.自艦隊艦娘表示') }}</div>
+        <div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+          <button
+            v-for="opt in bannerOptions"
+            :key="opt.value"
+            type="button"
+            class="flex cursor-pointer flex-col gap-1.5 overflow-hidden rounded-md border p-2 text-left transition-colors"
+            :class="shipBannerStyle === opt.value ? 'border-accent bg-accent-soft' : 'border-border-subtle bg-elevated hover:border-border-strong'"
+            @click="selectBannerStyle(opt.value)"
+          >
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-medium text-text-primary">{{ t(opt.labelKey) }}</span>
+              <IconCheck v-if="shipBannerStyle === opt.value" class="h-3.5 w-3.5 text-accent" />
+            </div>
+            <div class="relative flex h-9 items-center overflow-hidden rounded border border-border-subtle bg-surface">
+              <template v-if="opt.value === 'remodel'">
+                <img
+                  :src="assetUrl('img/ship/remodel/541.png')"
+                  alt="remodel preview"
+                  class="h-full w-auto object-contain object-left"
+                />
+                <span class="ml-auto pr-2 text-[10px] font-medium text-text-secondary">{{ t('541') !== '541' ? t('541') : '長門改二' }}</span>
+              </template>
+              <template v-else>
+                <img
+                  :src="assetUrl('img/ship/banner/541.png')"
+                  alt="banner preview"
+                  class="ml-1 h-[30px] w-[120px] object-contain"
+                />
+              </template>
+            </div>
+            <span class="text-[10px] text-text-muted">{{ t(opt.descKey) }}</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Card 3: Equipment & Ship Visuals -->
+    <ItemUiSettingCard />
+  </div>
 </template>

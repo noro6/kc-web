@@ -19,6 +19,7 @@ import Const, { AB_MODE, CELL_TYPE } from '@/classes/const';
 import Convert from '@/classes/convert';
 import Item from '@/classes/item/item';
 import type ItemPreset from '@/classes/item/itemPreset';
+import { evaluateAirbaseRangeErrors } from '@/composables/calcSummaryLogic';
 import { captureElement } from '@/lib/captureElement';
 import { useAirCalcStore } from '@/stores/airCalc';
 import { useMasterStore } from '@/stores/master';
@@ -102,29 +103,18 @@ const needAirRaid = computed(() => {
 });
 
 const rangeError = computed(() => {
-  const errors: number[] = [];
-  let hasVariableRadius = false;
-  const { airbases } = airbaseInfo.value;
-  for (let i = 0; i < airbases.length; i += 1) {
-    const ab = airbases[i];
-    if (ab.mode !== AB_MODE.BATTLE || !ab.items.some((v) => v.data.id > 0)) continue;
-    const [cell1, cell2] = ab.battleTarget.map((v) => battleInfo.value.fleets[v]);
-    const check = (cell: typeof cell1) => {
-      if (!cell || !cell.radius.some((r) => ab.radius < r)) return false;
-      if (cell.area === 64 && cell.nodeName === 'N' && ab.hasJet && ab.can64BaseRadiusRelax) return false;
-      hasVariableRadius = hasVariableRadius || cell.radius.length > 1;
-      return true;
-    };
-    if (check(cell1) || check(cell2)) errors.push(i + 1);
-  }
-  if (!errors.length) return '';
+  const { airbaseNumbers, hasVariableRadius } = evaluateAirbaseRangeErrors(
+    airbaseInfo.value.airbases,
+    battleInfo.value.fleets,
+  );
+  if (!airbaseNumbers.length) return '';
   if (locale.value !== 'ja') {
-    const target = errors.map((n) => t('Airbase.第x基地航空隊', { number: n })).join(' & ');
+    const target = airbaseNumbers.map((n) => t('Airbase.第x基地航空隊', { number: n })).join(' & ');
     return hasVariableRadius
       ? t('Airbase.{target}基地航空隊の半径が不足している可能性があります。', { target })
       : t('Airbase.{target}基地航空隊の半径が不足しています。', { target });
   }
-  const label = `第${errors.join(', 第')}`;
+  const label = `第${airbaseNumbers.join(', 第')}`;
   return hasVariableRadius
     ? `${label}基地航空隊の半径が不足している可能性があります。`
     : `${label}基地航空隊の半径が不足しています。`;
