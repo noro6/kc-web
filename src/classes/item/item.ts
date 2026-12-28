@@ -19,6 +19,35 @@ export interface ItemBuilder {
   noStock?: boolean;
 }
 
+export interface ItemAntiAirWeightBreakdown {
+  baseAntiAir: number;
+  typeMultiplier: number;
+  remodel: number;
+  remodelFactor: number;
+  baseValue: number;
+  remodelValue: number;
+  total: number;
+}
+
+export interface ItemAntiAirBonusBreakdown {
+  baseAntiAir: number;
+  /** 表示用倍率（例: 0.35, 0.6, 0.4, 0.25, 0.2） */
+  typeMultiplier: number;
+  /** 内部100倍倍率（35, 60, 40, 25, 20） */
+  typeMultiplier100: number;
+  remodel: number;
+  /** 表示用改修係数（例: 2, 3, 1.5, 0） */
+  remodelFactor: number;
+  /** 内部100倍改修係数（200, 300, 150, 0） */
+  remodelFactor100: number;
+  baseValue100: number;
+  remodelValue100: number;
+  /** 内部100倍合計（Item.antiAirBonus と完全一致） */
+  total100: number;
+  /** 表示用合計（total100 / 100） */
+  total: number;
+}
+
 /**
  * 装備中の装備クラス
  * @export
@@ -886,47 +915,125 @@ export default class Item {
   }
 
   /**
+   * この装備の加重対空値の内訳を返却
+   * @returns {ItemAntiAirWeightBreakdown}
+   * @memberof Item
+   */
+  public getAntiAirWeightBreakdown(): ItemAntiAirWeightBreakdown {
+    const baseAntiAir = this.data.antiAir;
+    let typeMultiplier = 0;
+    // 加重対空値部品 => 装備対空値 * 装備倍率
+    if (this.data.iconTypeId === 16) {
+      // 高角砲(緑)
+      typeMultiplier = 2;
+    } else if (this.data.apiTypeId === 36) {
+      // 高射装置
+      typeMultiplier = 2;
+    } else if (this.data.apiTypeId === 21) {
+      // 機銃
+      typeMultiplier = 3;
+    } else if (this.data.apiTypeId === 12) {
+      // 小型電探
+      typeMultiplier = 1.5;
+    } else if (this.data.apiTypeId === 13) {
+      // 大型電探
+      typeMultiplier = 1.8;
+    }
+    const baseValue = baseAntiAir * typeMultiplier;
+
+    // 艦船対空改修補正 = 装備倍率 * √★
+    let remodelFactor = 0;
+    if ((this.data.iconTypeId === 16 || this.data.apiTypeId === 36) && this.data.antiAir <= 7) {
+      // 対空値7以下の高角砲 高射装置
+      remodelFactor = 1;
+    } else if ((this.data.iconTypeId === 16 || this.data.apiTypeId === 36) && this.data.antiAir > 7) {
+      // 対空値8以上の高角砲 高射装置
+      remodelFactor = 1.5;
+    } else if (this.data.apiTypeId === 21 && this.data.antiAir <= 7) {
+      // 対空値7以下の機銃
+      remodelFactor = 2;
+    } else if (this.data.apiTypeId === 21 && this.data.antiAir > 7) {
+      // 対空値8以上の機銃
+      remodelFactor = 3;
+    }
+    const remodelValue = remodelFactor * Math.sqrt(this.remodel);
+    const total = baseValue + remodelValue;
+
+    return {
+      baseAntiAir,
+      typeMultiplier,
+      remodel: this.remodel,
+      remodelFactor,
+      baseValue,
+      remodelValue,
+      total,
+    };
+  }
+
+  /**
    * この装備の加重対空値を返却
    * @private
    * @returns {number}
    * @memberof Item
    */
   private getAntiAirWeight(): number {
-    let total = 0;
-    // 加重対空値部品 => 装備対空値 * 装備倍率
+    return this.getAntiAirWeightBreakdown().total;
+  }
+
+  /**
+   * この装備の艦隊防空ボーナスの内訳を返却
+   * @returns {ItemAntiAirBonusBreakdown}
+   * @memberof Item
+   */
+  public getAntiAirBonusBreakdown(): ItemAntiAirBonusBreakdown {
+    const baseAntiAir = this.data.antiAir;
+    let typeMultiplier100 = 20;
+    // 艦隊防空ボーナス
     if (this.data.iconTypeId === 16) {
       // 高角砲(緑)
-      total = this.data.antiAir * 2;
+      typeMultiplier100 = 35;
     } else if (this.data.apiTypeId === 36) {
       // 高射装置
-      total = this.data.antiAir * 2;
-    } else if (this.data.apiTypeId === 21) {
-      // 機銃
-      total = this.data.antiAir * 3;
-    } else if (this.data.apiTypeId === 12) {
-      // 小型電探
-      total = this.data.antiAir * 1.5;
-    } else if (this.data.apiTypeId === 13) {
-      // 大型電探
-      total = this.data.antiAir * 1.8;
+      typeMultiplier100 = 35;
+    } else if (this.data.apiTypeId === 18) {
+      // 対空強化弾(三式)
+      typeMultiplier100 = 60;
+    } else if (this.data.iconTypeId === 11) {
+      // 電探
+      typeMultiplier100 = 40;
+    } else if (this.data.id === 9) {
+      // 46cm三連装砲
+      typeMultiplier100 = 25;
     }
+    const baseValue100 = baseAntiAir * typeMultiplier100;
 
-    // 艦船対空改修補正 = 装備倍率 * √★
+    // 艦隊防空装備改修補正 = 装備倍率 * √★
+    let remodelFactor100 = 0;
     if ((this.data.iconTypeId === 16 || this.data.apiTypeId === 36) && this.data.antiAir <= 7) {
       // 対空値7以下の高角砲 高射装置
-      total += 1 * Math.sqrt(this.remodel);
-    } else if ((this.data.iconTypeId === 16 || this.data.apiTypeId === 36) && this.data.antiAir > 7) {
+      remodelFactor100 = 200;
+    } else if (this.data.iconTypeId === 16 || this.data.apiTypeId === 36) {
       // 対空値8以上の高角砲 高射装置
-      total += 1.5 * Math.sqrt(this.remodel);
-    } else if (this.data.apiTypeId === 21 && this.data.antiAir <= 7) {
-      // 対空値7以下の機銃
-      total += 2 * Math.sqrt(this.remodel);
-    } else if (this.data.apiTypeId === 21 && this.data.antiAir > 7) {
-      // 対空値8以上の機銃
-      total += 3 * Math.sqrt(this.remodel);
+      remodelFactor100 = 300;
+    } else if (this.data.iconTypeId === 11 && this.data.antiAir > 1) {
+      // 対空値2以上の電探
+      remodelFactor100 = 150;
     }
+    const remodelValue100 = remodelFactor100 * Math.sqrt(this.remodel);
+    const total100 = baseValue100 + remodelValue100;
 
-    return total;
+    return {
+      baseAntiAir,
+      typeMultiplier: typeMultiplier100 / 100,
+      typeMultiplier100,
+      remodel: this.remodel,
+      remodelFactor: remodelFactor100 / 100,
+      remodelFactor100,
+      baseValue100,
+      remodelValue100,
+      total100,
+      total: total100 / 100,
+    };
   }
 
   /**
@@ -937,40 +1044,7 @@ export default class Item {
    * @memberof Item
    */
   private getAntiAirBonus(): number {
-    let total = 0;
-    // 艦隊防空ボーナス
-    if (this.data.iconTypeId === 16) {
-      // 高角砲(緑)
-      total = this.data.antiAir * 35;
-    } else if (this.data.apiTypeId === 36) {
-      // 高射装置
-      total = this.data.antiAir * 35;
-    } else if (this.data.apiTypeId === 18) {
-      // 対空強化弾(三式)
-      total = this.data.antiAir * 60;
-    } else if (this.data.iconTypeId === 11) {
-      // 電探
-      total = this.data.antiAir * 40;
-    } else if (this.data.id === 9) {
-      // 46cm三連装砲
-      total = this.data.antiAir * 25;
-    } else {
-      // その他
-      total = this.data.antiAir * 20;
-    }
-
-    // 艦隊防空装備改修補正 = 装備倍率 * √★
-    if ((this.data.iconTypeId === 16 || this.data.apiTypeId === 36) && this.data.antiAir <= 7) {
-      // 対空値7以下の高角砲 高射装置
-      total += 200 * Math.sqrt(this.remodel);
-    } else if (this.data.iconTypeId === 16 || this.data.apiTypeId === 36) {
-      // 対空値8以上の高角砲 高射装置
-      total += 300 * Math.sqrt(this.remodel);
-    } else if (this.data.iconTypeId === 11 && this.data.antiAir > 1) {
-      // 対空値2以上の電探
-      total += 150 * Math.sqrt(this.remodel);
-    }
-    return total;
+    return this.getAntiAirBonusBreakdown().total100;
   }
 
   /**

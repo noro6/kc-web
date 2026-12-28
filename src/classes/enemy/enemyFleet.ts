@@ -4,7 +4,11 @@ import Const, {
 } from '../const';
 import Item from '../item/item';
 import CommonCalc from '../commonCalc';
-import ShootDownInfo, { ShootDownStatus } from '../aerialCombat/shootDownInfo';
+import ShootDownInfo, {
+  FleetAntiAirFormula,
+  FleetAntiAirShipContribution,
+  ShootDownStatus,
+} from '../aerialCombat/shootDownInfo';
 import AntiAirCutIn from '../aerialCombat/antiAirCutIn';
 import { ContactRate } from '../interfaces/contactRate';
 
@@ -362,6 +366,53 @@ export default class EnemyFleet {
   }
 
   /**
+   * 引数の条件下での艦隊防空値の計算式内訳を返却
+   * @param {Formation} [formation] 陣形 なければ単縦と一緒
+   * @param {AvoidType} [avoid] 回避補正
+   * @returns {FleetAntiAirFormula} 艦隊防空値の内訳
+   * @memberof EnemyFleet
+   */
+  public getFleetAntiAirFormula(formation?: Formation, avoid?: AvoidType): FleetAntiAirFormula {
+    // 各艦の艦隊対空ボーナス合計
+    let sumAntiAirBonus = 0;
+    const enemies = this.enemies.filter((v) => v.data.id > 0);
+    const shipContributions: FleetAntiAirShipContribution[] = [];
+    for (let i = 0; i < enemies.length; i += 1) {
+      const antiAirBonus = enemies[i].antiAirBonus;
+      sumAntiAirBonus += antiAirBonus;
+      shipContributions.push({
+        antiAirBonus,
+        itemBonusAntiAir: 0,
+        total: antiAirBonus,
+      });
+    }
+    sumAntiAirBonus = Math.floor(sumAntiAirBonus);
+
+    const formationCorrection = formation ? formation.correction : 1;
+    // 艦隊防空 => int(陣形補正 * 各艦の艦隊対空ボーナス合計)
+    const beforeDivisor = Math.floor(sumAntiAirBonus * formationCorrection);
+    const browserDivisor = 1;
+    const beforeAvoid = beforeDivisor;
+    const hasAvoid = Boolean(avoid && avoid.c2 !== 1.0);
+    const avoid2 = avoid ? avoid.c2 : 1;
+    // 艦隊防空補正 => int(艦隊防空 * 対空射撃回避補正(艦隊防空ボーナス))
+    const result = hasAvoid ? Math.floor(beforeAvoid * avoid2) : beforeAvoid;
+
+    return {
+      isEnemy: true,
+      sumAntiAirBonus,
+      formationCorrection,
+      beforeDivisor,
+      browserDivisor,
+      beforeAvoid,
+      avoid2,
+      hasAvoid,
+      result,
+      shipContributions,
+    };
+  }
+
+  /**
    * 引数の条件下での艦隊防空値を返却
    * @param {Formation} [formation] 陣形 なければ単縦と一緒
    * @param {AvoidType} [avoid] 回避補正
@@ -369,24 +420,7 @@ export default class EnemyFleet {
    * @memberof EnemyFleet
    */
   public getFleetAntiAir(formation?: Formation, avoid?: AvoidType): number {
-    // 各艦の艦隊対空ボーナス合計
-    let sumAntiAirBonus = 0;
-    const enemyCount = this.enemies.length;
-    for (let i = 0; i < enemyCount; i += 1) {
-      sumAntiAirBonus += this.enemies[i].antiAirBonus;
-    }
-    sumAntiAirBonus = Math.floor(sumAntiAirBonus);
-
-    // 艦隊防空 => int(陣形補正 * 各艦の艦隊対空ボーナス合計)
-    const fleetAntiAir = Math.floor(sumAntiAirBonus * (formation ? formation.correction : 1));
-
-    if (avoid && avoid.c2 !== 1.0) {
-      // 艦隊防空補正 => int(艦隊防空 * 対空射撃回避補正(艦隊防空ボーナス))
-      return Math.floor(fleetAntiAir * avoid.c2);
-    }
-
-    // 艦隊防空補正 => 艦隊防空
-    return fleetAntiAir;
+    return this.getFleetAntiAirFormula(formation, avoid).result;
   }
 
   /**
