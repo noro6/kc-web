@@ -13,9 +13,8 @@
     "resolveJsonModule": true,
     "useDefineForClassFields": true,
     "sourceMap": true,
-    "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["./src/*"]
     },
     "types": ["vite/client", "node", "unplugin-icons/types/vue"],
     "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"]
@@ -25,7 +24,9 @@
     "src/**/*.d.ts",
     "src/**/*.vue",
     "tests/**/*.ts",
-    "vite.config.ts"
+    "e2e/**/*.ts",
+    "playwright.config.ts",
+    "vite.config.mts"
   ],
   "exclude": [
     "node_modules",

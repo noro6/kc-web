@@ -24,3 +24,9 @@ pnpm-debug.log*
 *.sln
 *.sw?
 .cursor/
+
+# Playwright
+/test-results
+/playwright-report
+/blob-report
+/playwright/.cache

@@ -1,5 +1,13 @@
 # AGENTS.md
 
+> [!IMPORTANT]
+> **現在 `v3-modernize` ブランチで Vue 3 / Vite / Pinia / Tailwind CSS v4 / Reka UI へ段階移行中です。**
+>
+> - 本ドキュメント（および `docs/agent/vue-ui.md` などの既存ガイド）には **Vue 2 / Vuetify 2 / Vuex 3 / Vue CLI 5 時代の記述** が残っています（Phase 4 で最終更新予定）。現在の実装や `package.json` との差異は正常なため、**ズレを異常とみなして不要に精査しないでください。**
+> - 移行中の技術スタック・ディレクトリ構成・UI 規約・進捗の正本は [`docs/agent/v3-migration.md`](docs/agent/v3-migration.md) です。
+> - 現行の検証コマンドは `npm test` / `npm run typecheck`（`vue-tsc --noEmit`） / `npm run lint`（`eslint .`、自動修正なし）です（実スクリプトは `package.json` 参照）。
+> - コンテキスト節約ガードレールおよび安全制約（自動編集禁止・人間専用操作・計算式保護・後方互換・`kc-web-server` 契約）は引き続き有効です。
+
 ## プロジェクト概要
 
 艦隊これくしょん「制空権シミュレータ v2」のクライアント専用 SPA（Vue 2.6 / Vuetify 2.6 / Vuex 3 / Vue Router 3 / TypeScript 4.9 / Vue CLI 5）。
@@ -27,7 +35,7 @@
 | `public/START2.json` | 大容量の最新正本マスタ。オンラインの `master.json` を参照できない場合は必要 ID・名称のみ部分抽出して使う（全文読込・編集禁止） |
 | `src/lib/lang/Translations{JP,EN,CN}.ts` | 数千行規模の辞書。対象キー周辺のみ読み書きする |
 | `docs/tasks/` | ローカル作業メモ（gitignore 対象）。仕様の正本にしない |
-| `_legacy/` | 移行期間中の一時退避 Vue 2 UI コード（Phase 0 で作成予定）。仕様参照時の部分読込のみ可・編集禁止 |
+| `_legacy/` | 移行期間中の一時退避 Vue 2 UI コード。仕様参照時の部分読込のみ可・編集禁止 |
 
 ## 検証コマンドと推奨実行順
 
@@ -57,9 +65,9 @@
 
 | タスク条件 | 先に読むファイル | 内容（1 行要約） |
 | --- | --- | --- |
-| Vue 3 / Vite / ヘッドレス UI 移行作業（`v3-modernize` ブランチ全般） | `docs/agent/v3-migration.md` | 確定技術スタック・3 層構成・10 テーマ設計・AI 保守ルール・フェーズ進捗（必読） |
+| Vue 3 / Vite / ヘッドレス UI 移行作業（`v3-modernize` ブランチ全般・現行 UI 変更） | `docs/agent/v3-migration.md` | 移行の正本：確定スタック・3 層構成・保守規約・既知の落とし穴・進捗・残タスク |
 | `src/classes/` の計算・モデル・定数・テストを触る | `docs/agent/classes-and-tests.md` | UI 非依存原則と例外、定数配置、計算モジュール地図、テスト方針 |
-| `.vue`（`src/components/`・`src/views/`・`src/App.vue`）を触る | `docs/agent/vue-ui.md` | Vue 2 テンプレート露出罠、グラフ系例外、巨大 SFC と翻訳連動 |
+| Vue 2 時代の UI（`_legacy/` 配下の `.vue`）を仕様参照する | `docs/agent/vue-ui.md` | 【Vue 2 時代用】テンプレート露出罠・巨大 SFC 注意（新 Vue 3 UI は `v3-migration.md` を参照） |
 | IndexedDB・他タブ同期・保存データ・共有 URL・統計 API・`store` 永続化を触る | `docs/agent/persistence-and-api.md` | Dexie v5、`TabSync`、後方互換、`kc-web-server` 契約、外部データ |
 | 多言語文言・ゲームアプデ・リリース周辺（GitHub Releases 本文作成含む）を触る | `docs/agent/i18n-and-release.md` | JP/EN/CN 同期、KC3Kai 動的翻訳、アプデ境界、リリース文規約 |
 | コミット前確認・ステージ済み差分のレビューをする | `docs/agent/review-guide.md` | `git diff --cached` 対象原則、優先チェック観点、出力フォーマット |

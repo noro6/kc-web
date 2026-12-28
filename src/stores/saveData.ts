@@ -287,8 +287,8 @@ export const useSaveDataStore = defineStore('saveData', () => {
     migratedFromLegacy.value = false;
     const settingStore = useSettingStore();
 
-    let loadedFolders: FolderRecord[] = [];
-    let loadedDecks: DeckRecord[] = [];
+    let loadedFolders: FolderRecord[];
+    let loadedDecks: DeckRecord[];
     try {
       const targetDb = db ?? getKcWebDatabase();
       [loadedFolders, loadedDecks] = await Promise.all([

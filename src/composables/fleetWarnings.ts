@@ -27,7 +27,7 @@ export function evaluateScoutWarnings(fleetInfo: FleetInfo, battleInfo: BattleIn
   if (lastBattle) {
     const nodeList = battleInfo.fleets.map((v) => v.nodeName);
     const scores = Fleet.getScoutScore(fleet.ships, fleetInfo.admiralLevel).map((v) => Math.floor(100 * v) / 100);
-    let score = 0;
+    let score: number;
 
     switch (lastBattle.area) {
       case 25:

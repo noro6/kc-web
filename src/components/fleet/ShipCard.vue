@@ -450,6 +450,7 @@ function onCardDragEnd(): void {
             >
               <button
                 type="button"
+                :data-ship-portrait="`${props.fleetIndex}-${props.shipIndex}`"
                 class="kc-ship-trigger relative z-10 h-full min-h-[var(--ship-header-h)] w-[90px] shrink-0 cursor-pointer self-stretch @[450px]:w-full @[450px]:self-auto"
                 :class="useWideCharacterUp
                   ? '@[450px]:h-auto @[450px]:min-h-[var(--ship-wide-remodel-h)] @[450px]:flex-1'
@@ -488,7 +489,12 @@ function onCardDragEnd(): void {
             disable-hoverable-content
             class="max-w-[calc(100vw-16px)] p-2.5"
           >
-            <button type="button" class="kc-ship-trigger relative block shrink-0 cursor-pointer" @click.stop="emit('select-ship', $event)">
+            <button
+              type="button"
+              :data-ship-portrait="`${props.fleetIndex}-${props.shipIndex}`"
+              class="kc-ship-trigger relative block shrink-0 cursor-pointer"
+              @click.stop="emit('select-ship', $event)"
+            >
               <span class="block overflow-hidden rounded-xs">
                 <img :src="assetUrl(`img/ship/banner/${props.ship.data.id}.png`)" :alt="shipName" draggable="false" class="h-[30px] w-[120px] object-contain transition-[scale,filter] duration-200 ease-out group-has-[.kc-ship-trigger:hover]/ship:scale-[1.02] group-has-[.kc-ship-trigger:hover]/ship:brightness-105" />
               </span>

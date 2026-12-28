@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import party from 'party-js';
+import { cone, createEffect, fade, measureTarget, randomOrientation, range, scale } from 'party-js';
 import { computed, nextTick, ref, shallowRef, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import IconAnchor from '~icons/mdi/anchor';
@@ -61,7 +61,13 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), { showMinimize: false });
 const emit = defineEmits<{ minimize: []; 'open-sync': [] }>();
 
-party.resolvableShapes.flower = `<img src="${assetUrl('img/util/flower.png')}" />`;
+const flowerImageUrl = assetUrl('img/util/flower.png');
+let flowerImage: HTMLImageElement | null = null;
+if (typeof Image !== 'undefined') {
+  const img = new Image();
+  img.src = flowerImageUrl;
+  flowerImage = img;
+}
 
 const { t, locale } = useI18n();
 const airCalcStore = useAirCalcStore();
@@ -280,17 +286,49 @@ function openBatchShipPicker(fleetIdx: number): void {
   shipPickerOpen.value = true;
 }
 
+async function triggerFlowerEffect(fleetIdx: number, shipIdx: number, fallbackEvent?: MouseEvent): Promise<void> {
+  await nextTick();
+  if (typeof requestAnimationFrame === 'function') {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+  const portraitEl = captureRef.value?.querySelector<HTMLElement>(`[data-ship-portrait="${fleetIdx}-${shipIdx}"]`);
+  const rect = portraitEl?.getBoundingClientRect();
+  const origin = portraitEl && rect && rect.width > 0 && rect.height > 0
+    ? measureTarget(portraitEl).origin
+    : fallbackEvent
+      ? { x: window.scrollX + fallbackEvent.clientX, y: window.scrollY + fallbackEvent.clientY }
+      : null;
+  if (!origin) return;
+  try {
+    createEffect({
+      origin,
+      schedule: { bursts: [{ count: 14 }] },
+      particleInit: {
+        velocity: cone(0, 180, range(100, 200)),
+        orientation: randomOrientation({ x: 0, y: 0, z: 1 }),
+        angularVelocity: { x: 0, y: 0, z: 200 },
+        size: range(16, 32),
+        color: '#ffffff',
+        shape: {
+          type: 'image',
+          image: flowerImage && flowerImage.naturalWidth > 0 ? flowerImage : flowerImageUrl,
+        },
+        lifetime: 1.2,
+      },
+      behaviors: [scale(0.36, 0.36), fade(0, 0.6)],
+      lighting: null,
+    });
+  } catch { /* ignore */ }
+}
+
 function handleSelectShip(vs: ViewShip, event?: MouseEvent): void {
   const [fleetIdx, shipIdx] = shipPickerTarget.value;
-  const srcEvent = event ?? lastClickEvent;
-  if (vs.ship.id === 975 && srcEvent) {
-    try {
-      party.sparkles(srcEvent, { lifetime: 1.2, size: party.variation.range(0.5, 1), count: 14, shapes: 'flower' });
-    } catch { /* ignore */ }
-  }
   const fleet = airCalcStore.calcManager.fleetInfo.fleets[fleetIdx];
   if (!fleet) return;
   updateFleetAt(fleetIdx, replaceShipInFleet(fleet, shipIdx, vs));
+  if (vs.ship.id === 975) {
+    void triggerFlowerEffect(fleetIdx, shipIdx, event ?? lastClickEvent);
+  }
   if (settingStore.setting.autoEquipOnPlace) {
     autoEquipTarget.value = [fleetIdx, shipIdx];
     autoEquipOpen.value = true;
@@ -302,10 +340,12 @@ function handleBatchSelectShips(list: ViewShip[]): void {
   let fleet = airCalcStore.calcManager.fleetInfo.fleets[fleetIdx];
   if (!fleet) return;
   const count = fleet.ships.length;
+  const flowerIndices: number[] = [];
   for (let i = 0; i < count; i += 1) {
     const picked = list[i];
     if (picked?.ship.id) {
       fleet = replaceShipInFleet(fleet, i, picked);
+      if (picked.ship.id === 975) flowerIndices.push(i);
     } else {
       const ships = fleet.ships.slice();
       ships[i] = new Ship();
@@ -313,6 +353,9 @@ function handleBatchSelectShips(list: ViewShip[]): void {
     }
   }
   updateFleetAt(fleetIdx, fleet);
+  for (const shipIdx of flowerIndices) {
+    void triggerFlowerEffect(fleetIdx, shipIdx);
+  }
 }
 
 function openSlotPicker(fleetIdx: number, shipIdx: number, slotIdx: number): void {

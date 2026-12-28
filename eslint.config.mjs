@@ -10,6 +10,8 @@ export default tseslint.config(
       '_legacy/**',
       'public/**',
       'node_modules/**',
+      'playwright-report/**',
+      'test-results/**',
       'src/classes/item/bonusData.ts',
       'src/lib/lang/Translations*.ts',
     ],
@@ -75,6 +77,8 @@ export default tseslint.config(
       'no-constant-condition': 'off',
       'no-control-regex': 'off',
       'no-undef': 'off',
+      'no-useless-assignment': 'off',
+      'preserve-caught-error': 'off',
     },
   },
 );
