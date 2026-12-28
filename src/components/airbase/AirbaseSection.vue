@@ -19,18 +19,18 @@ import AirbaseInfo from '@/classes/airbase/airbaseInfo';
 import Const, { AB_MODE, CELL_TYPE } from '@/classes/const';
 import Convert from '@/classes/convert';
 import Item from '@/classes/item/item';
-import type ItemPreset from '@/classes/item/itemPreset';
 import { evaluateAirbaseRangeErrors } from '@/composables/calcSummaryLogic';
 import { useClipboardTrayActions } from '@/composables/useClipboardTrayActions';
+import { useItemPresetActions } from '@/composables/useItemPresetActions';
 import { captureElement } from '@/lib/captureElement';
 import { useAirCalcStore } from '@/stores/airCalc';
 import { useAirbaseClipboardStore } from '@/stores/airbaseClipboard';
 import { useClipboardTrayStore } from '@/stores/clipboardTray';
+import { useItemPresetTrayStore } from '@/stores/itemPresetTray';
 import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
 import { useUiStore } from '@/stores/ui';
 import ItemPickerDialog from '@/components/item/ItemPickerDialog.vue';
-import ItemPresetDialog from '@/components/item/ItemPresetDialog.vue';
 import { UiButton, UiCard, UiPopover, UiSelect, UiSwitch, UiTooltip } from '@/components/ui';
 import AirbaseBulkUpdateDialog from './AirbaseBulkUpdateDialog.vue';
 import AirbaseDetailDialog from './AirbaseDetailDialog.vue';
@@ -55,7 +55,9 @@ const { t, locale } = useI18n();
 const airCalcStore = useAirCalcStore();
 const airbaseClipboardStore = useAirbaseClipboardStore();
 const clipboardTrayStore = useClipboardTrayStore();
+const itemPresetTrayStore = useItemPresetTrayStore();
 const clipboardActions = useClipboardTrayActions();
+const itemPresetActions = useItemPresetActions();
 const masterStore = useMasterStore();
 const settingStore = useSettingStore();
 const ui = useUiStore();
@@ -72,8 +74,6 @@ const pickerBatchMax = ref(0);
 
 const targetDialogOpen = ref(false);
 const bulkDialogOpen = ref(false);
-const presetDialogOpen = ref(false);
-const presetBaseIndex = ref(0);
 const detailDialogOpen = ref(false);
 const detailBaseIndex = ref(0);
 
@@ -143,7 +143,6 @@ const draggableAirbases = computed<Airbase[]>({
 });
 
 const pickerParent = computed(() => airbaseInfo.value.airbases[pickerBaseIndex.value] ?? null);
-const presetTarget = computed(() => airbaseInfo.value.airbases[presetBaseIndex.value] ?? null);
 const detailTarget = computed(() => airbaseInfo.value.airbases[detailBaseIndex.value] ?? null);
 
 // 常に最新ストア状態から新しいインスタンスを構築する（D&D の 2 連続更新での上書き防止）
@@ -244,17 +243,6 @@ function handleBatchEquip(items: Item[]): void {
     }
     return next;
   });
-}
-
-function handleExpandPreset(preset: ItemPreset): void {
-  const initialLevels = settingStore.setting.planeInitialLevels;
-  const items = preset.items.map((slot) => {
-    const master = masterStore.items.find((v) => v.id === slot.id);
-    return master ? new Item({ master, remodel: slot.remodel }) : new Item();
-  });
-  mutateAirbase(presetBaseIndex.value, (ab) => (
-    ab.expandPreset(items, initialLevels, isDefenseMode.value, lastBattleIndex.value)
-  ));
 }
 
 function handleDetailUpdateItems(items: Item[]): void {
@@ -483,6 +471,7 @@ async function captureAirbase(): Promise<void> {
           :is-defense-mode="isDefenseMode"
           :enemy-fleets="battleInfo.fleets"
           :unmatched="unmatchedModes[mobileTab]"
+          :is-clipboard-target="clipboardTrayStore.drawerOpen && clipboardTrayStore.activeTab === 'airbase' && clipboardActions.resolvedAirbaseTargetIndex.value === mobileTab"
           @change-mode="(m) => setMode(mobileTab, m)"
           @update-item="(sIdx, it) => updateSlotItem(mobileTab, sIdx, it)"
           @remove-item="(sIdx) => removeSlotItem(mobileTab, sIdx)"
@@ -492,7 +481,8 @@ async function captureAirbase(): Promise<void> {
           @open-detail="detailBaseIndex = mobileTab; detailDialogOpen = true"
           @open-clipboard="clipboardTrayStore.openAirbaseTab(mobileTab)"
           @drop-clipboard="(ab) => clipboardActions.deployAirbaseToIndex(mobileTab, ab)"
-          @open-preset="presetBaseIndex = mobileTab; presetDialogOpen = true"
+          @open-preset="itemPresetTrayStore.openForAirbase(mobileTab)"
+          @drop-preset="(preset) => itemPresetActions.deployUserPresetToAirbase(mobileTab, preset)"
           @reset="resetUnit(mobileTab)"
         />
       </div>
@@ -512,6 +502,7 @@ async function captureAirbase(): Promise<void> {
           :is-defense-mode="isDefenseMode"
           :enemy-fleets="battleInfo.fleets"
           :unmatched="unmatchedModes[idx]"
+          :is-clipboard-target="clipboardTrayStore.drawerOpen && clipboardTrayStore.activeTab === 'airbase' && clipboardActions.resolvedAirbaseTargetIndex.value === idx"
           @change-mode="(m) => setMode(idx, m)"
           @update-item="(sIdx, it) => updateSlotItem(idx, sIdx, it)"
           @remove-item="(sIdx) => removeSlotItem(idx, sIdx)"
@@ -521,7 +512,8 @@ async function captureAirbase(): Promise<void> {
           @open-detail="detailBaseIndex = idx; detailDialogOpen = true"
           @open-clipboard="clipboardTrayStore.openAirbaseTab(idx)"
           @drop-clipboard="(ab) => clipboardActions.deployAirbaseToIndex(idx, ab)"
-          @open-preset="presetBaseIndex = idx; presetDialogOpen = true"
+          @open-preset="itemPresetTrayStore.openForAirbase(idx)"
+          @drop-preset="(preset) => itemPresetActions.deployUserPresetToAirbase(idx, preset)"
           @reset="resetUnit(idx)"
         />
       </VueDraggable>
@@ -573,12 +565,6 @@ async function captureAirbase(): Promise<void> {
       :index="detailBaseIndex"
       :enemy-fleets="battleInfo.fleets"
       @update-items="handleDetailUpdateItems"
-    />
-
-    <ItemPresetDialog
-      v-model:open="presetDialogOpen"
-      :target="presetTarget"
-      @expand="(preset) => handleExpandPreset(preset)"
     />
   </UiCard>
 </template>

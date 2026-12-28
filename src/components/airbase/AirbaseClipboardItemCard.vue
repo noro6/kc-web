@@ -135,11 +135,11 @@ function onDragEnd(): void {
 <template>
   <!-- Root article stays outside UiTooltip so Reka Slot cloneVNode never re-patches a dragging element -->
   <article
-    class="flex flex-col rounded-md border p-2 transition-colors"
+    class="flex flex-col rounded-md border bg-surface p-2 shadow-2xs transition-colors"
     :class="[
       props.entry.pinned
-        ? 'border-accent/45 bg-accent-soft/15 hover:border-accent/70'
-        : 'border-border-subtle bg-elevated/60 hover:border-accent/60 hover:bg-accent-soft/20',
+        ? 'border-accent/40 hover:border-accent/70'
+        : 'border-border-subtle hover:border-border-strong',
       props.canDrag && !editingMemo ? 'cursor-grab select-none active:cursor-grabbing' : '',
     ]"
     :draggable="props.canDrag && !editingMemo"

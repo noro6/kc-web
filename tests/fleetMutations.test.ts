@@ -158,6 +158,33 @@ describe('fleetMutations', () => {
     assert.equal(forced.items[1].data.id, 2);
   });
 
+  it('passes item remodel to ShipValidation.isValidItem when expanding preset', () => {
+    const receivedRemodels: (number | undefined)[] = [];
+    const gun = new ItemMaster({ id: 2, name: '主砲', type: 1, itype: 1 });
+    const ship = new Ship({ master: makeShipMaster({ id: 10, type: 2, slots: [0, 0], s_count: 2 }) });
+    const preset = new ItemPreset();
+    preset.items = [{ id: 2, remodel: 7 }];
+    preset.exItem = { id: 0, remodel: 0 };
+
+    // Override via equipShips rule that only allows remodel >= 5
+    ShipValidation.configureMasterProvider(() => ({
+      shipTypes: [{ api_id: 2, api_name: '駆逐艦', api_equip_type: [1] }],
+      equipShips: {},
+      exSlotEquipShips: {},
+    }));
+    const orig = ShipValidation.isValidItem;
+    ShipValidation.isValidItem = (s, item, slotIndex, remodel) => {
+      receivedRemodels.push(remodel);
+      return orig.call(ShipValidation, s, item, slotIndex, remodel);
+    };
+    try {
+      expandItemPresetToShip(ship, preset, [gun], [], false);
+      assert.ok(receivedRemodels.includes(7));
+    } finally {
+      ShipValidation.isValidItem = orig;
+    }
+  });
+
   it('swaps ships atomically and swaps fleets with names', () => {
     const m1 = makeShipMaster({ id: 1, name: 'A', type: 2 });
     const m2 = makeShipMaster({ id: 2, name: 'B', type: 2 });

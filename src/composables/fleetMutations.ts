@@ -169,14 +169,19 @@ export function expandItemPresetToShip(
   isForce: boolean,
 ): Ship {
   const master = ship.data;
+  const masterMap = new Map<number, ItemMaster>();
+  for (let i = 0; i < allItems.length; i += 1) {
+    masterMap.set(allItems[i].id, allItems[i]);
+  }
+
   const resolvedItems: Item[] = [];
   for (let i = 0; i < preset.items.length; i += 1) {
     const slot = preset.items[i];
-    const found = allItems.find((v) => v.id === slot.id);
+    const found = slot.id > 0 ? masterMap.get(slot.id) : undefined;
     if (found) {
       resolvedItems.push(new Item({ master: found, remodel: slot.remodel }));
     } else if (isForce && slot.assumedId) {
-      const assumed = allItems.find((v) => v.id === slot.assumedId) ?? new ItemMaster();
+      const assumed = masterMap.get(slot.assumedId) ?? new ItemMaster();
       resolvedItems.push(new Item({ master: assumed }));
     } else {
       resolvedItems.push(new Item());
@@ -187,7 +192,7 @@ export function expandItemPresetToShip(
   for (let slotIndex = 0; slotIndex < newItems.length; slotIndex += 1) {
     if (slotIndex < resolvedItems.length) {
       const next = resolvedItems[slotIndex];
-      if (next && ShipValidation.isValidItem(master, next.data, slotIndex)) {
+      if (next && ShipValidation.isValidItem(master, next.data, slotIndex, next.remodel)) {
         const initData = initialLevels.find((v) => v.id === next.data.apiTypeId);
         const level = initData ? initData.level : 0;
         const slotOverride = next.data.id === 138 && master.type2 === 90 ? 1 : undefined;
@@ -204,12 +209,12 @@ export function expandItemPresetToShip(
     }
   }
 
-  const presetEx = allItems.find((v) => v.id === preset.exItem.id);
+  const presetEx = preset.exItem.id > 0 ? masterMap.get(preset.exItem.id) : undefined;
   let exItem: Item | undefined;
   if (presetEx && ShipValidation.isValidItem(master, presetEx, Const.EXPAND_SLOT_INDEX, preset.exItem.remodel)) {
     exItem = new Item({ master: presetEx, remodel: preset.exItem.remodel });
   } else if (isForce && preset.exItem.assumedId) {
-    const assumedEx = allItems.find((v) => v.id === preset.exItem.assumedId);
+    const assumedEx = masterMap.get(preset.exItem.assumedId);
     if (assumedEx && ShipValidation.isValidItem(master, assumedEx, Const.EXPAND_SLOT_INDEX, preset.exItem.remodel)) {
       exItem = new Item({ master: assumedEx });
     }

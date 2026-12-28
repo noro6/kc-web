@@ -337,6 +337,11 @@ function summarizeEquipment(ship: ShipBase): AntiAirEquipment | undefined {
   };
 }
 
+/** 艦の情報だけで決まる、判定対象の対空CI種別一覧（read-only コピー） */
+export function getCandidateAntiAirCutInIds(ship: ShipData): number[] {
+  return getCandidateIds(ship).slice();
+}
+
 /**
  * 発動可能な対空CIを返却
  * 並び順は不定 (発動順は艦隊側で優先度順に並べ替える)

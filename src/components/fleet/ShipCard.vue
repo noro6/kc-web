@@ -15,7 +15,14 @@ import Const from '@/classes/const';
 import Ship from '@/classes/fleet/ship';
 import ShipMaster from '@/classes/fleet/shipMaster';
 import Item from '@/classes/item/item';
+import ItemPreset from '@/classes/item/itemPreset';
 import { canConvertShip, convertShipVersion } from '@/composables/fleetMutations';
+import { canDeployPresetToShip } from '@/composables/itemPresetLogic';
+import {
+  ITEM_PRESET_SHIP_DRAG_MIME,
+  hasShipPresetDragEvent,
+  useItemPresetDrag,
+} from '@/composables/useItemPresetDrag';
 import { useItemSlotDrag } from '@/composables/useItemSlotDrag';
 import {
   CLIPBOARD_SHIP_DRAG_MIME,
@@ -23,9 +30,12 @@ import {
   useShipDrag,
 } from '@/composables/useShipDrag';
 import { assetUrl } from '@/lib/utils';
+import { useClipboardTrayStore } from '@/stores/clipboardTray';
+import { useItemPresetTrayStore } from '@/stores/itemPresetTray';
 import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
 import { useShipClipboardStore } from '@/stores/shipClipboard';
+import { useStockStore } from '@/stores/stock';
 import ItemSlotRow from '@/components/item/ItemSlotRow.vue';
 import { UiButton, UiTooltip } from '@/components/ui';
 import ShipClipboardPopover from './ShipClipboardPopover.vue';
@@ -59,16 +69,21 @@ const emit = defineEmits<{
   'open-clipboard': [];
   'restore-clipboard': [ship: Ship];
   'open-preset': [];
+  'drop-preset': [preset: ItemPreset];
   'create-tray': [];
   'swap-ship': [fromFleetIndex: number, fromShipIndex: number, toFleetIndex: number, toShipIndex: number];
 }>();
 
 const { t, locale } = useI18n();
 const masterStore = useMasterStore();
+const clipboardTrayStore = useClipboardTrayStore();
+const itemPresetTrayStore = useItemPresetTrayStore();
 const settingStore = useSettingStore();
 const shipClipboardStore = useShipClipboardStore();
+const stockStore = useStockStore();
 const itemDrag = useItemSlotDrag();
 const shipDrag = useShipDrag();
+const presetDrag = useItemPresetDrag();
 
 const RANGE_TEXT = ['', '短', '中', '長', '超長', '超長+', '極', '極+', '極長', '極長+'];
 
@@ -90,6 +105,22 @@ const isNoShip = computed(() => props.ship.data.id === 0);
 const noItem = computed(() => props.ship.items.concat(props.ship.exItem).every((v) => !v.data.id));
 const trayUsedCount = computed(() => props.ship.items.filter((v) => v.data.id > 0).length);
 const rateDownValue = computed(() => Math.floor(props.ship.rateDown * 100));
+const isPresetTarget = computed(() => (
+  itemPresetTrayStore.drawerOpen
+  && itemPresetTrayStore.target?.kind === 'ship'
+  && itemPresetTrayStore.target.fleetIndex === props.fleetIndex
+  && itemPresetTrayStore.target.shipIndex === props.shipIndex
+));
+const isClipboardTarget = computed(() => (
+  clipboardTrayStore.drawerOpen
+  && clipboardTrayStore.activeTab === 'ship'
+  && shipClipboardStore.targetSlot?.fleetIndex === props.fleetIndex
+  && shipClipboardStore.targetSlot?.shipIndex === props.shipIndex
+));
+const isTrayTarget = computed(() => (
+  !props.ship.isEmpty && !props.ship.isTray && (isPresetTarget.value || isClipboardTarget.value)
+));
+
 const canConvert = computed(() => canConvertShip(props.ship, masterStore.ships));
 const useRemodel = computed(() => setting.value.shipBannerStyle === 'remodel' && !remodelFallback.value);
 const useWideCharacterUp = computed(() => !characterUpFallback.value);
@@ -189,8 +220,41 @@ watch(
   },
 );
 
+watch(
+  () => presetDrag.isShipPresetDragging.value,
+  (dragging) => {
+    if (dragging) {
+      clearResetHighlight();
+    } else {
+      dragEnterDepth = 0;
+      dragOver.value = false;
+    }
+  },
+);
+
+function canAcceptPresetDrop(e: DragEvent): boolean {
+  if (props.ship.isEmpty || props.ship.isTray || props.ship.data.id <= 0) return false;
+  const active = presetDrag.activePresetDrag.value;
+  if (active) {
+    if (active.scope !== 'ship') return false;
+    return canDeployPresetToShip(active.preset, props.ship, active.itemMasters);
+  }
+  return hasShipPresetDragEvent(e);
+}
+
 function onCardDragEnter(e: DragEvent): void {
   if (itemDrag.isAnyDragging.value) return;
+  if (presetDrag.isShipPresetDragging.value || hasShipPresetDragEvent(e)) {
+    if (canAcceptPresetDrop(e)) {
+      dragEnterDepth += 1;
+      e.preventDefault();
+      dragOver.value = true;
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = 'copy';
+      }
+    }
+    return;
+  }
   const isClipboardFallback = hasClipboardShipDragEvent(e);
   if (!shipDrag.isAnyShipDragging.value && !isClipboardFallback) return;
   dragEnterDepth += 1;
@@ -208,6 +272,16 @@ function onCardDragOver(e: DragEvent): void {
     e.stopPropagation();
     return;
   }
+  if (presetDrag.isShipPresetDragging.value || hasShipPresetDragEvent(e)) {
+    if (canAcceptPresetDrop(e)) {
+      e.preventDefault();
+      dragOver.value = true;
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = 'copy';
+      }
+    }
+    return;
+  }
   const isClipboardFallback = hasClipboardShipDragEvent(e);
   if (!shipDrag.isAnyShipDragging.value && !isClipboardFallback) return;
   if (shipDrag.evaluateShipDrop(props.fleetIndex, props.shipIndex) === 'allowed' || isClipboardFallback) {
@@ -220,6 +294,12 @@ function onCardDragOver(e: DragEvent): void {
 }
 
 function onCardDragLeave(e: DragEvent): void {
+  if (presetDrag.isShipPresetDragging.value || hasShipPresetDragEvent(e)) {
+    if (!canAcceptPresetDrop(e)) return;
+    dragEnterDepth = Math.max(0, dragEnterDepth - 1);
+    if (dragEnterDepth === 0) dragOver.value = false;
+    return;
+  }
   if (!shipDrag.isAnyShipDragging.value && !hasClipboardShipDragEvent(e)) return;
   dragEnterDepth = Math.max(0, dragEnterDepth - 1);
   if (dragEnterDepth === 0) dragOver.value = false;
@@ -229,6 +309,22 @@ function onCardDrop(e: DragEvent): void {
   if (itemDrag.isAnyDragging.value) {
     e.preventDefault();
     e.stopPropagation();
+    return;
+  }
+  const presetIdRaw = e.dataTransfer?.getData(ITEM_PRESET_SHIP_DRAG_MIME) ?? '';
+  if (presetDrag.isShipPresetDragging.value || presetIdRaw) {
+    dragEnterDepth = 0;
+    dragOver.value = false;
+    if (!canAcceptPresetDrop(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const handled = presetDrag.consumeShipPresetDrop((preset) => emit('drop-preset', preset));
+    if (!handled && presetIdRaw) {
+      const presetId = Number(presetIdRaw);
+      const found = ItemPreset.convertOldItemPresets(stockStore.itemPresets).find((p) => p.id === presetId);
+      if (found) emit('drop-preset', found);
+      presetDrag.finishPresetDrag();
+    }
     return;
   }
   const clipboardEntryId = e.dataTransfer?.getData(CLIPBOARD_SHIP_DRAG_MIME) ?? '';
@@ -264,12 +360,14 @@ function onCardDragEnd(): void {
       !props.ship.isActive && !props.ship.isTray ? 'opacity-50' : '',
       dragOver
         ? 'border-accent'
-        : props.ship.isEmpty && !props.ship.isTray
-          ? 'border-dashed border-border-strong/65 bg-subtle/20 hover:border-accent/65 hover:bg-accent-soft/15'
-          : props.ship.isTray
-            ? 'border-border-subtle bg-subtle/20 hover:border-border-strong'
-            : 'border-border-subtle bg-elevated/55 hover:border-border-strong',
-      shipDrag.isAnyShipDragging.value ? '[&>*]:pointer-events-none' : '',
+        : isTrayTarget
+          ? 'border-accent bg-elevated/70 ring-2 ring-accent/55 shadow-sm'
+          : props.ship.isEmpty && !props.ship.isTray
+            ? 'border-dashed border-border-strong/65 bg-subtle/20 hover:border-accent/65 hover:bg-accent-soft/15'
+            : props.ship.isTray
+              ? 'border-border-subtle bg-subtle/20 hover:border-border-strong'
+              : 'border-border-subtle bg-elevated/55 hover:border-border-strong',
+      shipDrag.isAnyShipDragging.value || presetDrag.isShipPresetDragging.value ? '[&>*]:pointer-events-none' : '',
     ]"
     :draggable="!props.ship.isEmpty || props.ship.isTray"
     @dragstart="onCardDragStart"
@@ -707,14 +805,23 @@ function onCardDragEnd(): void {
               <UiButton
                 variant="ghost"
                 size="icon"
-                class="h-5 w-5 text-text-muted hover:text-text-primary"
+                class="h-5 w-5"
+                :class="isClipboardTarget ? 'bg-accent-soft/60 text-accent hover:text-accent' : 'text-text-muted hover:text-text-primary'"
                 @click.stop="emit('open-clipboard')"
               >
                 <IconClipboard class="h-3.5 w-3.5" />
               </UiButton>
             </UiTooltip>
             <UiTooltip :text="t('Fleet.装備プリセット展開')" side="top">
-              <UiButton variant="ghost" size="icon" class="h-5 w-5 text-text-muted hover:text-text-primary" @click.stop="emit('open-preset')"><IconBriefcaseVariant class="h-3.5 w-3.5" /></UiButton>
+              <UiButton
+                variant="ghost"
+                size="icon"
+                class="h-5 w-5"
+                :class="isPresetTarget ? 'bg-accent-soft/60 text-accent hover:text-accent' : 'text-text-muted hover:text-text-primary'"
+                @click.stop="emit('open-preset')"
+              >
+                <IconBriefcaseVariant class="h-3.5 w-3.5" />
+              </UiButton>
             </UiTooltip>
             <UiTooltip v-if="!props.hideActiveButton" :text="props.ship.isActive ? t('Fleet.計算対象から省く') : t('UI.計算対象に戻す')" side="top">
               <UiButton

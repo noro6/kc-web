@@ -20,6 +20,7 @@ import EditableEnemySection from '@/components/enemy/EditableEnemySection.vue';
 import EnemySection from '@/components/enemy/EnemySection.vue';
 import ClipboardTrayDrawer from '@/components/fleet/ClipboardTrayDrawer.vue';
 import FleetSection from '@/components/fleet/FleetSection.vue';
+import ItemPresetDrawer from '@/components/item/ItemPresetDrawer.vue';
 import MainResultSection from '@/components/result/MainResultSection.vue';
 import { UiButton, UiCard } from '@/components/ui';
 
@@ -320,5 +321,6 @@ function onWorkspaceDrop(e: DragEvent): void {
 
     <SyncCurrentDataDialog v-model:open="syncDialogOpen" />
     <ClipboardTrayDrawer v-if="masterStore.completed && saveDataStore.mainDeck" />
+    <ItemPresetDrawer v-if="masterStore.completed && saveDataStore.mainDeck" />
   </div>
 </template>

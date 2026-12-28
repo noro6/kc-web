@@ -120,12 +120,12 @@ export default class Optimizer {
     if (shipId === 530 || shipId === 539) {
       // UIT-25 伊504 => 23種
       const weakMachineGun = Optimizer.getBestAAItem(ship, items, { apiTypeId: 21, maxAA: 8 });
-      return [{ id: 22, items: [weakMachineGun] }];
+      return [{ id: 23, items: [weakMachineGun] }];
     }
     if (shipId === 478) {
       // 龍田改二 => 24種
       const weakMachineGun = Optimizer.getBestAAItem(ship, items, { apiTypeId: 21, maxAA: 8 });
-      cutInPreset.push({ id: 22, items: [gun, weakMachineGun] });
+      cutInPreset.push({ id: 24, items: [gun, weakMachineGun] });
     }
     if ([82, 88, 553, 554].includes(shipId)) {
       // 伊勢型改 / 改二 => 25種, 28種

@@ -10,6 +10,7 @@ import Fleet from '@/classes/fleet/fleet';
 import { hasMatchedShipStock } from '@/classes/fleet/areaTagUpdater';
 import Ship from '@/classes/fleet/ship';
 import type Item from '@/classes/item/item';
+import type ItemPreset from '@/classes/item/itemPreset';
 import { useFleetClipboardStore } from '@/stores/fleetClipboard';
 import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
@@ -61,6 +62,7 @@ const emit = defineEmits<{
   'open-ship-clipboard': [shipIndex: number];
   'restore-ship-clipboard': [shipIndex: number, ship: Ship];
   'open-preset': [shipIndex: number];
+  'drop-preset': [shipIndex: number, preset: ItemPreset];
   'create-tray': [shipIndex: number];
   'swap-ship': [fromFleetIndex: number, fromShipIndex: number, toFleetIndex: number, toShipIndex: number];
 }>();
@@ -266,6 +268,7 @@ function resetFleet(): void {
         @open-clipboard="emit('open-ship-clipboard', shipIdx)"
         @restore-clipboard="(s) => emit('restore-ship-clipboard', shipIdx, s)"
         @open-preset="emit('open-preset', shipIdx)"
+        @drop-preset="(preset) => emit('drop-preset', shipIdx, preset)"
         @create-tray="emit('create-tray', shipIdx)"
         @swap-ship="(ff, fs, tf, ts) => emit('swap-ship', ff, fs, tf, ts)"
       />

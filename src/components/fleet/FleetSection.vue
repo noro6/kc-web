@@ -22,27 +22,26 @@ import Optimizer from '@/classes/fleet/optimizer';
 import Ship from '@/classes/fleet/ship';
 import ShipValidation from '@/classes/fleet/shipValidation';
 import Item from '@/classes/item/item';
-import type ItemPreset from '@/classes/item/itemPreset';
 import {
   createShipTray,
-  expandItemPresetToShip,
   replaceShipInFleet,
   swapFleetsInFleetInfo,
   swapShipsInFleetInfo,
   type ViewShip,
 } from '@/composables/fleetMutations';
 import { evaluateScoutWarnings, evaluateSpecialAttackWarnings } from '@/composables/fleetWarnings';
+import { useItemPresetActions } from '@/composables/useItemPresetActions';
 import { captureElement } from '@/lib/captureElement';
 import { cloneShipForSlot } from '@/lib/shipClipboardStorage';
 import { assetUrl } from '@/lib/utils';
 import { useAirCalcStore } from '@/stores/airCalc';
 import { useClipboardTrayStore } from '@/stores/clipboardTray';
+import { useItemPresetTrayStore } from '@/stores/itemPresetTray';
 import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
 import { useStockStore } from '@/stores/stock';
 import { useUiStore } from '@/stores/ui';
 import ItemPickerDialog from '@/components/item/ItemPickerDialog.vue';
-import ItemPresetDialog from '@/components/item/ItemPresetDialog.vue';
 import { UiButton, UiCard, UiNumberInput, UiPopover, UiSelect, UiSwitch, UiTooltip } from '@/components/ui';
 import AutoEquipDialog from './AutoEquipDialog.vue';
 import FleetAreaTagDialog from './FleetAreaTagDialog.vue';
@@ -72,6 +71,8 @@ if (typeof Image !== 'undefined') {
 const { t, locale } = useI18n();
 const airCalcStore = useAirCalcStore();
 const clipboardTrayStore = useClipboardTrayStore();
+const itemPresetTrayStore = useItemPresetTrayStore();
+const itemPresetActions = useItemPresetActions();
 const masterStore = useMasterStore();
 const stockStore = useStockStore();
 const settingStore = useSettingStore();
@@ -98,8 +99,6 @@ const itemPickerOpen = ref(false);
 const itemPickerTarget = ref<[number, number, number]>([0, 0, 0]);
 const itemPickerBatchMax = ref(0);
 
-const presetDialogOpen = ref(false);
-const presetTarget = ref<[number, number]>([0, 0]);
 const autoEquipOpen = ref(false);
 const autoEquipTarget = ref<[number, number]>([0, 0]);
 const bulkDialogOpen = ref(false);
@@ -151,7 +150,6 @@ const unionErrors = computed(() => {
 });
 
 const itemPickerParent = computed(() => fleetInfo.value.fleets[itemPickerTarget.value[0]]?.ships[itemPickerTarget.value[1]] ?? null);
-const presetShip = computed(() => fleetInfo.value.fleets[presetTarget.value[0]]?.ships[presetTarget.value[1]] ?? null);
 const autoEquipShip = computed(() => fleetInfo.value.fleets[autoEquipTarget.value[0]]?.ships[autoEquipTarget.value[1]] ?? null);
 const areaTagFleet = computed(() => fleetInfo.value.fleets[areaTagTarget.value] ?? null);
 
@@ -414,12 +412,6 @@ function handleSwapShip(ff: number, fs: number, tf: number, ts: number): void {
   commitFleetInfo(swapShipsInFleetInfo(airCalcStore.calcManager.fleetInfo, ff, fs, tf, ts));
 }
 
-function handleExpandPreset(preset: ItemPreset, force: boolean): void {
-  const [fleetIdx, shipIdx] = presetTarget.value;
-  const init = settingStore.setting.planeInitialLevels;
-  updateShipAt(fleetIdx, shipIdx, (s) => expandItemPresetToShip(s, preset, masterStore.items, init, force));
-}
-
 watch(() => clipboardTrayStore.fleetDeployedRevision, () => {
   isImageTab.value = false;
 });
@@ -665,7 +657,8 @@ async function captureFleet(): Promise<void> {
           @open-auto-equip="(si) => { autoEquipTarget = [0, si]; autoEquipOpen = true; }"
           @open-ship-clipboard="(si) => handleOpenShipClipboard(0, si)"
           @restore-ship-clipboard="(si, s) => handleRestoreShipFromClipboard(0, si, s)"
-          @open-preset="(si) => { presetTarget = [0, si]; presetDialogOpen = true; }"
+          @open-preset="(si) => itemPresetTrayStore.openForShip(0, si)"
+          @drop-preset="(si, preset) => itemPresetActions.deployUserPresetToShip(0, si, preset)"
           @create-tray="(si) => updateShipAt(0, si, () => createShipTray())" @swap-ship="handleSwapShip"
         />
 
@@ -687,7 +680,8 @@ async function captureFleet(): Promise<void> {
           @open-auto-equip="(si) => { autoEquipTarget = [1, si]; autoEquipOpen = true; }"
           @open-ship-clipboard="(si) => handleOpenShipClipboard(1, si)"
           @restore-ship-clipboard="(si, s) => handleRestoreShipFromClipboard(1, si, s)"
-          @open-preset="(si) => { presetTarget = [1, si]; presetDialogOpen = true; }"
+          @open-preset="(si) => itemPresetTrayStore.openForShip(1, si)"
+          @drop-preset="(si, preset) => itemPresetActions.deployUserPresetToShip(1, si, preset)"
           @create-tray="(si) => updateShipAt(1, si, () => createShipTray())" @swap-ship="handleSwapShip"
         />
       </template>
@@ -708,7 +702,8 @@ async function captureFleet(): Promise<void> {
           @open-auto-equip="(si) => { autoEquipTarget = [activeIndex, si]; autoEquipOpen = true; }"
           @open-ship-clipboard="(si) => handleOpenShipClipboard(activeIndex, si)"
           @restore-ship-clipboard="(si, s) => handleRestoreShipFromClipboard(activeIndex, si, s)"
-          @open-preset="(si) => { presetTarget = [activeIndex, si]; presetDialogOpen = true; }"
+          @open-preset="(si) => itemPresetTrayStore.openForShip(activeIndex, si)"
+          @drop-preset="(si, preset) => itemPresetActions.deployUserPresetToShip(activeIndex, si, preset)"
           @create-tray="(si) => updateShipAt(activeIndex, si, () => createShipTray())" @swap-ship="handleSwapShip"
         />
       </template>
@@ -717,7 +712,6 @@ async function captureFleet(): Promise<void> {
     <!-- Dialogs -->
     <ShipPickerDialog v-model:open="shipPickerOpen" :batch-max="shipPickerBatchMax" :special-attack-hint="shipPickerHint" @select="handleSelectShip" @batch-select="handleBatchSelectShips" />
     <ItemPickerDialog v-model:open="itemPickerOpen" :parent="itemPickerParent" :slot-index="itemPickerTarget[2]" :batch-max="itemPickerBatchMax" @equip="handleEquipItem" @batch-equip="handleBatchEquipItems" />
-    <ItemPresetDialog v-model:open="presetDialogOpen" :target="presetShip" @expand="handleExpandPreset" />
     <AutoEquipDialog v-model:open="autoEquipOpen" :fleet-index="autoEquipTarget[0]" :ship-index="autoEquipTarget[1]" :ship="autoEquipShip" @apply="(fi, si, s) => updateShipAt(fi, si, () => s)" />
     <FleetBulkUpdateDialog v-model:open="bulkDialogOpen" :fleet-info="fleetInfo" @update="(next) => commitFleetInfo(next)" />
     <FleetAreaTagDialog v-model:open="areaTagOpen" :fleet="areaTagFleet" :fleet-index="areaTagTarget" @updated="handleAreaTagUpdated" />

@@ -11,14 +11,23 @@ import type Airbase from '@/classes/airbase/airbase';
 import { AB_MODE } from '@/classes/const';
 import type EnemyFleet from '@/classes/enemy/enemyFleet';
 import type Item from '@/classes/item/item';
+import ItemPreset from '@/classes/item/itemPreset';
+import { canDeployPresetToAirbase } from '@/composables/itemPresetLogic';
 import {
   CLIPBOARD_AIRBASE_DRAG_MIME,
   hasClipboardAirbaseDragEvent,
   useAirbaseClipboardDrag,
 } from '@/composables/useAirbaseClipboardDrag';
+import {
+  ITEM_PRESET_AIRBASE_DRAG_MIME,
+  hasAirbasePresetDragEvent,
+  useItemPresetDrag,
+} from '@/composables/useItemPresetDrag';
 import { useItemSlotDrag } from '@/composables/useItemSlotDrag';
 import { assetUrl } from '@/lib/utils';
 import { useAirbaseClipboardStore } from '@/stores/airbaseClipboard';
+import { useItemPresetTrayStore } from '@/stores/itemPresetTray';
+import { useStockStore } from '@/stores/stock';
 import ItemSlotRow from '@/components/item/ItemSlotRow.vue';
 import { UiButton, UiTooltip } from '@/components/ui';
 import AirStatusResultBar from './AirStatusResultBar.vue';
@@ -29,10 +38,12 @@ interface Props {
   isDefenseMode: boolean;
   enemyFleets: EnemyFleet[];
   unmatched?: boolean;
+  isClipboardTarget?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   unmatched: false,
+  isClipboardTarget: false,
 });
 
 const emit = defineEmits<{
@@ -46,13 +57,17 @@ const emit = defineEmits<{
   'open-clipboard': [];
   'drop-clipboard': [airbase: Airbase];
   'open-preset': [];
+  'drop-preset': [preset: ItemPreset];
   reset: [];
 }>();
 
 const { t } = useI18n();
 const itemDrag = useItemSlotDrag();
 const airbaseDrag = useAirbaseClipboardDrag();
+const presetDrag = useItemPresetDrag();
 const airbaseClipboardStore = useAirbaseClipboardStore();
+const itemPresetTrayStore = useItemPresetTrayStore();
+const stockStore = useStockStore();
 const emptyResult = new AirCalcResult();
 
 const dragOverClipboard = ref(false);
@@ -68,8 +83,38 @@ watch(
   },
 );
 
+watch(
+  () => presetDrag.isAirbasePresetDragging.value,
+  (dragging) => {
+    if (!dragging) {
+      dragEnterDepth = 0;
+      dragOverClipboard.value = false;
+    }
+  },
+);
+
+function canAcceptPresetDrop(e: DragEvent): boolean {
+  const active = presetDrag.activePresetDrag.value;
+  if (active) {
+    if (active.scope !== 'airbase') return false;
+    return canDeployPresetToAirbase(active.preset, props.airbase, active.itemMasters);
+  }
+  return hasAirbasePresetDragEvent(e);
+}
+
 function onAirbaseDragEnter(e: DragEvent): void {
   if (itemDrag.isAnyDragging.value) return;
+  if (presetDrag.isAirbasePresetDragging.value || hasAirbasePresetDragEvent(e)) {
+    if (canAcceptPresetDrop(e)) {
+      dragEnterDepth += 1;
+      dragOverClipboard.value = true;
+      e.preventDefault();
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = 'copy';
+      }
+    }
+    return;
+  }
   const isFallback = hasClipboardAirbaseDragEvent(e);
   if (!airbaseDrag.isAnyAirbaseDragging.value && !isFallback) return;
   dragEnterDepth += 1;
@@ -85,6 +130,16 @@ function onAirbaseDragOver(e: DragEvent): void {
     e.preventDefault();
     return;
   }
+  if (presetDrag.isAirbasePresetDragging.value || hasAirbasePresetDragEvent(e)) {
+    if (canAcceptPresetDrop(e)) {
+      e.preventDefault();
+      dragOverClipboard.value = true;
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = 'copy';
+      }
+    }
+    return;
+  }
   const isFallback = hasClipboardAirbaseDragEvent(e);
   if (!airbaseDrag.isAnyAirbaseDragging.value && !isFallback) return;
   e.preventDefault();
@@ -96,6 +151,12 @@ function onAirbaseDragOver(e: DragEvent): void {
 
 function onAirbaseDragLeave(e: DragEvent): void {
   if (itemDrag.isAnyDragging.value) return;
+  if (presetDrag.isAirbasePresetDragging.value || hasAirbasePresetDragEvent(e)) {
+    if (!canAcceptPresetDrop(e)) return;
+    dragEnterDepth = Math.max(0, dragEnterDepth - 1);
+    if (dragEnterDepth === 0) dragOverClipboard.value = false;
+    return;
+  }
   if (!airbaseDrag.isAnyAirbaseDragging.value && !hasClipboardAirbaseDragEvent(e)) return;
   dragEnterDepth = Math.max(0, dragEnterDepth - 1);
   if (dragEnterDepth === 0) dragOverClipboard.value = false;
@@ -104,6 +165,22 @@ function onAirbaseDragLeave(e: DragEvent): void {
 function onAirbaseDrop(e: DragEvent): void {
   if (itemDrag.isAnyDragging.value) {
     e.stopPropagation();
+    return;
+  }
+  const presetIdRaw = e.dataTransfer?.getData(ITEM_PRESET_AIRBASE_DRAG_MIME) ?? '';
+  if (presetDrag.isAirbasePresetDragging.value || presetIdRaw) {
+    dragEnterDepth = 0;
+    dragOverClipboard.value = false;
+    if (!canAcceptPresetDrop(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const handled = presetDrag.consumeAirbasePresetDrop((preset) => emit('drop-preset', preset));
+    if (!handled && presetIdRaw) {
+      const presetId = Number(presetIdRaw);
+      const found = ItemPreset.convertOldItemPresets(stockStore.itemPresets).find((p) => p.id === presetId);
+      if (found) emit('drop-preset', found);
+      presetDrag.finishPresetDrag();
+    }
     return;
   }
   const entryId = e.dataTransfer?.getData(CLIPBOARD_AIRBASE_DRAG_MIME) ?? '';
@@ -125,6 +202,13 @@ const modeOptions = [
   { value: AB_MODE.DEFENSE, labelKey: 'Airbase.防空', activeClass: 'bg-status-info-soft text-status-info font-semibold' },
   { value: AB_MODE.WAIT, labelKey: 'Airbase.待機', activeClass: 'bg-accent-soft text-text-primary font-semibold' },
 ];
+
+const isPresetTarget = computed(() => (
+  itemPresetTrayStore.drawerOpen
+  && itemPresetTrayStore.target?.kind === 'airbase'
+  && itemPresetTrayStore.target.airbaseIndex === props.index
+));
+const isTrayTarget = computed(() => isPresetTarget.value || props.isClipboardTarget);
 
 const hasItem = computed(() => props.airbase.items.some((v) => v.data.id > 0));
 const enabledDetail = computed(() => props.airbase.mode === AB_MODE.BATTLE && hasItem.value);
@@ -168,7 +252,10 @@ const targetLabel = computed(() => {
       props.unmatched ? 'opacity-60' : '',
       dragOverClipboard
         ? 'border-accent bg-accent-soft/20 ring-2 ring-accent'
-        : 'border-border-subtle bg-elevated/60',
+        : isTrayTarget
+          ? 'border-accent bg-elevated/70 ring-2 ring-accent/55 shadow-sm'
+          : 'border-border-subtle bg-elevated/60',
+      airbaseDrag.isAnyAirbaseDragging.value || presetDrag.isAirbasePresetDragging.value ? '[&>*]:pointer-events-none' : '',
     ]"
     @dragenter="onAirbaseDragEnter"
     @dragover="onAirbaseDragOver"
@@ -207,12 +294,24 @@ const targetLabel = computed(() => {
           </UiButton>
         </UiTooltip>
         <UiTooltip :text="t('Airbase.基地クリップボード')" side="top">
-          <UiButton variant="ghost" size="icon" class="h-6 w-6 text-amber-500" @click="emit('open-clipboard')">
+          <UiButton
+            variant="ghost"
+            size="icon"
+            class="h-6 w-6"
+            :class="props.isClipboardTarget ? 'bg-accent-soft/60 text-accent hover:text-accent' : 'text-amber-500'"
+            @click="emit('open-clipboard')"
+          >
             <IconClipboard class="h-3.5 w-3.5" />
           </UiButton>
         </UiTooltip>
         <UiTooltip :text="t('ItemList.装備プリセット')" side="top">
-          <UiButton variant="ghost" size="icon" class="h-6 w-6 text-orange-500" @click="emit('open-preset')">
+          <UiButton
+            variant="ghost"
+            size="icon"
+            class="h-6 w-6"
+            :class="isPresetTarget ? 'bg-accent-soft/60 text-accent hover:text-accent' : 'text-orange-500'"
+            @click="emit('open-preset')"
+          >
             <IconBriefcaseVariant class="h-3.5 w-3.5" />
           </UiButton>
         </UiTooltip>

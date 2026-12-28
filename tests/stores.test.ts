@@ -23,6 +23,8 @@ import TabSync from '../src/classes/tabSync';
 import { inspectBackupStocks } from '../src/lib/backupActions';
 import type { SaveDataDbLike, SettingDbLike, StockDbLike } from '../src/lib/database';
 import { FILE_COLOR_PALETTE, resolveFileColor } from '../src/lib/fileColors';
+import { useClipboardTrayStore } from '../src/stores/clipboardTray';
+import { useItemPresetTrayStore } from '../src/stores/itemPresetTray';
 import {
   BACKUP_CELLS_JSON_URL,
   BACKUP_MASTER_JSON_URL,
@@ -704,5 +706,42 @@ describe('Pinia stores (Phase 1 / Dexie v6)', () => {
     equal(mem.decks.has(extDeck.id), false);
     equal(mem.decks.has(extOrphan.id), false);
     ok(saveDataStore.decks.some((d) => d.id === saved.id));
+  });
+
+  it('useItemPresetTrayStore と useClipboardTrayStore は相互排他で動作する', () => {
+    const presetTray = useItemPresetTrayStore();
+    const clipboardTray = useClipboardTrayStore();
+
+    presetTray.openForShip(0, 2);
+    equal(presetTray.drawerOpen, true);
+    equal(clipboardTray.drawerOpen, false);
+    equal(presetTray.scopeFilter, 'ship');
+    deepEqual(presetTray.target, { kind: 'ship', fleetIndex: 0, shipIndex: 2 });
+
+    // AACI タブを開いたまま別艦へ切り替えるとタブを維持する
+    presetTray.setActiveTab('aaci');
+    presetTray.openForShip(0, 3);
+    equal(presetTray.activeTab, 'aaci');
+    deepEqual(presetTray.target, { kind: 'ship', fleetIndex: 0, shipIndex: 3 });
+
+    // クリップボードを開くとプリセットトレイが閉じる
+    clipboardTray.openShipTab({ fleetIndex: 0, shipIndex: 1 });
+    equal(clipboardTray.drawerOpen, true);
+    equal(presetTray.drawerOpen, false);
+    equal(presetTray.target, null);
+    equal(presetTray.activeTab, 'user');
+
+    // 基地プリセットを開くとクリップボードが閉じ、scope が airbase になる
+    presetTray.openForAirbase(1);
+    equal(presetTray.drawerOpen, true);
+    equal(clipboardTray.drawerOpen, false);
+    equal(presetTray.scopeFilter, 'airbase');
+    deepEqual(presetTray.target, { kind: 'airbase', airbaseIndex: 1 });
+
+    // toggleDrawer でクリップボードを開いた場合もプリセットトレイが閉じる
+    clipboardTray.toggleDrawer('fleet');
+    equal(clipboardTray.drawerOpen, true);
+    equal(clipboardTray.activeTab, 'fleet');
+    equal(presetTray.drawerOpen, false);
   });
 });
