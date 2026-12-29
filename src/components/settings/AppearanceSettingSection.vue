@@ -31,19 +31,19 @@ const localeOptions: { value: SupportedLocale; label: string }[] = [
   { value: 'cn', label: '中文' },
 ];
 
-const densityOptions: { value: DensityMode; labelKey: string; descKey: string }[] = [
-  { value: 'compact', labelKey: 'Setting.高密度', descKey: 'UI.高密度の説明' },
-  { value: 'comfortable', labelKey: 'Setting.標準', descKey: 'UI.標準密度の説明' },
+const densityOptions: { value: DensityMode; labelKey: string }[] = [
+  { value: 'compact', labelKey: 'Setting.高密度' },
+  { value: 'comfortable', labelKey: 'Setting.標準' },
 ];
 
-const layoutOptions: { value: AirCalcLayout; labelKey: string; descKey: string }[] = [
-  { value: 'modern', labelKey: 'UI.モダン表示', descKey: 'UI.レイアウトv3の説明' },
-  { value: 'legacy', labelKey: 'UI.クラシック表示', descKey: 'UI.レイアウトv2の説明' },
+const layoutOptions: { value: AirCalcLayout; labelKey: string }[] = [
+  { value: 'modern', labelKey: 'UI.モダン表示' },
+  { value: 'legacy', labelKey: 'UI.クラシック表示' },
 ];
 
-const bannerOptions: { value: ShipBannerStyle; labelKey: string; descKey: string }[] = [
-  { value: 'remodel', labelKey: 'Setting.新形式', descKey: 'UI.新形式の説明' },
-  { value: 'banner', labelKey: 'Setting.レガシー形式', descKey: 'UI.レガシー形式の説明' },
+const bannerOptions: { value: ShipBannerStyle; labelKey: string }[] = [
+  { value: 'remodel', labelKey: 'Setting.新形式' },
+  { value: 'banner', labelKey: 'Setting.レガシー形式' },
 ];
 
 function changeLocale(locale: SupportedLocale): void {
@@ -155,16 +155,13 @@ function selectBannerStyle(style: ShipBannerStyle): void {
             v-for="opt in layoutOptions"
             :key="opt.value"
             type="button"
-            class="flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors"
+            class="flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-left transition-colors"
             :class="airCalcLayout === opt.value ? 'border-accent bg-accent-soft' : 'border-border-subtle bg-elevated hover:border-border-strong'"
             @click="selectLayout(opt.value)"
           >
             <IconViewDashboardOutline v-if="opt.value === 'modern'" class="h-4 w-4 shrink-0 text-accent" />
             <IconViewSequentialOutline v-else class="h-4 w-4 shrink-0 text-accent" />
-            <div class="min-w-0 flex-1">
-              <div class="text-xs font-medium text-text-primary">{{ t(opt.labelKey) }}</div>
-              <div class="truncate text-[10px] text-text-muted">{{ t(opt.descKey) }}</div>
-            </div>
+            <span class="min-w-0 flex-1 truncate text-xs font-medium text-text-primary">{{ t(opt.labelKey) }}</span>
             <IconCheck v-if="airCalcLayout === opt.value" class="h-3.5 w-3.5 shrink-0 text-accent" />
           </button>
         </div>
@@ -178,16 +175,13 @@ function selectBannerStyle(style: ShipBannerStyle): void {
             v-for="opt in densityOptions"
             :key="opt.value"
             type="button"
-            class="flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors"
+            class="flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-left transition-colors"
             :class="densityMode === opt.value ? 'border-accent bg-accent-soft' : 'border-border-subtle bg-elevated hover:border-border-strong'"
             @click="setDensity(opt.value)"
           >
             <IconViewCompactOutline v-if="opt.value === 'compact'" class="h-4 w-4 shrink-0 text-accent" />
             <IconViewAgendaOutline v-else class="h-4 w-4 shrink-0 text-accent" />
-            <div class="min-w-0 flex-1">
-              <div class="text-xs font-medium text-text-primary">{{ t(opt.labelKey) }}</div>
-              <div class="truncate text-[10px] text-text-muted">{{ t(opt.descKey) }}</div>
-            </div>
+            <span class="min-w-0 flex-1 truncate text-xs font-medium text-text-primary">{{ t(opt.labelKey) }}</span>
             <IconCheck v-if="densityMode === opt.value" class="h-3.5 w-3.5 shrink-0 text-accent" />
           </button>
         </div>
@@ -228,7 +222,6 @@ function selectBannerStyle(style: ShipBannerStyle): void {
                 />
               </template>
             </div>
-            <span class="text-[10px] text-text-muted">{{ t(opt.descKey) }}</span>
           </button>
         </div>
       </div>

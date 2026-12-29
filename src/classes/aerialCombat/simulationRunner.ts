@@ -158,6 +158,7 @@ export interface SimItemOutput {
   maxSlot?: number;
   deathRate: number;
   slotHistogram: number[];
+  battleSlotHistograms?: number[][];
   dist?: number[];
 }
 
@@ -554,6 +555,10 @@ function runNormalSimulation(input: NormalSimulationInput): NormalSimulationOutp
     item.maxSlot = 0;
     fleetHistograms[i] = createHistogram(item.fullSlot);
   }
+  const fleetHistogramsByBattle: number[][][] = Array.from(
+    { length: battleCount },
+    () => mainFleet.allPlanes.map((item) => createHistogram(item.fullSlot)),
+  );
 
   const airbaseHistograms: number[][][] = airbases.map((ab) => {
     ab.resultWave1 = new AirCalcResult();
@@ -652,6 +657,11 @@ function runNormalSimulation(input: NormalSimulationInput): NormalSimulationOutp
           fleetRuntime as unknown as Fleet,
           enemyFleet as unknown as EnemyFleet,
         );
+      }
+
+      const battleFleetHistograms = fleetHistogramsByBattle[battle];
+      for (let i = 0; i < mainFleet.allPlanes.length; i += 1) {
+        recordHistogram(battleFleetHistograms[i], mainFleet.allPlanes[i].slot);
       }
 
       if (hasSupportAir) {
@@ -769,6 +779,7 @@ function runNormalSimulation(input: NormalSimulationInput): NormalSimulationOutp
     maxSlot: item.maxSlot,
     deathRate: roundDeathRate(item.deathRate, maxCount),
     slotHistogram: fleetHistograms[i],
+    battleSlotHistograms: fleetHistogramsByBattle.map((battleHists) => battleHists[i]),
     dist: item.needRecord ? item.dist.slice() : undefined,
   }));
 
@@ -982,6 +993,9 @@ export function applySimulationOutput(manager: CalcManager, output: SimulationOu
     mainItem.maxSlot = itemOut.maxSlot ?? 0;
     mainItem.deathRate = itemOut.deathRate;
     mainItem.slotHistogram = itemOut.slotHistogram.slice();
+    mainItem.battleSlotHistograms = itemOut.battleSlotHistograms
+      ? itemOut.battleSlotHistograms.map((h) => h.slice())
+      : [];
     if (itemOut.dist) {
       mainItem.dist = itemOut.dist.slice();
       mainItem.needRecord = false;

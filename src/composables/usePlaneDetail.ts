@@ -28,6 +28,7 @@ export type PlaneDetailTarget =
 function cloneItemWithResults(source: Item): Item {
   const item = new Item({ item: source, noStock: source.noStock });
   item.slotHistogram = source.slotHistogram.slice();
+  item.battleSlotHistograms = source.battleSlotHistograms.map((h) => h.slice());
   item.deathRate = source.deathRate;
   item.slotResult = source.slotResult;
   item.minSlot = source.minSlot;
@@ -241,6 +242,7 @@ export function usePlaneDetail() {
       const items = current.items.slice();
       if (item.data.id && item.fullSlot === items[slotIndex]?.fullSlot) {
         item.slotHistogram = items[slotIndex].slotHistogram.slice();
+        item.battleSlotHistograms = items[slotIndex].battleSlotHistograms.map((h) => h.slice());
         item.deathRate = items[slotIndex].deathRate;
         item.slotResult = items[slotIndex].slotResult;
         item.minSlot = items[slotIndex].minSlot;

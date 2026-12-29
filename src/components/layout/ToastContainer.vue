@@ -41,7 +41,7 @@ function handleAction(id: number, onClick: () => void): void {
 <template>
   <div
     v-if="ui.notifications.length > 0"
-    class="pointer-events-none fixed right-3 bottom-3 z-50 flex w-[min(92vw,22rem)] flex-col gap-1.5"
+    class="pointer-events-none fixed right-3 bottom-3 z-[60] flex w-[min(92vw,22rem)] flex-col gap-1.5"
     aria-live="polite"
   >
     <div

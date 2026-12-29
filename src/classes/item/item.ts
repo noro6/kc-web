@@ -262,6 +262,9 @@ export default class Item {
   /** 補給前搭載数ヒストグラム（index = 残存機数、value = 出現回数） */
   public slotHistogram: number[] = [];
 
+  /** 各戦闘終了後の搭載数ヒストグラム（[battleIndex][slot] = 出現回数） */
+  public battleSlotHistograms: number[][] = [];
+
   /** 棒立ち率特定のための親識別用index => FleetクラスのallPlaneに突っ込む際、装備者がわからなくなるため特定したい */
   public parentIndex = -1;
 

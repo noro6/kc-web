@@ -23,6 +23,7 @@ import Ship from '@/classes/fleet/ship';
 import ShipMaster from '@/classes/fleet/shipMaster';
 import Item from '@/classes/item/item';
 import { assetUrl } from '@/lib/utils';
+import { getItemBattleHistogram } from '@/composables/fleetFirepowerLogic';
 import { useSettingStore } from '@/stores/setting';
 import AirstrikeTermsTooltip from '@/components/airbase/AirstrikeTermsTooltip.vue';
 import { UiNumberInput, UiSelect, UiSwitch, UiTooltip } from '@/components/ui';
@@ -194,7 +195,15 @@ watch(
   { immediate: true },
 );
 
-const resultDist = computed(() => histogramToSlotDist(props.item?.slotHistogram ?? []));
+const resultDist = computed(() => {
+  const item = props.item;
+  if (!item) return [];
+  if (props.attacker instanceof Ship) {
+    const battleHist = getItemBattleHistogram(item, activeDefenseIndex.value);
+    if (battleHist.length > 0) return histogramToSlotDist(battleHist);
+  }
+  return histogramToSlotDist(item.slotHistogram ?? []);
+});
 const enabledDist = computed(() => !props.disableDistribution && resultDist.value.length > 0);
 const slotDist = computed(() => (
   useResult.value && enabledDist.value ? resultDist.value : [{ slot: manualSlot.value, rate: 1 }]

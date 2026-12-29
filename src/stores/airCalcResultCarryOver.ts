@@ -10,6 +10,7 @@ import type Item from '@/classes/item/item';
 
 function resetItemResult(item: Item): void {
   item.slotHistogram = [];
+  item.battleSlotHistograms = [];
   item.slotResult = 0;
   item.minSlot = 0;
   item.maxSlot = 0;
@@ -122,8 +123,13 @@ export function carryOverItemResult(
     next.maxSlot = prev.maxSlot;
     next.deathRate = prev.deathRate;
   }
-  if (options?.includeHistories && next.slotHistories.length === 0 && prev.slotHistories.length > 0) {
-    next.slotHistories = prev.slotHistories.slice();
+  if (options?.includeHistories) {
+    if (next.slotHistories.length === 0 && prev.slotHistories.length > 0) {
+      next.slotHistories = prev.slotHistories.slice();
+    }
+    if (next.battleSlotHistograms.length === 0 && prev.battleSlotHistograms.length > 0) {
+      next.battleSlotHistograms = prev.battleSlotHistograms.map((h) => h.slice());
+    }
   }
 }
 

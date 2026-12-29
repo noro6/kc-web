@@ -749,6 +749,39 @@ describe('simulationRunner', () => {
     }
   });
 
+  it('複数戦で各戦闘終了後の自艦隊残機数ヒストグラム（battleSlotHistograms）を保持する', () => {
+    const iterations = 500;
+    const manager = buildScenarioManager();
+    const battleCount = manager.battleInfo.fleets.length;
+    assert.ok(battleCount >= 2);
+
+    const output = runAirCalcSimulation(extractSimulationInput(manager, iterations));
+    applySimulationOutput(manager, output);
+
+    const planes = manager.fleetInfo.mainFleet.allPlanes;
+    assert.ok(planes.length > 0);
+
+    const avgFromHistogram = (hist: readonly number[]): number => {
+      const total = hist.reduce((acc, v) => acc + v, 0);
+      const sum = hist.reduce((acc, cnt, slot) => acc + cnt * slot, 0);
+      return total > 0 ? sum / total : 0;
+    };
+
+    for (let i = 0; i < planes.length; i += 1) {
+      const plane = planes[i];
+      assert.equal(plane.battleSlotHistograms.length, battleCount);
+      for (let b = 0; b < battleCount; b += 1) {
+        const hist = plane.battleSlotHistograms[b];
+        const sum = hist.reduce((acc, v) => acc + v, 0);
+        assert.equal(sum, iterations);
+        if (b > 0) {
+          assert.ok(avgFromHistogram(hist) <= avgFromHistogram(plane.battleSlotHistograms[b - 1]) + 1e-9);
+        }
+      }
+      assert.deepEqual(plane.battleSlotHistograms[battleCount - 1], plane.slotHistogram);
+    }
+  });
+
   it('防空通常・重爆・超重爆モードを正しく計算できる', () => {
     const interceptor = makeItemMaster({
       id: 221,

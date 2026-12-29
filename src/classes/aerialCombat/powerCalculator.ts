@@ -48,6 +48,33 @@ export interface PowerDist {
   rate: number;
 }
 
+export interface AswSupportPowerBreakdown {
+  power: number;
+  rate: number;
+  varianceMultiplier: number;
+}
+
+export interface AswSupportBreakdown {
+  basePower: number;
+  postCapPower: number;
+  powers: AswSupportPowerBreakdown[];
+}
+
+export interface AirstrikeSupportBreakdownTerm {
+  multiplier: number;
+  rawStat: number;
+  isTorpedo: boolean;
+  basePower: number;
+  postCapPower: number;
+  afterCritPower: number;
+  finalPower: number;
+}
+
+export interface AirstrikeSupportBreakdown {
+  powers: PowerDist[];
+  terms: AirstrikeSupportBreakdownTerm[];
+}
+
 export interface PreCapTerm {
   /** 艦載機補正値 */
   airstrikeModifiers: number;
@@ -641,21 +668,21 @@ export default class AerialFirePowerCalculator {
   }
 
   /**
-   * 対潜支援火力を返却
+   * 対潜支援火力の内訳を返却
    * @static
    * @param {number} asw
    * @param {number} slot
    * @param {boolean} isCritical
-   * @return {*}  {PowerDist[]}
+   * @return {*}  {AswSupportBreakdown}
    * @memberof AerialFirePowerCalculator
    */
-  public static getAswSupportFirePowers(asw: number, slot: number, isCritical: boolean): PowerDist[] {
-    const powers: { power: number, rate: number }[] = [];
+  public static getAswSupportBreakdown(asw: number, slot: number, isCritical: boolean): AswSupportBreakdown {
+    const powers: AswSupportPowerBreakdown[] = [];
 
     // キャップ前攻撃力＝int(int(0.6 × 機体対潜値) × √(搭載数) + 3)
-    const base = Math.floor(Math.floor(0.6 * Math.max(asw, 0)) * Math.sqrt(slot) + 3);
+    const basePower = Math.floor(Math.floor(0.6 * Math.max(asw, 0)) * Math.sqrt(Math.max(slot, 0)) + 3);
     // キャップ適用
-    const p = CommonCalc.softCap(base, CAP.AS);
+    const postCapPower = CommonCalc.softCap(basePower, CAP.AS);
     // 変動倍率
     const bonusList = [
       { value: 1.2, rate: 0.4 },
@@ -666,10 +693,84 @@ export default class AerialFirePowerCalculator {
     for (let i = 0; i < bonusList.length; i += 1) {
       const bonus = bonusList[i];
       // 最終攻撃力 ＝ キャップ後攻撃力 × 1.75 × 変動倍率 × クリティカル補正
-      const power = p * 1.75 * bonus.value * (isCritical ? 1.5 : 1);
-      powers.push({ power, rate: bonus.rate });
+      const power = postCapPower * 1.75 * bonus.value * (isCritical ? 1.5 : 1);
+      powers.push({ power, rate: bonus.rate, varianceMultiplier: bonus.value });
     }
-    return powers;
+    return { basePower, postCapPower, powers };
+  }
+
+  /**
+   * 対潜支援火力を返却
+   * @static
+   * @param {number} asw
+   * @param {number} slot
+   * @param {boolean} isCritical
+   * @return {*}  {PowerDist[]}
+   * @memberof AerialFirePowerCalculator
+   */
+  public static getAswSupportFirePowers(asw: number, slot: number, isCritical: boolean): PowerDist[] {
+    return this.getAswSupportBreakdown(asw, slot, isCritical).powers.map(({ power, rate }) => ({ power, rate }));
+  }
+
+  /**
+   * 航空支援火力の内訳を返却
+   * @static
+   * @param {Item} item 装備
+   * @param {number} slot 搭載
+   * @param {FirePowerCalcArgs} args
+   * @param {boolean} isEscort
+   * @param {number} rate
+   * @param {boolean} [isJetPhase=false]
+   * @return {*}  {AirstrikeSupportBreakdown}
+   * @memberof AerialFirePowerCalculator
+   */
+  public static getAirstrikeSupportBreakdown(item: Item, slot: number, args: FirePowerCalcArgs, isEscort: boolean, rate: number, isJetPhase = false): AirstrikeSupportBreakdown {
+    if (slot <= 0) return { powers: [{ power: 0, rate: 1 }], terms: [] };
+    let fire = 0;
+    const isTorpedo = Boolean(item.data.isTorpedoAttacker);
+
+    if (item.data.isTorpedoAttacker) {
+      // 雷撃機 => 改修なし素装備値 0.8倍と1.5倍あり 下で特殊処理アリ
+      fire = item.data.torpedo;
+    } else if (item.data.isAttacker) {
+      // 艦爆 水爆 噴式機 改修なし素装備値
+      fire = item.data.bomber / (isJetPhase ? Math.SQRT2 : 1);
+    }
+
+    // 雷装ボーナス適用 => 不明。0で
+    fire += 0 * item.attackerTorpedoBonus;
+    fire += 0 * item.crewTorpedoBonus;
+
+    const powers: PowerDist[] = [];
+    const terms: AirstrikeSupportBreakdownTerm[] = [];
+    for (let i = 0; i < args.multipliers.length; i += 1) {
+      const multiplier = args.multipliers[i];
+      // 基本攻撃力 = {(雷装 or 爆装) × √(搭載数) + 支援航空戦定数(+3)}
+      const basePower = Math.floor((fire * Math.sqrt(slot) + 3) * multiplier);
+      // キャップ適用
+      const postCapPower = CommonCalc.softCap(basePower, CAP.AS);
+      let afterCritPower = postCapPower;
+      if (args.isCritical) {
+        // クリティカル時
+        afterCritPower = Math.floor(postCapPower * 1.5 * args.criticalBonus);
+      }
+
+      // 支援補正1.35を掛けて終わり
+      const finalPower = afterCritPower * 1.35;
+      powers.push({ power: finalPower, rate: rate / args.multipliers.length });
+      if (item.data.isAttacker) {
+        terms.push({
+          multiplier,
+          rawStat: fire,
+          isTorpedo,
+          basePower,
+          postCapPower,
+          afterCritPower,
+          finalPower,
+        });
+      }
+    }
+    return { powers, terms };
   }
 
   /**
@@ -685,35 +786,6 @@ export default class AerialFirePowerCalculator {
    * @memberof AerialFirePowerCalculator
    */
   public static getAirstrikeSupportPower(item: Item, slot: number, args: FirePowerCalcArgs, isEscort: boolean, rate: number, isJetPhase = false): PowerDist[] {
-    if (slot <= 0) return [{ power: 0, rate: 1 }];
-    let fire = 0;
-
-    if (item.data.isTorpedoAttacker) {
-      // 雷撃機 => 改修なし素装備値 0.8倍と1.5倍あり 下で特殊処理アリ
-      fire = item.data.torpedo;
-    } else if (item.data.isAttacker) {
-      // 艦爆 水爆 噴式機 改修なし素装備値
-      fire = item.data.bomber / (isJetPhase ? Math.SQRT2 : 1);
-    }
-
-    // 雷装ボーナス適用 => 不明。0で
-    fire += 0 * item.attackerTorpedoBonus;
-    fire += 0 * item.crewTorpedoBonus;
-
-    const retPowers = [];
-    for (let i = 0; i < args.multipliers.length; i += 1) {
-      // 基本攻撃力 = {(雷装 or 爆装) × √(搭載数) + 支援航空戦定数(+3)}
-      let p = Math.floor((fire * Math.sqrt(slot) + 3) * args.multipliers[i]);
-      // キャップ適用
-      p = CommonCalc.softCap(p, CAP.AS);
-      if (args.isCritical) {
-        // クリティカル時
-        p = Math.floor(p * 1.5 * args.criticalBonus);
-      }
-
-      // 支援補正1.35を掛けて終わり
-      retPowers.push({ power: p * 1.35, rate: rate / args.multipliers.length });
-    }
-    return retPowers;
+    return this.getAirstrikeSupportBreakdown(item, slot, args, isEscort, rate, isJetPhase).powers;
   }
 }

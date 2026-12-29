@@ -46,6 +46,7 @@ import { UiButton, UiCard, UiNumberInput, UiPopover, UiSelect, UiSwitch, UiToolt
 import AutoEquipDialog from './AutoEquipDialog.vue';
 import FleetAreaTagDialog from './FleetAreaTagDialog.vue';
 import FleetBulkUpdateDialog from './FleetBulkUpdateDialog.vue';
+import type { FleetDetailTarget } from '@/composables/fleetFirepowerLogic';
 import FleetDetailDialog from './FleetDetailDialog.vue';
 import FleetImageExportPanel from './FleetImageExportPanel.vue';
 import FleetInfoBar from './FleetInfoBar.vue';
@@ -107,7 +108,7 @@ const areaTagTarget = ref(0);
 const nameDialogOpen = ref(false);
 const nameTarget = ref(0);
 const detailOpen = ref(false);
-const detailFleet = shallowRef<Fleet | null>(null);
+const detailTarget = ref<FleetDetailTarget | null>(null);
 
 // 計算結果が書き戻されるインスタンスを確実に再評価するため getter toRef を使用
 const fleetInfo = toRef(() => {
@@ -638,7 +639,7 @@ async function captureFleet(): Promise<void> {
           :admiral-lv="fleetInfo.admiralLevel"
           :combined-summary="true"
           :capturing="capturing"
-          @open-detail="(f) => { detailFleet = f; detailOpen = true; }"
+          @open-detail="() => { detailTarget = { kind: 'union' }; detailOpen = true; }"
         />
 
         <div v-if="unionErrors[0] || spWarnings[0]" class="mb-1 flex flex-wrap items-center gap-1.5">
@@ -651,7 +652,7 @@ async function captureFleet(): Promise<void> {
           @update:fleet="(f) => updateFleetAt(0, f)" @remove-fleet="removeFleet(0)"
           @select-ship="(si, e) => openShipPicker(0, si, e)" @open-batch-ship="openBatchShipPicker(0)"
           @open-temp-fleet="handleOpenFleetClipboard(0)" @open-area-tag="areaTagTarget = 0; areaTagOpen = true"
-          @open-detail="(f) => { detailFleet = f; detailOpen = true; }"
+          @open-detail="() => { detailTarget = { kind: 'fleet', fleetIndex: 0 }; detailOpen = true; }"
           @select-slot="(si, sl) => openSlotPicker(0, si, sl)" @remove-slot="(si, sl) => handleUpdateSlot(0, si, sl, new Item())"
           @update-slot="(si, sl, it) => handleUpdateSlot(0, si, sl, it)" @open-batch-item="(si) => openBatchItemPicker(0, si)"
           @open-auto-equip="(si) => { autoEquipTarget = [0, si]; autoEquipOpen = true; }"
@@ -674,7 +675,7 @@ async function captureFleet(): Promise<void> {
           @update:fleet="(f) => updateFleetAt(1, f)" @remove-fleet="removeFleet(1)"
           @select-ship="(si, e) => openShipPicker(1, si, e)" @open-batch-ship="openBatchShipPicker(1)"
           @open-temp-fleet="handleOpenFleetClipboard(1)" @open-area-tag="areaTagTarget = 1; areaTagOpen = true"
-          @open-detail="(f) => { detailFleet = f; detailOpen = true; }"
+          @open-detail="() => { detailTarget = { kind: 'fleet', fleetIndex: 1 }; detailOpen = true; }"
           @select-slot="(si, sl) => openSlotPicker(1, si, sl)" @remove-slot="(si, sl) => handleUpdateSlot(1, si, sl, new Item())"
           @update-slot="(si, sl, it) => handleUpdateSlot(1, si, sl, it)" @open-batch-item="(si) => openBatchItemPicker(1, si)"
           @open-auto-equip="(si) => { autoEquipTarget = [1, si]; autoEquipOpen = true; }"
@@ -696,7 +697,7 @@ async function captureFleet(): Promise<void> {
           @update:fleet="(f) => updateFleetAt(activeIndex, f)" @remove-fleet="removeFleet(activeIndex)"
           @select-ship="(si, e) => openShipPicker(activeIndex, si, e)" @open-batch-ship="openBatchShipPicker(activeIndex)"
           @open-temp-fleet="handleOpenFleetClipboard(activeIndex)" @open-area-tag="areaTagTarget = activeIndex; areaTagOpen = true"
-          @open-detail="(f) => { detailFleet = f; detailOpen = true; }"
+          @open-detail="() => { detailTarget = { kind: 'fleet', fleetIndex: activeIndex }; detailOpen = true; }"
           @select-slot="(si, sl) => openSlotPicker(activeIndex, si, sl)" @remove-slot="(si, sl) => handleUpdateSlot(activeIndex, si, sl, new Item())"
           @update-slot="(si, sl, it) => handleUpdateSlot(activeIndex, si, sl, it)" @open-batch-item="(si) => openBatchItemPicker(activeIndex, si)"
           @open-auto-equip="(si) => { autoEquipTarget = [activeIndex, si]; autoEquipOpen = true; }"
@@ -716,6 +717,6 @@ async function captureFleet(): Promise<void> {
     <FleetBulkUpdateDialog v-model:open="bulkDialogOpen" :fleet-info="fleetInfo" @update="(next) => commitFleetInfo(next)" />
     <FleetAreaTagDialog v-model:open="areaTagOpen" :fleet="areaTagFleet" :fleet-index="areaTagTarget" @updated="handleAreaTagUpdated" />
     <FleetNameDialog v-model:open="nameDialogOpen" :initial-name="fleetInfo.fleetNames[nameTarget] ?? ''" @commit="handleCommitName" />
-    <FleetDetailDialog v-model:open="detailOpen" :fleet="detailFleet" />
+    <FleetDetailDialog v-model:open="detailOpen" :target="detailTarget" />
   </UiCard>
 </template>
