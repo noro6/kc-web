@@ -138,6 +138,22 @@ export async function mockExternalApis(page: Page): Promise<void> {
       body: JSON.stringify([]),
     }),
   );
+
+  await page.route('https://fonts.googleapis.com/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/css',
+      body: '',
+    }),
+  );
+
+  await page.route('https://fonts.gstatic.com/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'font/woff2',
+      body: '',
+    }),
+  );
 }
 
 /**

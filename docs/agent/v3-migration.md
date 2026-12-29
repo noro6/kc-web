@@ -75,7 +75,7 @@
 
 - **Dexie への Proxy 除去**: IndexedDB 書き込み時は `toPlainRecord` 等で Vue Proxy を除去する。
 - **外部編成差替の通知**: 外部内容で編成を差し替える処理を追加するときは必ず `saveData.markDecksReplacedExternally` を呼ぶ。
-- **クリップボード 3 種ストア（ship / fleet / airbase）**: `localStorage` で永続化し、表示用 `entries` とは別に保存データ全件を保持する（**保存内容を `entries` から組み立てない**）。編成切替・計算画面離脱時は対象枠を解除する（`clearTargets`）。
+- **クリップボード 3 種ストア（ship / fleet / airbase）**: `localStorage` で永続化し、表示用 `entries` とは別に保存データ全件を保持する（**保存内容を `entries` から組み立てない**）。編成切替・計算画面離脱時は対象枠を解除する（`clearTargets`）。`itemPresetTray` と `clipboardTray` の Drawer トレイは相互排他で動作する。
 - **バックアップ MIME**: ダウンロード時は旧版同様 `application/octet-stream` を使う（`.txt` 付与防止）。
 - **デフォルト計算回数**: `DEFAULT_SIMULATION_COUNT = 10000`。
 
@@ -100,7 +100,7 @@
 
 ## 6. ロードマップと現在進捗
 
-- **現在ステータス**: `Phase 2 進行中（Step 2-1〜2-5 完了・次は v-dialog 整理＆オーナー OK ゲート 2）`
+- **現在ステータス**: `Phase 2 完了・承認済み（次は Phase 3：艦隊管理・データ分析・鎮守府カルテ）`
 
 ### Phase 0：基盤構築 ＋ 10 テーマ PoC（完了・承認済み）
 - [x] `_legacy/` 退避、Vite 6 / Vue 3 / TS 5 / Pinia / Router / i18n / Tailwind v4 / Reka UI / ESLint 9 構築、`shipValidation.ts` DI 化、10 テーマトークン・基本 UI プリミティブ・PoC 画面とゲート 0 承認
@@ -108,19 +108,20 @@
 ### Phase 1：アプリ骨格・Pinia ストア・永続化・設定（完了・承認済み）
 - [x] 旧 Vuex ストアの 5 Pinia ストア分割、Dexie `version(6)`（`folders`/`decks` 分離）・`TabSync`・バックアップ互換・設定画面・サイドバー/タブバー・トップ画面（`/`）・`vue-gtag` 撤去とゲート 1 承認
 
-### Phase 2：メインシミュレータ移植＆責務分割（進行中）
-- [x] Step 2-1〜2-5 完了（計算エンジン Web Worker 化、基地航空隊・装備スロット/ピッカー、自艦隊・艦娘ピッカー、出撃先/敵編成、計算結果詳細・モダンサマリー刷新、ship/fleet/airbase 3 タブ統合クリップボードトレイ）
-- [ ] `v-dialog` 多用箇所を Drawer / Popover / クイック検索へ適宜整理
-- [ ] **【オーナー OK ゲート 2】**
+### Phase 2：メインシミュレータ移植＆責務分割（完了・承認済み）
+- [x] Step 2-1〜2-5 完了（計算エンジン Web Worker 化、基地航空隊・装備スロット/ピッカー、自艦隊・艦娘ピッカー、出撃先/敵編成、計算結果詳細・モダンサマリー刷新、ship/fleet/airbase 3 タブ統合クリップボードトレイ、画像出力 `gkcoi` / `html2canvas`）
+- [x] 装備プリセット Drawer トレイ化、対空砲火詳細刷新、艦隊詳細の火力試算・戦闘別残機数対応、Phase 0 PoC 残骸クリーンアップ
+- [x] `v-dialog` 多用箇所の整理（クリップボード・装備プリセットを Drawer トレイ化済み。残るピッカー・詳細計算系ダイアログは現状維持でゲート 2 判定）
+- [x] **【オーナー OK ゲート 2】**
 
 ### Phase 3：艦隊管理・データ分析・鎮守府カルテ（未着手）
 - [ ] `@tanstack/vue-table` ベースの共通データテーブル実装
 - [ ] `chart.js` v4 + `vue-chartjs` v5 へのグラフ基盤刷新
-- [ ] 旧 `Ships.vue`・`AdmiralCarteTab.vue`・各種統計タブ（`ShipAnalysisTab`, `ItemAnalysisTab`, `SlotExpansionView` 等）の分割移植
+- [ ] 旧 `Ships.vue`・`AdmiralCarteTab.vue`・各種統計タブ（`ShipAnalysisTab`, `ItemAnalysisTab`, `SlotExpansionView` 等）の分割移植（カルテ・札管理の画像出力含む）
 - [ ] **【オーナー OK ゲート 3】**
 
 ### Phase 4：共有機能・その他ツール・最終検証・クリーンアップ（未着手）
-- [ ] みんなの編成（`/list`）・URL 共有（`/d/:code`, `/f/:code`）・`ExtraCalculator`・画像出力（`gkcoi` / `html2canvas`）移植
+- [ ] みんなの編成（`/list`）・URL 共有（`/d/:code`, `/f/:code`）・`ExtraCalculator` 移植
 - [ ] ヘッダー多目的入力欄の読込処理移植（現状は欄のみ仮置き。①デッキビルダー形式編成 ②在籍艦娘 JSON ③所持装備 JSON の順で判定し、`?predeck=` / `#import:` 取り込みも同経路で接続。既存資産: `Convert.loadDeckBuilder`、`externalImportHelper.ts`、設定 `importAllDeck` / `importFleetName`）
 - [ ] `/savedata` 編成整理専用画面（Box / エクスプローラー風）の設計・実装（本来の `/list`＝みんなの編成と役割分離）
 - [ ] 好きな艦娘（推し艦・秘書艦）設定の追加（既存 `bookmarkedShipIds` とは分離）と背景表示・設定プレビュー連動

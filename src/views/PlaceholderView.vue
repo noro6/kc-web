@@ -37,7 +37,7 @@ const meta = computed(() => {
             to="/aircalc"
             class="inline-flex h-7 items-center rounded-md bg-accent px-3 text-xs font-medium text-accent-foreground hover:bg-accent-hover"
           >
-            シミュレータ PoC を見る
+            シミュレータを見る
           </RouterLink>
           <RouterLink
             to="/extra"
