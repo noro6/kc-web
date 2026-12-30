@@ -16,7 +16,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/manager',
     name: 'FleetManager',
-    component: () => import('@/views/PlaceholderView.vue'),
+    component: () => import('@/views/FleetManagerView.vue'),
   },
   {
     path: '/list',

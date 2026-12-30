@@ -14,8 +14,17 @@ export { default as UiTooltip } from './UiTooltip.vue';
 export { default as UiTooltipProvider } from './UiTooltipProvider.vue';
 export { default as UiPopover } from './UiPopover.vue';
 export { default as UiDialog } from './UiDialog.vue';
+export { default as UiImageLightbox } from './UiImageLightbox.vue';
+export type { LightboxImage } from './UiImageLightbox.vue';
 export { default as UiDrawer } from './UiDrawer.vue';
 export { default as UiSelect } from './UiSelect.vue';
 export type { SelectOption } from './UiSelect.vue';
 export { default as UiAccordion } from './UiAccordion.vue';
 export type { AccordionEntry } from './UiAccordion.vue';
+export { default as UiDataTable } from './UiDataTable.vue';
+export { uiDataTableFeatures } from './dataTableTypes';
+export type {
+  UiDataTableColumn,
+  UiDataTableColumnMeta,
+  UiDataTableFeatures,
+} from './dataTableTypes';

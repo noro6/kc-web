@@ -17,8 +17,11 @@
     "deploy": "gh-pages -d dist"
   },
   "dependencies": {
+    "@tanstack/vue-table": "^9.3.8",
     "@tanstack/vue-virtual": "^3.14.4",
     "axios": "^1.18.0",
+    "chart.js": "^4.6.4",
+    "chartjs-plugin-datalabels": "^2.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dexie": "^4.4.7",
@@ -33,6 +36,7 @@
     "tailwind-merge": "^3.0.2",
     "uuid": "^14.0.3",
     "vue": "^3.5.48",
+    "vue-chartjs": "^5.3.7",
     "vue-draggable-plus": "^0.6.1",
     "vue-i18n": "^11.7.2",
     "vue-router": "^5.7.7"

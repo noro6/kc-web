@@ -22,7 +22,7 @@ test('主要ルート遷移でエラーが出ず主要コンテンツが描画�
   await expect(page.getByRole('main')).toBeVisible();
 
   await page.goto('/#/manager');
-  await expect(page.getByRole('heading', { name: '艦隊管理・データ分析・鎮守府カルテ' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '艦娘 / 装備管理' })).toBeVisible();
 
   await page.goto('/#/extra');
   await expect(page.getByRole('heading', { name: '10 テーマ ＆ UI プリミティブ一覧' })).toBeVisible();

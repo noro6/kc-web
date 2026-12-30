@@ -7,6 +7,7 @@ import type EnemyMaster from '@/classes/enemy/enemyMaster';
 import type ShipMaster from '@/classes/fleet/shipMaster';
 import type { AntiAirCutInBreakdown } from '@/composables/antiAirLogic';
 import { assetUrl } from '@/lib/utils';
+import { DoughnutChart, type DoughnutSegmentItem } from '@/components/charts';
 import { UiBadge } from '@/components/ui';
 
 interface Props {
@@ -24,59 +25,21 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const isExpanded = ref(true);
 
-interface DonutSegment {
-  key: string;
-  cutInId: number;
-  label: string;
-  color: string;
-  value: number;
-  isFull: boolean;
-  path: string;
-  isSelected: boolean;
-}
+const doughnutSegments = computed<DoughnutSegmentItem[]>(() =>
+  props.breakdown.rows.map((row) => ({
+    label: row.cutInId ? `${row.cutInId}${t('UI.種')}` : t('Result.不発'),
+    value: row.rate,
+    color: row.color,
+    selected: row.cutInId === props.selectedCutInId,
+  })),
+);
 
-function polarToCartesian(radius: number, angleDeg: number): string {
-  const rad = ((angleDeg - 90) * Math.PI) / 180;
-  return `${(50 + radius * Math.cos(rad)).toFixed(3)} ${(50 + radius * Math.sin(rad)).toFixed(3)}`;
-}
-
-function buildRingArcPath(startAngle: number, endAngle: number, outerR: number, innerR: number): string {
-  const largeArc = endAngle - startAngle > 180 ? 1 : 0;
-  return [
-    `M ${polarToCartesian(outerR, startAngle)}`,
-    `A ${outerR} ${outerR} 0 ${largeArc} 1 ${polarToCartesian(outerR, endAngle)}`,
-    `L ${polarToCartesian(innerR, endAngle)}`,
-    `A ${innerR} ${innerR} 0 ${largeArc} 0 ${polarToCartesian(innerR, startAngle)}`,
-    'Z',
-  ].join(' ');
-}
-
-const donutSegments = computed<DonutSegment[]>(() => {
-  const rows = props.breakdown.rows;
-  let angle = 0;
-  const segments: DonutSegment[] = [];
-  for (let i = 0; i < rows.length; i += 1) {
-    const row = rows[i];
-    if (row.rate <= 0) continue;
-    const sweep = (row.rate / 100) * 360;
-    const isFull = sweep >= 359.99;
-    const isSelected = row.cutInId === props.selectedCutInId;
-    const outerR = isSelected ? 49 : 45.5;
-    const innerR = isSelected ? 33 : 34.5;
-    segments.push({
-      key: `${i}-${row.cutInId}`,
-      cutInId: row.cutInId,
-      label: row.cutInId ? `${row.cutInId}${t('UI.種')}` : t('Result.不発'),
-      color: row.color,
-      value: row.rate,
-      isFull,
-      path: isFull ? '' : buildRingArcPath(angle, angle + sweep, outerR, innerR),
-      isSelected,
-    });
-    angle += sweep;
+function handleSelectSegment(index: number): void {
+  const row = props.breakdown.rows[index];
+  if (row) {
+    emit('select-cut-in', row.cutInId);
   }
-  return segments;
-});
+}
 
 const cutInCount = computed(() => Math.max(0, props.breakdown.rows.length - 1));
 </script>
@@ -118,41 +81,16 @@ const cutInCount = computed(() => Math.max(0, props.breakdown.rows.length - 1));
       v-if="isExpanded"
       class="grid grid-cols-1 items-center gap-3 p-2.5 md:grid-cols-[auto_minmax(0,1fr)]"
     >
-      <!-- Interactive SVG Donut -->
-      <div class="relative mx-auto h-36 w-36 shrink-0">
-        <svg viewBox="0 0 100 100" class="h-full w-full">
-          <template v-for="seg in donutSegments" :key="seg.key">
-            <circle
-              v-if="seg.isFull"
-              cx="50"
-              cy="50"
-              :r="seg.isSelected ? 41 : 40"
-              fill="none"
-              :stroke="seg.color"
-              :stroke-width="seg.isSelected ? 14 : 11"
-              class="cursor-pointer transition-opacity duration-150"
-              :class="seg.isSelected ? 'opacity-100' : 'opacity-70 hover:opacity-95'"
-              @click="emit('select-cut-in', seg.cutInId)"
-            >
-              <title>{{ seg.label }}: {{ seg.value }}%</title>
-            </circle>
-            <path
-              v-else
-              :d="seg.path"
-              :fill="seg.color"
-              class="cursor-pointer transition-opacity duration-150"
-              :class="seg.isSelected ? 'opacity-100' : 'opacity-70 hover:opacity-95'"
-              @click="emit('select-cut-in', seg.cutInId)"
-            >
-              <title>{{ seg.label }}: {{ seg.value }}%</title>
-            </path>
-          </template>
-        </svg>
-        <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center tabular-nums">
-          <span class="text-[9px] leading-tight text-text-muted">{{ t('Result.合計発動率') }}</span>
-          <span class="text-sm font-bold text-text-primary">{{ props.breakdown.totalCutInRate }}%</span>
-        </div>
-      </div>
+      <!-- Interactive Chart.js Doughnut -->
+      <DoughnutChart
+        :segments="doughnutSegments"
+        :size="168"
+        interactive
+        :center-label="t('Result.合計発動率')"
+        :center-value="`${props.breakdown.totalCutInRate}%`"
+        value-unit="%"
+        @select="handleSelectSegment"
+      />
 
       <!-- Priority-sorted interactive table -->
       <div class="max-h-44 overflow-auto rounded-md border border-border-subtle bg-surface">
