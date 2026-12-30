@@ -100,7 +100,7 @@
 
 ## 6. ロードマップと現在進捗
 
-- **現在ステータス**: `Phase 4 進行中（Step 4-1 完了・Step 4-2 着手待ち）`
+- **現在ステータス**: `Phase 4 進行中（Step 4-1・4-2 完了・残タスク着手待ち）`
 
 ### Phase 0：基盤構築 ＋ 10 テーマ PoC（完了・承認済み）
 - [x] `_legacy/` 退避、Vite 6 / Vue 3 / TS 5 / Pinia / Router / i18n / Tailwind v4 / Reka UI / ESLint 9 構築、`shipValidation.ts` DI 化、10 テーマトークン・基本 UI プリミティブ・PoC 画面とゲート 0 承認
@@ -124,7 +124,7 @@
 
 ### Phase 4：共有機能・その他ツール・最終検証・クリーンアップ（進行中）
 - [x] みんなの編成（`/list`）・URL 共有（`/d/:code`, `/f/:code`, `?data=`/`?d=`/`?stockid=`）・編成共有/アップロード UI 移植
-- [ ] `ExtraCalculator`（`/extra`）移植
+- [x] `ExtraCalculator`（`/extra`）移植
 - [x] ヘッダー多目的入力欄の読込処理移植（①デッキビルダー形式編成 ②在籍艦娘 JSON ③所持装備 JSON、`?predeck=` / `#import:` / `window.load*` 接続、艦隊選択・札上書き確認ダイアログ対応）
 - [ ] `/savedata` 編成整理専用画面（Box / エクスプローラー風）の設計・実装（本来の `/list`＝みんなの編成と役割分離）
 - [ ] 好きな艦娘（推し艦・秘書艦）設定の追加（既存 `bookmarkedShipIds` とは分離）と背景表示・設定プレビュー連動

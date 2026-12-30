@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import IconAccountSwitch from '~icons/mdi/account-switch';
+import IconArrowTopRight from '~icons/mdi/arrow-top-right';
 import IconCompareHorizontal from '~icons/mdi/compare-horizontal';
 import IconFinance from '~icons/mdi/finance';
 import IconFireAlert from '~icons/mdi/fire-alert';
 import IconGiftOutline from '~icons/mdi/gift-outline';
 import IconMapSearch from '~icons/mdi/map-search';
 import IconProgressCheck from '~icons/mdi/progress-check';
-import { UiBadge, UiTooltip } from '@/components/ui';
+import type { ExtraTabId } from '@/lib/extraCalculatorLogic';
+import { UiTooltip } from '@/components/ui';
 
 type ToolColorClass =
   | 'tile-green'
@@ -19,7 +22,7 @@ type ToolColorClass =
   | 'tile-pink';
 
 interface ExtraToolItem {
-  id: string;
+  id: ExtraTabId;
   titleKey: string;
   descKey: string;
   icon: Component;
@@ -27,6 +30,7 @@ interface ExtraToolItem {
 }
 
 const { t } = useI18n();
+const router = useRouter();
 
 const tools = computed<ExtraToolItem[]>(() => [
   {
@@ -72,6 +76,10 @@ const tools = computed<ExtraToolItem[]>(() => [
     colorClass: 'tile-pink',
   },
 ]);
+
+function openTool(id: ExtraTabId): void {
+  void router.push({ path: '/extra', query: { tab: id } });
+}
 </script>
 
 <template>
@@ -81,35 +89,31 @@ const tools = computed<ExtraToolItem[]>(() => [
       <h2 class="text-sm font-semibold tracking-tight text-text-primary">
         {{ t('Home.おまけ') }}
       </h2>
-      <UiBadge variant="neutral" size="xs">
-        {{ t('UI.移行準備中') }}
-      </UiBadge>
     </header>
 
     <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
       <UiTooltip v-for="tool in tools" :key="tool.id" :text="t(tool.descKey)" side="bottom" class="max-w-xs">
-        <div class="w-full">
-          <button
-            type="button"
-            disabled
-            :class="[
-              'tool-item flex w-full cursor-not-allowed items-center gap-2.5 rounded-xl border border-border-subtle bg-elevated/60 px-3 py-2.5 text-left',
-              tool.colorClass,
-            ]"
-          >
-            <span class="tool-icon inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border">
-              <component :is="tool.icon" class="h-4 w-4" />
-            </span>
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-xs font-semibold text-text-primary">
-                {{ t(tool.titleKey) }}
-              </p>
-              <p class="truncate text-[11px] text-text-secondary">
-                {{ t(tool.descKey) }}
-              </p>
-            </div>
-          </button>
-        </div>
+        <button
+          type="button"
+          :class="[
+            'tool-item group flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-border-subtle bg-elevated/60 px-3 py-2.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-app',
+            tool.colorClass,
+          ]"
+          @click="openTool(tool.id)"
+        >
+          <span class="tool-icon inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border">
+            <component :is="tool.icon" class="h-4 w-4" />
+          </span>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-xs font-semibold text-text-primary">
+              {{ t(tool.titleKey) }}
+            </p>
+            <p class="truncate text-[11px] text-text-secondary">
+              {{ t(tool.descKey) }}
+            </p>
+          </div>
+          <IconArrowTopRight class="tool-arrow h-3.5 w-3.5 shrink-0 text-text-muted transition-all duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+        </button>
       </UiTooltip>
     </div>
   </section>
@@ -164,6 +168,19 @@ html[data-theme-mode='dark'] .tile-pink {
     color-mix(in oklch, var(--tile-color) 8%, transparent),
     transparent 56%
   );
+}
+
+.tool-item:hover {
+  border-color: color-mix(in oklch, var(--tile-color) 50%, var(--border-subtle));
+  background-image: linear-gradient(
+    120deg,
+    color-mix(in oklch, var(--tile-color) 15%, transparent),
+    transparent 60%
+  );
+}
+
+.tool-item:hover .tool-arrow {
+  color: var(--tile-color);
 }
 
 .tool-icon {

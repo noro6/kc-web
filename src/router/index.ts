@@ -46,7 +46,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/extra',
     name: 'ExtraPage',
-    component: () => import('@/views/ThemeUiKitView.vue'),
+    component: () => import('@/views/ExtraCalculatorView.vue'),
   },
 ];
 

@@ -25,7 +25,21 @@ test('主要ルート遷移でエラーが出ず主要コンテンツが描画�
   await expect(page.getByRole('heading', { name: '艦娘 / 装備管理' })).toBeVisible();
 
   await page.goto('/#/extra');
-  await expect(page.getByRole('heading', { name: '10 テーマ ＆ UI プリミティブ一覧' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '艦娘性能一覧' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '装備性能一覧' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '対潜値計算機' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '戦果砲管理' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '敵艦生息地検索' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '敵対空おばけ' })).toBeVisible();
+
+  await page.getByRole('tab', { name: '装備性能一覧' }).click();
+  await expect(page.getByText('対空射撃回避機体一覧')).toBeVisible();
+
+  await page.getByRole('tab', { name: '戦果砲管理' }).click();
+  await expect(page.getByText('戦果砲残弾合計')).toBeVisible();
+
+  await page.getByRole('tab', { name: '敵対空おばけ' }).click();
+  await expect(page.getByText('敵艦の対空砲火ランキングです。')).toBeVisible();
 
   errorCollector.expectNoErrors();
 });

@@ -50,12 +50,14 @@ interface Props {
   fleetRosCorr?: number;
   isLine2?: boolean;
   hideActiveButton?: boolean;
+  standalone?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   fleetRosCorr: 0,
   isLine2: false,
   hideActiveButton: false,
+  standalone: false,
 });
 
 const emit = defineEmits<{
@@ -119,7 +121,7 @@ const isClipboardTarget = computed(() => (
   && shipClipboardStore.targetSlot?.shipIndex === props.shipIndex
 ));
 const isTrayTarget = computed(() => (
-  !props.ship.isEmpty && !props.ship.isTray && (isPresetTarget.value || isClipboardTarget.value)
+  !props.standalone && !props.ship.isEmpty && !props.ship.isTray && (isPresetTarget.value || isClipboardTarget.value)
 ));
 
 const canConvert = computed(() => canConvertShip(props.ship, masterStore.ships));
@@ -207,6 +209,10 @@ function handleConvert(): void {
 }
 
 function onCardDragStart(e: DragEvent): void {
+  if (props.standalone) {
+    e.preventDefault();
+    return;
+  }
   clearResetHighlight();
   const started = shipDrag.startShipDrag(props.fleetIndex, props.shipIndex, props.ship);
   if (!started) {
@@ -254,6 +260,7 @@ function canAcceptPresetDrop(e: DragEvent): boolean {
 }
 
 function onCardDragEnter(e: DragEvent): void {
+  if (props.standalone) return;
   if (itemDrag.isAnyDragging.value) return;
   if (presetDrag.isShipPresetDragging.value || hasShipPresetDragEvent(e)) {
     if (canAcceptPresetDrop(e)) {
@@ -279,6 +286,7 @@ function onCardDragEnter(e: DragEvent): void {
 }
 
 function onCardDragOver(e: DragEvent): void {
+  if (props.standalone) return;
   if (itemDrag.isAnyDragging.value) {
     e.stopPropagation();
     return;
@@ -305,6 +313,7 @@ function onCardDragOver(e: DragEvent): void {
 }
 
 function onCardDragLeave(e: DragEvent): void {
+  if (props.standalone) return;
   if (presetDrag.isShipPresetDragging.value || hasShipPresetDragEvent(e)) {
     if (!canAcceptPresetDrop(e)) return;
     dragEnterDepth = Math.max(0, dragEnterDepth - 1);
@@ -317,6 +326,7 @@ function onCardDragLeave(e: DragEvent): void {
 }
 
 function onCardDrop(e: DragEvent): void {
+  if (props.standalone) return;
   if (itemDrag.isAnyDragging.value) {
     e.preventDefault();
     e.stopPropagation();
@@ -380,7 +390,7 @@ function onCardDragEnd(): void {
               : 'border-border-subtle bg-elevated/55 hover:border-border-strong',
       shipDrag.isAnyShipDragging.value || presetDrag.isShipPresetDragging.value ? '[&>*]:pointer-events-none' : '',
     ]"
-    :draggable="!props.ship.isEmpty || props.ship.isTray"
+    :draggable="!props.standalone && (!props.ship.isEmpty || props.ship.isTray)"
     @dragstart="onCardDragStart"
     @dragenter="onCardDragEnter"
     @dragover="onCardDragOver"
@@ -403,7 +413,7 @@ function onCardDragEnd(): void {
         </span>
       </div>
 
-      <div class="kc-capture-hide flex flex-wrap items-center justify-center gap-1.5" @click.stop>
+      <div v-if="!props.standalone" class="kc-capture-hide flex flex-wrap items-center justify-center gap-1.5" @click.stop>
         <ShipClipboardPopover @select="(ship) => emit('restore-clipboard', ship)" />
         <UiTooltip :text="t('Fleet.装備置き場生成')" side="bottom">
           <UiButton
@@ -832,10 +842,10 @@ function onCardDragEnd(): void {
             <UiTooltip v-if="canConvert" :text="t('Fleet.コンバート改造')" side="top">
               <UiButton variant="ghost" size="icon" class="h-5 w-5 text-text-muted hover:text-accent" @click.stop="handleConvert"><IconSync class="h-3.5 w-3.5" /></UiButton>
             </UiTooltip>
-            <UiTooltip v-if="!isNoShip" :text="t('Fleet.自動搭載')" side="top">
+            <UiTooltip v-if="!isNoShip && !props.standalone" :text="t('Fleet.自動搭載')" side="top">
               <UiButton variant="ghost" size="icon" class="h-5 w-5 text-text-muted hover:text-accent" @click.stop="emit('open-auto-equip')"><IconRobot class="h-3.5 w-3.5" /></UiButton>
             </UiTooltip>
-            <UiTooltip :text="t('Fleet.艦娘クリップボード')" side="top">
+            <UiTooltip v-if="!props.standalone" :text="t('Fleet.艦娘クリップボード')" side="top">
               <UiButton
                 variant="ghost"
                 size="icon"
@@ -857,7 +867,7 @@ function onCardDragEnd(): void {
                 <IconBriefcaseVariant class="h-3.5 w-3.5" />
               </UiButton>
             </UiTooltip>
-            <UiTooltip v-if="!props.hideActiveButton" :text="props.ship.isActive ? t('Fleet.計算対象から省く') : t('UI.計算対象に戻す')" side="top">
+            <UiTooltip v-if="!props.hideActiveButton && !props.standalone" :text="props.ship.isActive ? t('Fleet.計算対象から省く') : t('UI.計算対象に戻す')" side="top">
               <UiButton
                 variant="ghost"
                 size="icon"

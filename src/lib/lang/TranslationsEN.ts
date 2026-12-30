@@ -2199,6 +2199,7 @@ export default {
       '水上電探': 'Surface Radar',
       '対空電探': 'Air Radar',
       '命中電探': 'Accuracy (+8) Radar',
+      '過去イベを除外': 'Exclude past events',
     },
     EType: {
       '小口径主砲': 'Small Cal. Main Gun',
