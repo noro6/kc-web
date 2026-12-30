@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import IconDatabaseCog from '~icons/mdi/database-cog';
 import IconEyeOutline from '~icons/mdi/eye-outline';
 import { FEATURE_NOTICE_ID } from '@/classes/siteSetting';
+import ScrollToTopButton from '@/components/layout/ScrollToTopButton.vue';
 import AreaManagerTab from '@/components/manager/AreaManagerTab.vue';
 import AreaOverwriteConfirmDialog from '@/components/manager/AreaOverwriteConfirmDialog.vue';
 import ItemManagerTab from '@/components/manager/ItemManagerTab.vue';
@@ -191,5 +192,7 @@ onMounted(() => {
       @confirm="manager.confirmRequestURLKeyWithWarnings()"
       @go-to-step="handleGoToGuideStep"
     />
+
+    <ScrollToTopButton />
   </div>
 </template>

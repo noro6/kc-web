@@ -625,6 +625,7 @@ export default {
       'プリセット_無装備': 'OASW without gear',
       'これ以上上昇しません': 'No further increase possible',
       'Lv99を除外': 'Exclude Lv.99',
+      '先頭へ戻る': 'Back to top',
     },
     Setting: {
       '表示・外観': 'Display & Appearance',
