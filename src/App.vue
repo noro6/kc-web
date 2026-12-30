@@ -7,6 +7,7 @@ import DisabledDbDialog from '@/components/layout/DisabledDbDialog.vue';
 import ReleaseNoteDialog from '@/components/layout/ReleaseNoteDialog.vue';
 import TabSyncNotice from '@/components/layout/TabSyncNotice.vue';
 import ToastContainer from '@/components/layout/ToastContainer.vue';
+import ShipImportDiffDialog from '@/components/manager/ShipImportDiffDialog.vue';
 import SaveDataRenameDialog from '@/components/saveData/SaveDataRenameDialog.vue';
 import SaveDataTabBar from '@/components/saveData/SaveDataTabBar.vue';
 import SiteSettingDrawer from '@/components/settings/SiteSettingDrawer.vue';
@@ -71,6 +72,7 @@ function handleToggleSidebar(): void {
       <SaveDataRenameDialog />
       <BackupPromptDialog />
       <ReleaseNoteDialog />
+      <ShipImportDiffDialog />
       <TabSyncNotice />
       <DisabledDbDialog />
       <ToastContainer />

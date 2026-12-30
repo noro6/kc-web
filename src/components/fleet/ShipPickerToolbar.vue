@@ -28,6 +28,7 @@ interface Props {
   sortKey: string;
   multiLine: boolean;
   isStockOnly: boolean;
+  forceStockOnly?: boolean;
   hasShipStock: boolean;
   isReadonlyStock: boolean;
   apiIdSearchEnabled: boolean;
@@ -290,7 +291,7 @@ function onSortChange(val: string): void {
       <div v-if="props.hasShipStock" class="ml-auto shrink-0">
         <UiSwitch
           :model-value="props.isStockOnly"
-          :disabled="props.isReadonlyStock || props.hasBatchSelection"
+          :disabled="props.isReadonlyStock || props.hasBatchSelection || props.forceStockOnly"
           :label="t('Fleet.在籍艦娘反映')"
           @update:model-value="(val) => emit('update:isStockOnly', val)"
         />

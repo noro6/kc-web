@@ -29,6 +29,7 @@ import {
 export interface OpenShipPickerOptions {
   enabledUserShip?: boolean;
   batchMax?: number;
+  forceStockOnly?: boolean;
   specialAttackHint?: {
     flagshipMasterId: number;
     targetSlotIndex: number;
@@ -54,6 +55,7 @@ export function useShipPicker() {
   const sortKey = ref('');
   const multiLine = ref(true);
   const isStockOnly = ref(false);
+  const forceStockOnly = ref(false);
   const shipFilter = ref<ShipFilter>(new ShipFilter());
   const phase1 = ref(true);
   const phase2 = ref(true);
@@ -208,7 +210,12 @@ export function useShipPicker() {
     sortKey.value = setting.value.savedShipListSortKey ?? '';
     multiLine.value = isMobile.value ? true : setting.value.isMultiLineForShipList;
 
-    if (stockStore.existsTempStock) {
+    forceStockOnly.value = Boolean(options.forceStockOnly);
+    if (forceStockOnly.value) {
+      isStockOnly.value = stockStore.existsTempStock
+        ? stockStore.tempShipStock.length > 0
+        : stockStore.shipStock.length > 0;
+    } else if (stockStore.existsTempStock) {
       isStockOnly.value = stockStore.tempShipStock.length > 0;
     } else {
       isStockOnly.value = setting.value.isStockOnlyForShipList && stockStore.shipStock.length > 0;
@@ -245,7 +252,7 @@ export function useShipPicker() {
   }
 
   function setStockOnly(val: boolean): void {
-    if (isReadonlyStock.value || batchList.value.length > 0) return;
+    if (isReadonlyStock.value || batchList.value.length > 0 || forceStockOnly.value) return;
     isStockOnly.value = val;
     void settingStore.patchSetting({ isStockOnlyForShipList: val });
   }
@@ -351,6 +358,7 @@ export function useShipPicker() {
     sortKey,
     multiLine,
     isStockOnly,
+    forceStockOnly,
     shipFilter,
     phase1,
     phase2,

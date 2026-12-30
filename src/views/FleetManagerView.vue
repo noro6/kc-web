@@ -9,6 +9,7 @@ import ItemManagerTab from '@/components/manager/ItemManagerTab.vue';
 import ManagerImportTab from '@/components/manager/ManagerImportTab.vue';
 import ManagerShareTab from '@/components/manager/ManagerShareTab.vue';
 import ShareWarningConfirmDialog from '@/components/manager/ShareWarningConfirmDialog.vue';
+import ShipManagerTab from '@/components/manager/ShipManagerTab.vue';
 import { useManagerShare } from '@/composables/useManagerShare';
 import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
@@ -138,9 +139,7 @@ onMounted(() => {
       </UiTabsList>
 
       <UiTabsContent value="ships">
-        <UiCard class="p-6 text-center text-sm text-text-secondary">
-          {{ t('UI.艦娘管理準備案内') }}
-        </UiCard>
+        <ShipManagerTab />
       </UiTabsContent>
 
       <UiTabsContent value="items">

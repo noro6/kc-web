@@ -33,6 +33,7 @@ interface Props {
   open: boolean;
   enabledUserShip?: boolean;
   batchMax?: number;
+  forceStockOnly?: boolean;
   specialAttackHint?: {
     flagshipMasterId: number;
     targetSlotIndex: number;
@@ -43,6 +44,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   enabledUserShip: true,
   batchMax: 0,
+  forceStockOnly: false,
   specialAttackHint: undefined,
 });
 
@@ -92,6 +94,7 @@ watch(
     picker.initialize({
       enabledUserShip: props.enabledUserShip,
       batchMax: props.batchMax,
+      forceStockOnly: props.forceStockOnly,
       specialAttackHint: props.specialAttackHint,
     });
   },
@@ -233,6 +236,7 @@ function handleConfirmDeploy(): void {
       :sort-key="picker.sortKey.value"
       :multi-line="picker.multiLine.value"
       :is-stock-only="picker.isStockOnly.value"
+      :force-stock-only="picker.forceStockOnly.value"
       :has-ship-stock="picker.hasShipStock.value"
       :is-readonly-stock="picker.isReadonlyStock.value"
       :api-id-search-enabled="picker.apiIdSearchEnabled.value"

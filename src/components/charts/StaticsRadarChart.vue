@@ -15,6 +15,8 @@ export interface StaticsRadarDataset {
   backgroundColor: string;
   borderDash?: number[];
   pointRadius?: number;
+  hidden?: boolean;
+  fill?: boolean;
 }
 
 interface Props {
@@ -71,7 +73,8 @@ const chartData = computed<ChartData<'radar'>>(() => ({
     borderDash: ds.borderDash ?? [],
     pointRadius: ds.pointRadius ?? 2.5,
     spanGaps: true,
-    fill: true,
+    fill: ds.fill ?? true,
+    hidden: ds.hidden ?? false,
   })),
 }));
 
