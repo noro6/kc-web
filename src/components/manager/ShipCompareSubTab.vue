@@ -9,20 +9,21 @@ import {
 import { assetUrl } from '@/lib/utils';
 import { useMasterStore } from '@/stores/master';
 import { useStockStore } from '@/stores/stock';
-import { UiCard } from '@/components/ui';
+import { UiCard, UiSwitch } from '@/components/ui';
 
 const { t, locale } = useI18n();
 const masterStore = useMasterStore();
 const stockStore = useStockStore();
 
 const typeIndex = ref(0);
+const diffOnly = ref(false);
 const isNotJapanese = computed(() => locale.value !== 'ja');
 
 const summaryRows = computed(() =>
   buildShipCompareSummary(masterStore.ships, stockStore.shipStock, stockStore.tempShipStock),
 );
 
-const diffRows = computed(() => {
+const allDiffRows = computed(() => {
   const typeDef = Const.SHIP_TYPES_ALT2[typeIndex.value];
   if (!typeDef) return [];
   return buildShipCompareDiffRows(
@@ -32,6 +33,20 @@ const diffRows = computed(() => {
     typeDef.types,
   );
 });
+
+const diffRows = computed(() =>
+  diffOnly.value ? allDiffRows.value.filter((row) => row.hasAnyDiff) : allDiffRows.value,
+);
+
+function getTypeSummaryClass(idx: number): string {
+  const row = summaryRows.value[idx];
+  if (typeIndex.value === idx) {
+    return 'border-accent/60 bg-accent-soft font-medium text-accent';
+  }
+  if (row?.isWin) return 'border-emerald-500/40 bg-emerald-500/10 text-text-primary hover:bg-emerald-500/18';
+  if (row?.isLose) return 'border-rose-500/40 bg-rose-500/10 text-text-primary hover:bg-rose-500/18';
+  return 'border-border-subtle bg-surface text-text-secondary hover:bg-subtle';
+}
 
 function ownCellClass(row: { isMore: boolean; isLess: boolean; stock2?: unknown }): string {
   if (!row.stock2) return 'bg-sky-400/20';
@@ -89,20 +104,23 @@ function tempCellClass(row: { isMore: boolean; isLess: boolean; stock1?: unknown
       </div>
     </UiCard>
 
-    <!-- Type tabs -->
-    <div class="flex flex-wrap gap-1.5">
-      <button
-        v-for="(typeDef, idx) in Const.SHIP_TYPES_ALT2"
-        :key="`cmp-type-${idx}`"
-        type="button"
-        class="h-8 cursor-pointer rounded-md border px-2.5 text-xs transition-colors"
-        :class="typeIndex === idx
-          ? 'border-accent/60 bg-accent-soft font-medium text-accent'
-          : 'border-border-subtle bg-surface text-text-secondary hover:bg-subtle'"
-        @click="typeIndex = idx"
-      >
-        {{ isNotJapanese ? t(`SType.${typeDef.text}`) : typeDef.text }}
-      </button>
+    <!-- Type tabs & diff-only toggle -->
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap gap-1.5">
+        <button
+          v-for="(typeDef, idx) in Const.SHIP_TYPES_ALT2"
+          :key="`cmp-type-${idx}`"
+          type="button"
+          class="h-8 cursor-pointer rounded-md border px-2.5 text-xs transition-colors"
+          :class="getTypeSummaryClass(idx)"
+          @click="typeIndex = idx"
+        >
+          {{ isNotJapanese ? t(`SType.${typeDef.text}`) : typeDef.text }}
+        </button>
+      </div>
+      <div class="ml-auto">
+        <UiSwitch v-model="diffOnly" :label="String(t('UI.差分のみ表示'))" />
+      </div>
     </div>
 
     <!-- Side-by-side diff table -->
@@ -126,6 +144,11 @@ function tempCellClass(row: { isMore: boolean; isLess: boolean; stock1?: unknown
             </tr>
           </thead>
           <tbody class="divide-y divide-border-subtle/70 tabular-nums">
+            <tr v-if="!diffRows.length">
+              <td colspan="12" class="py-8 text-center text-xs text-text-muted">
+                {{ t('Common.探したけど見つからなかったよ') }}
+              </td>
+            </tr>
             <tr v-for="(row, i) in diffRows" :key="`cmp-row-${row.id}-${i}`" class="h-10">
               <template v-if="row.stock1">
                 <td class="p-0" :class="ownCellClass(row)">

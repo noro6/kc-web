@@ -95,6 +95,41 @@ export interface CardProudItemPick {
   remodel: number;
 }
 
+/** 札管理：カスタム札名・メモの最大文字数 */
+export const AREA_TAG_NAME_MAX_LENGTH = 40;
+export const AREA_TAG_MEMO_MAX_LENGTH = 200;
+
+export interface AreaTagMemo {
+  area: number;
+  name: string;
+  memo: string;
+}
+
+/** 保存済みの札カスタム名・メモを正規化する */
+export function restoreAreaTagMemos(value: unknown): AreaTagMemo[] {
+  if (!Array.isArray(value)) return [];
+  const seenAreas = new Set<number>();
+  const result: AreaTagMemo[] = [];
+  for (let i = 0; i < value.length; i += 1) {
+    const row = value[i] as { area?: unknown; name?: unknown; memo?: unknown } | null | undefined;
+    if (!row || typeof row !== 'object') continue;
+    const areaNum = Number(row.area);
+    if (!Number.isInteger(areaNum) || areaNum < 1 || areaNum > 99) continue;
+    if (seenAreas.has(areaNum)) continue;
+    const name = typeof row.name === 'string'
+      ? row.name.trim().slice(0, AREA_TAG_NAME_MAX_LENGTH)
+      : '';
+    const memo = typeof row.memo === 'string'
+      ? row.memo.trim().slice(0, AREA_TAG_MEMO_MAX_LENGTH)
+      : '';
+    if (!name && !memo) continue;
+    seenAreas.add(areaNum);
+    result.push({ area: areaNum, name, memo });
+  }
+  result.sort((a, b) => a.area - b.area);
+  return result;
+}
+
 /**
  * 未読バッジの対象 id。
  * 次に別機能を見てほしいときは、この文字列を新しい値に変える。
@@ -361,6 +396,9 @@ export default class SiteSetting {
   /** 統計カードに出す自慢装備。装備IDと改修値 */
   public cardProudItems: CardProudItemPick[];
 
+  /** 札管理：各札のカスタム名・メモ */
+  public areaTagMemos: AreaTagMemo[];
+
   constructor(setting?: SiteSetting) {
     if (setting) {
       this.id = setting.id || 'setting';
@@ -426,6 +464,7 @@ export default class SiteSetting {
       this.seenFeatureNoticeId = setting.seenFeatureNoticeId ?? '';
       this.lastStaticsSubmittedAt = setting.lastStaticsSubmittedAt ?? 0;
       this.cardProudItems = restoreCardProudItems(setting.cardProudItems);
+      this.areaTagMemos = restoreAreaTagMemos(setting.areaTagMemos);
 
       if (!setting.planeInitialLevels || !setting.planeInitialLevels.length) {
         this.planeInitialLevels = [
@@ -547,6 +586,7 @@ export default class SiteSetting {
       this.seenFeatureNoticeId = FEATURE_NOTICE_ID;
       this.lastStaticsSubmittedAt = 0;
       this.cardProudItems = [];
+      this.areaTagMemos = [];
     }
   }
 }

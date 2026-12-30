@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import IconDatabaseCog from '~icons/mdi/database-cog';
 import IconEyeOutline from '~icons/mdi/eye-outline';
 import { FEATURE_NOTICE_ID } from '@/classes/siteSetting';
+import AreaManagerTab from '@/components/manager/AreaManagerTab.vue';
 import AreaOverwriteConfirmDialog from '@/components/manager/AreaOverwriteConfirmDialog.vue';
 import ItemManagerTab from '@/components/manager/ItemManagerTab.vue';
 import ManagerImportTab from '@/components/manager/ManagerImportTab.vue';
@@ -29,7 +30,7 @@ const settingStore = useSettingStore();
 const stockStore = useStockStore();
 const manager = useManagerShare();
 
-const activeTab = ref<'ships' | 'items' | 'import' | 'share' | 'statics'>('ships');
+const activeTab = ref<'ships' | 'items' | 'areas' | 'import' | 'share' | 'statics'>('ships');
 const initializedEmptyCheck = ref(false);
 const showGuideByDefault = ref(false);
 
@@ -125,6 +126,7 @@ onMounted(() => {
       <UiTabsList class="w-fit max-w-full overflow-x-auto">
         <UiTabsTrigger value="ships">{{ t('Fleet.艦娘') }}</UiTabsTrigger>
         <UiTabsTrigger value="items">{{ t('Fleet.装備') }}</UiTabsTrigger>
+        <UiTabsTrigger value="areas">{{ t('Database.札管理') }}</UiTabsTrigger>
         <UiTabsTrigger value="import" :disabled="manager.readOnlyMode.value">
           {{ t('Database.反映') }}
         </UiTabsTrigger>
@@ -144,6 +146,10 @@ onMounted(() => {
 
       <UiTabsContent value="items">
         <ItemManagerTab />
+      </UiTabsContent>
+
+      <UiTabsContent value="areas">
+        <AreaManagerTab @open-tab="activeTab = $event" />
       </UiTabsContent>
 
       <UiTabsContent value="import">

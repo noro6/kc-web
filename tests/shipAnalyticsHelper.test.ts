@@ -127,10 +127,12 @@ describe('shipAnalyticsHelper', () => {
     const totalRow = res.summaryRows.find((r) => r.isTotal);
     assert.ok(totalRow);
     assert.equal(totalRow.count, 2);
+    assert.equal(totalRow.minLevel, 20);
     assert.equal(totalRow.expRate, 100);
 
     assert.equal(res.expRankRows[0].id, 10);
     assert.equal(res.expRankRows[0].rank, 1);
+    assert.equal(res.expRankRows[0].master?.id, 10);
     assert.equal(res.stackedLabels[res.stackedLabels.length - 1], '1～');
   });
 

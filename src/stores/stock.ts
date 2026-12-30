@@ -92,25 +92,51 @@ export const useStockStore = defineStore('stock', () => {
     }
   }
 
-  async function replaceCollection<T>(
+  /** テーブルごとの書き込み待ち行列 */
+  const writeQueues = new Map<StockSyncScope, Promise<void>>();
+
+  /**
+   * テーブル全体を置き換える。
+   * clear と bulkAdd の間に次の保存が割り込むと主キー重複で最新の変更が失われるため、呼び出し順に直列化する。
+   */
+  function replaceCollection<T>(
     tableName: StockSyncScope,
     values: T[],
     db?: StockDbLike,
   ): Promise<void> {
     const settingStore = useSettingStore();
-    if (settingStore.disabledDatabase) return;
-    try {
-      const targetDb = db ?? getKcWebDatabase();
-      const table = targetDb[tableName] as unknown as {
-        clear(): Promise<void>;
-        bulkAdd(items: T[]): Promise<unknown>;
-      };
-      await table.clear();
-      await table.bulkAdd(toPlainRecord(values));
-      TabSync.notify(tableName);
-    } catch (error) {
-      console.error(error);
-    }
+    if (settingStore.disabledDatabase) return Promise.resolve();
+
+    const plainValues = toPlainRecord(values);
+
+    const write = async (): Promise<void> => {
+      try {
+        const targetDb = db ?? getKcWebDatabase();
+        const table = targetDb[tableName] as unknown as {
+          clear(): Promise<void>;
+          bulkAdd(items: T[]): Promise<unknown>;
+        };
+        const txTarget = targetDb as {
+          transaction?: (mode: string, table: unknown, scope: () => Promise<void>) => Promise<void>;
+        };
+        if (typeof txTarget.transaction === 'function') {
+          await txTarget.transaction('rw', table, async () => {
+            await table.clear();
+            await table.bulkAdd(plainValues);
+          });
+        } else {
+          await table.clear();
+          await table.bulkAdd(plainValues);
+        }
+        TabSync.notify(tableName);
+      } catch (error) {
+        console.error(error);
+      }
+    };
+
+    const task = (writeQueues.get(tableName) ?? Promise.resolve()).then(write);
+    writeQueues.set(tableName, task);
+    return task;
   }
 
   async function updateItemStock(values: ItemStock[], db?: StockDbLike): Promise<void> {

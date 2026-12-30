@@ -1,37 +1,31 @@
 <script setup lang="ts">
-import { computed, h, ref } from 'vue';
+import { computed, h, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import IconClose from '~icons/mdi/close';
-import IconFilterVariant from '~icons/mdi/filter-variant';
-import IconHelpCircleOutline from '~icons/mdi/help-circle-outline';
-import IconMagnify from '~icons/mdi/magnify';
+import type { SortingState } from '@tanstack/vue-table';
 import Const from '@/classes/const';
-import ShipMaster from '@/classes/fleet/shipMaster';
+import type ShipMaster from '@/classes/fleet/shipMaster';
 import type ShipStock from '@/classes/fleet/shipStock';
+import { formatShipName } from '@/lib/shipDisplayHelper';
 import {
-  buildStatusUpRows,
+  buildStatusUpResult,
+  getStepSortValue,
+  MAX_ASW_IMPROVEMENT,
+  resolveCalcMode,
   STATUS_UP_TARGETS,
   supportsLuckMode,
+  type StatusUpCalcMode,
   type StatusUpRowData,
+  type StatusUpSortBasis,
+  type StatusUpStatusFilter,
+  type StatusUpStepInfo,
   type StatusUpTargetKey,
 } from '@/lib/shipStatusUpHelper';
 import { assetUrl } from '@/lib/utils';
 import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
-import {
-  UiButton,
-  UiCard,
-  UiDataTable,
-  UiDialog,
-  UiInput,
-  UiNumberInput,
-  UiSelect,
-  UiSlider,
-  UiSwitch,
-  UiTooltip,
-  type SelectOption,
-  type UiDataTableColumn,
-} from '@/components/ui';
+import { UiCard, UiDataTable, type UiDataTableColumn } from '@/components/ui';
+import ShipStatusUpDetailDrawer from './ShipStatusUpDetailDrawer.vue';
+import ShipStatusUpFilterBar from './ShipStatusUpFilterBar.vue';
 
 interface Props {
   shipStock: readonly ShipStock[];
@@ -50,68 +44,76 @@ const masterStore = useMasterStore();
 const settingStore = useSettingStore();
 
 const targetKey = ref<StatusUpTargetKey>('asw');
+const rawCalcMode = ref<StatusUpCalcMode>('lv');
+const simulatedAddAsw = ref(0);
+const statusFilter = ref<StatusUpStatusFilter>('all');
+const sortBasis = ref<StatusUpSortBasis>('diff');
+const sorting = ref<SortingState>([]);
+const showExtraSteps = ref(false);
+
 const manualByKey = ref<Record<StatusUpTargetKey, number>>({
   asw: 85,
   LoS: 80,
   avoid: 80,
   acc: 30,
-  ci: 40,
+  avoidTerm: 65,
+  ci: 50,
 });
 const rangeByKey = ref<Record<StatusUpTargetKey, [number, number]>>({
-  asw: [1, 150],
-  LoS: [1, 150],
-  avoid: [1, 180],
-  acc: [1, 50],
-  ci: [1, 100],
+  asw: [0, 150],
+  LoS: [0, 150],
+  avoid: [0, 180],
+  acc: [0, 50],
+  avoidTerm: [0, 100],
+  ci: [0, 100],
 });
 const levelRange = ref<[number, number]>([1, Const.MAX_LEVEL]);
 const luckRange = ref<[number, number]>([1, 200]);
-const typeIndex = ref(5);
+const selectedTypeIndices = ref<number[]>([]);
 const keyword = ref('');
 const isFinalOnly = ref(true);
 const enabledOnly = ref(false);
 const onlyBookmarked = ref(false);
-const luckMode = ref(false);
-const showDiff = ref(true);
-const showEXP = ref(false);
-const filterDialogOpen = ref(false);
+const excludeLevel99 = ref(false);
+
+const detailDrawerOpen = ref(false);
+const selectedUniqueId = ref<number | null>(null);
+const failedRemodelIds = ref<Set<number>>(new Set());
 
 const needTrans = computed(() => locale.value !== 'ja' && !settingStore.setting.nameIsNotTranslate);
 const isNotJapanese = computed(() => locale.value !== 'ja');
-const enabledLuckMode = computed(() => supportsLuckMode(targetKey.value));
-const isLuckResult = computed(() => enabledLuckMode.value && luckMode.value);
+const bannerStyle = computed(() => settingStore.setting.shipBannerStyle);
 
 const currentTargetDef = computed(
   () => STATUS_UP_TARGETS.find((v) => v.value === targetKey.value) ?? STATUS_UP_TARGETS[0],
 );
-const targetOptions = computed<SelectOption[]>(() =>
-  STATUS_UP_TARGETS.map((def) => ({
-    value: def.value,
-    label: String(t(`Common.${def.text}`)),
-  })),
-);
+const targetLabel = computed(() => String(t(`Common.${currentTargetDef.value.text}`)));
+const calcMode = computed(() => resolveCalcMode(targetKey.value, rawCalcMode.value));
+const isLvMode = computed(() => calcMode.value === 'lv');
+const isLuckMode = computed(() => calcMode.value === 'luck');
+const isAswModMode = computed(() => calcMode.value === 'aswMod');
+const showSimAsw = computed(() => targetKey.value === 'asw' && isLvMode.value);
 
 function getShipName(ship: ShipMaster): string {
-  if (needTrans.value) {
-    return ShipMaster.getSuffix(ship).map((v) => (v ? String(t(v)) : '')).join('');
-  }
-  return ship.name || '';
+  return formatShipName(ship, needTrans.value, t);
 }
 
-const rows = computed(() =>
-  buildStatusUpRows({
+const baseResult = computed(() =>
+  buildStatusUpResult({
     allShips: masterStore.ships,
     shipStock: props.shipStock,
     targetKey: targetKey.value,
     manualTarget: manualByKey.value[targetKey.value],
-    typeIndex: typeIndex.value,
+    calcMode: calcMode.value,
+    simulatedAddAsw: showSimAsw.value ? simulatedAddAsw.value : 0,
+    statusFilter: 'all',
+    selectedTypeIndices: selectedTypeIndices.value,
     keyword: keyword.value,
     isFinalOnly: isFinalOnly.value,
     enabledOnly: enabledOnly.value,
     onlyBookmarked: onlyBookmarked.value,
+    excludeLevel99: excludeLevel99.value,
     bookmarkedShipIds: settingStore.setting.bookmarkedShipIds,
-    luckMode: luckMode.value,
-    showEXP: showEXP.value,
     levelRange: levelRange.value,
     luckRange: luckRange.value,
     targetRange: rangeByKey.value[targetKey.value],
@@ -120,418 +122,337 @@ const rows = computed(() =>
   }),
 );
 
-const targetLabel = computed(() => String(t(`Common.${currentTargetDef.value.text}`)));
+const filteredRows = computed(() => {
+  if (statusFilter.value === 'all') return baseResult.value.allMatchedRows;
+  return baseResult.value.allMatchedRows.filter((row) => (
+    statusFilter.value === 'nearStep'
+      ? row.isNearStep
+      : row.manualStep.status === statusFilter.value
+  ));
+});
 
-function renderTargetCell(
-  row: StatusUpRowData,
-  value: number,
-  diffText: string,
-) {
-  let content;
-  if (isLuckResult.value) {
-    content = h('div', { class: 'inline-flex items-baseline gap-0.5 tabular-nums' }, [
-      h('span', { class: 'text-[10px] text-text-muted' }, String(t('Common.運'))),
-      h('span', { class: value > row.master.maxLuck ? 'text-status-danger' : '' }, String(value)),
-    ]);
-  } else if (showEXP.value) {
-    content = h(
+// sortBasis 切替時に @tanstack/vue-table v9 が再ソートするよう配列参照を更新する
+const tableRows = computed(() => {
+  void sortBasis.value;
+  return filteredRows.value.slice();
+});
+
+const filterResetKey = computed(() => JSON.stringify([
+  targetKey.value,
+  calcMode.value,
+  simulatedAddAsw.value,
+  manualByKey.value[targetKey.value],
+  rangeByKey.value[targetKey.value],
+  levelRange.value,
+  luckRange.value,
+  selectedTypeIndices.value,
+  keyword.value,
+  isFinalOnly.value,
+  enabledOnly.value,
+  onlyBookmarked.value,
+  excludeLevel99.value,
+  statusFilter.value,
+  sortBasis.value,
+]));
+
+const selectedRow = computed<StatusUpRowData | null>(() => {
+  if (selectedUniqueId.value === null) return null;
+  return baseResult.value.allMatchedRows.find((r) => r.stock.uniqueId === selectedUniqueId.value) ?? null;
+});
+
+watch(selectedRow, (row) => {
+  if (!row && detailDrawerOpen.value) {
+    detailDrawerOpen.value = false;
+  }
+});
+
+function markRemodelFailed(shipId: number): void {
+  if (failedRemodelIds.value.has(shipId)) return;
+  const next = new Set(failedRemodelIds.value);
+  next.add(shipId);
+  failedRemodelIds.value = next;
+}
+
+function renderShipCell(item: StatusUpRowData) {
+  const useRemodel = bannerStyle.value === 'remodel' && !failedRemodelIds.value.has(item.master.id);
+  const nameText = getShipName(item.master);
+
+  if (useRemodel) {
+    const baseBgGradient = props.isMobile
+      ? 'linear-gradient(to right, var(--bg-surface) 0%, var(--bg-surface) 74px, color-mix(in oklch, var(--bg-surface) 75%, transparent) 92px, transparent 122px)'
+      : 'linear-gradient(to right, var(--bg-surface) 0%, var(--bg-surface) 92px, color-mix(in oklch, var(--bg-surface) 75%, transparent) 114px, transparent 150px)';
+    const imgMaskGradient = props.isMobile
+      ? 'linear-gradient(to right, black 0%, black 44%, transparent 74%)'
+      : 'linear-gradient(to right, black 0%, black 46%, transparent 78%)';
+    return h(
       'div',
-      { class: ['tabular-nums', value < 0 ? 'text-status-danger' : ''].filter(Boolean).join(' ') },
-      value > 0 ? value.toLocaleString() : '-',
+      {
+        class: props.isMobile
+          ? 'relative flex h-[34px] min-w-[148px] max-w-[190px] items-center overflow-hidden pr-1'
+          : 'relative flex h-[38px] min-w-[200px] max-w-[250px] items-center overflow-hidden pr-1.5',
+        onMouseenter: (e: MouseEvent) => emit('hover-row', item, e),
+        onMouseleave: () => emit('leave-row'),
+      },
+      [
+        h('div', { class: 'pointer-events-none absolute inset-0 z-0', style: { background: baseBgGradient } }),
+        h('img', {
+          src: assetUrl(`img/ship/remodel/${item.master.id}.png`),
+          alt: item.master.name,
+          class: 'pointer-events-none absolute inset-y-0 -left-2 z-[1] h-full w-auto max-w-none select-none object-contain object-left',
+          loading: 'lazy',
+          draggable: false,
+          style: { maskImage: imgMaskGradient, WebkitMaskImage: imgMaskGradient },
+          onError: () => markRemodelFailed(item.master.id),
+        }),
+        h(
+          'div',
+          { class: props.isMobile ? 'relative z-10 min-w-0 flex-1 pl-[84px]' : 'relative z-10 min-w-0 flex-1 pl-[108px]' },
+          [h('span', { class: 'block truncate text-xs font-medium text-text-primary' }, nameText)],
+        ),
+      ],
     );
-  } else {
-    content = h('div', { class: 'inline-flex items-baseline gap-0.5 tabular-nums' }, [
-      h('span', { class: 'text-[10px] text-text-muted' }, 'Lv.'),
-      h('span', { class: value > Const.MAX_LEVEL ? 'text-status-danger' : '' }, String(value)),
-    ]);
   }
 
-  return h('div', { class: 'flex flex-col items-end leading-tight' }, [
-    showDiff.value && !showEXP.value
-      ? h('span', { class: 'text-[10px] text-text-muted tabular-nums' }, diffText)
+  return h(
+    'div',
+    {
+      class: 'flex items-center gap-1.5',
+      onMouseenter: (e: MouseEvent) => emit('hover-row', item, e),
+      onMouseleave: () => emit('leave-row'),
+    },
+    [
+      h('div', { class: props.isMobile ? 'relative h-[28px] w-[112px] shrink-0' : 'relative h-[32px] w-[128px] shrink-0' }, [
+        h('img', {
+          src: assetUrl(`img/ship/banner/${item.master.id}.png`),
+          alt: item.master.name,
+          class: 'h-full w-full object-contain',
+          loading: 'lazy',
+          draggable: false,
+        }),
+        item.stock.releaseExpand
+          ? h('img', {
+              src: assetUrl('img/util/slot_ex.png'),
+              alt: 'ex-slot',
+              class: 'pointer-events-none absolute right-0 bottom-0 h-[20px] w-[20px] object-contain',
+              draggable: false,
+            })
+          : null,
+      ]),
+      !props.isMobile ? h('span', { class: 'max-w-[8.5rem] truncate text-xs' }, nameText) : null,
+    ],
+  );
+}
+
+function renderStepCell(step: StatusUpStepInfo, isManual: boolean) {
+  if (step.status === 'achieved' && isManual) {
+    return h(
+      'span',
+      { class: 'inline-flex items-center rounded-full bg-status-success-soft px-2 py-0.5 text-[10px] font-medium text-status-success' },
+      String(t('UI.達成済')),
+    );
+  }
+  if (step.status === 'unreachable') {
+    return h('div', { class: 'flex flex-col items-end leading-tight text-text-muted' }, [
+      h('span', '—'),
+      h('span', { class: 'text-[9px] opacity-75' }, String(t('UI.到達不可'))),
+    ]);
+  }
+  const unitPrefix = isLuckMode.value ? String(t('Common.運')) : (isAswModMode.value ? '+' : 'Lv.');
+  const diffHighlight = step.diff === 1 ? 'text-accent font-semibold' : 'text-text-muted';
+  return h('div', { class: 'flex flex-col items-end leading-tight tabular-nums' }, [
+    h('div', { class: 'inline-flex items-baseline gap-1' }, [
+      h('span', { class: 'inline-flex items-baseline gap-0.5' }, [
+        h('span', { class: 'text-[10px] text-text-muted' }, unitPrefix),
+        h('span', { class: 'font-medium text-text-primary' }, String(step.required)),
+      ]),
+      h('span', { class: `text-[10px] ${diffHighlight}` }, `(+${step.diff})`),
+    ]),
+    isLvMode.value && step.exp >= 0
+      ? h('span', { class: 'text-[10px] text-text-muted' }, `${step.exp.toLocaleString()} EXP`)
       : null,
-    content,
   ]);
 }
 
-const columns = computed<UiDataTableColumn<StatusUpRowData>[]>(() => [
-  {
-    id: 'name',
-    header: '',
-    accessorFn: (row) => row.master.sort,
-    enableSorting: false,
-    cell: ({ row }) => {
-      const item = row.original;
-      return h(
-        'div',
-        {
-          class: 'flex items-center gap-1.5',
-          onMouseenter: (e: MouseEvent) => emit('hover-row', item, e),
-          onMouseleave: () => emit('leave-row'),
-        },
-        [
-          h(
-            'div',
-            {
-              class: props.isMobile
-                ? 'relative h-[30px] w-[120px] shrink-0'
-                : 'relative h-[35px] w-[140px] shrink-0',
-            },
-            [
-              h('img', {
-                src: assetUrl(`img/ship/banner/${item.master.id}.png`),
-                alt: item.master.name,
-                class: 'h-full w-full object-contain',
-                loading: 'lazy',
-              }),
-              item.stock.releaseExpand
-                ? h('img', {
-                    src: assetUrl('img/util/slot_ex.png'),
-                    alt: 'ex-slot',
-                    class: props.isMobile
-                      ? 'pointer-events-none absolute right-0 bottom-0 h-[25px] w-[25px] object-contain'
-                      : 'pointer-events-none absolute right-0 bottom-0 h-[30px] w-[30px] object-contain',
-                  })
-                : null,
-            ],
-          ),
-          !props.isMobile
-            ? h('span', { class: 'max-w-[9rem] truncate text-xs' }, getShipName(item.master))
-            : null,
-        ],
-      );
+const columns = computed<UiDataTableColumn<StatusUpRowData>[]>(() => {
+  const cols: UiDataTableColumn<StatusUpRowData>[] = [
+    {
+      id: 'name',
+      header: () => String(t('Common.艦娘名')),
+      accessorFn: (row) => row.master.sort,
+      enableSorting: true,
+      cell: ({ row }) => renderShipCell(row.original),
+      meta: { align: 'left', cellClass: 'py-0.5 px-1.5' },
     },
-    meta: { align: 'left', cellClass: 'py-1 px-1.5' },
-  },
-  {
-    id: 'level',
-    header: 'Lv',
-    accessorFn: (row) => row.stock.level,
-    meta: { align: 'right', numeric: true },
-  },
-  {
-    id: 'luck',
-    header: () => t('Common.運'),
-    accessorKey: 'luck',
-    meta: { align: 'right', numeric: true },
-  },
-  {
-    id: 'target',
-    header: () => targetLabel.value,
-    accessorKey: 'target',
-    cell: ({ row }) => (row.original.target ? String(row.original.target) : '-'),
-    meta: { align: 'right', numeric: true },
-  },
-  {
-    id: 'target1',
-    header: () => `${targetLabel.value} +1`,
-    accessorKey: 'target1',
-    cell: ({ row }) =>
-      renderTargetCell(row.original, row.original.target1, `+${row.original.target1 - row.original.diffBase}`),
-    meta: { align: 'right', numeric: true },
-  },
-  {
-    id: 'target2',
-    header: () => `${targetLabel.value} +2`,
-    accessorKey: 'target2',
-    enableSorting: false,
-    cell: ({ row }) =>
-      renderTargetCell(row.original, row.original.target2, `+${row.original.target2 - row.original.diffBase}`),
-    meta: { align: 'right', numeric: true },
-  },
-  {
-    id: 'target3',
-    header: () => `${targetLabel.value} +3`,
-    accessorKey: 'target3',
-    enableSorting: false,
-    cell: ({ row }) =>
-      renderTargetCell(row.original, row.original.target3, `+${row.original.target3 - row.original.diffBase}`),
-    meta: { align: 'right', numeric: true },
-  },
-  {
-    id: 'manual',
-    header: () => `${t('Database.任意')}(${manualByKey.value[targetKey.value]})`,
-    accessorKey: 'manual',
-    cell: ({ row }) =>
-      renderTargetCell(row.original, row.original.manual, row.original.manualDiffString),
-    meta: { align: 'right', numeric: true },
-  },
-  {
-    id: 'nextExp',
-    header: 'Next EXP',
-    accessorKey: 'nextExp',
-    cell: ({ row }) =>
-      isLuckResult.value || row.original.isMaximum ? '-' : row.original.nextExp.toLocaleString(),
-    meta: { align: 'right', numeric: true },
-  },
-]);
+    {
+      id: 'level',
+      header: 'Lv',
+      accessorFn: (row) => row.stock.level,
+      meta: { align: 'right', numeric: true },
+    },
+  ];
+
+  if (targetKey.value === 'asw') {
+    cols.push({
+      id: 'aswMod',
+      header: () => String(t('Database.対潜改修')),
+      accessorFn: (row) => (row.master.maxAsw > 0 ? row.impAsw : undefined),
+      sortUndefined: 'last',
+      cell: ({ row }) => {
+        const item = row.original;
+        if (item.master.maxAsw <= 0) return h('span', { class: 'text-text-muted' }, '—');
+        const maxed = item.impAsw >= MAX_ASW_IMPROVEMENT;
+        return h(
+          'span',
+          {
+            class: maxed
+              ? 'font-medium text-status-success tabular-nums'
+              : (item.impAsw > 0 ? 'font-medium text-text-primary tabular-nums' : 'text-text-muted tabular-nums'),
+          },
+          `+${item.impAsw}`,
+        );
+      },
+      meta: { align: 'right', numeric: true },
+    });
+  } else if (supportsLuckMode(targetKey.value)) {
+    cols.push({
+      id: 'luck',
+      header: () => String(t('Common.運')),
+      accessorKey: 'luck',
+      cell: ({ row }) => h('div', { class: 'inline-flex items-baseline gap-0.5 tabular-nums' }, [
+        h('span', String(row.original.luck)),
+        row.original.impLuck > 0
+          ? h('span', { class: 'text-[10px] text-text-muted' }, `(+${row.original.impLuck})`)
+          : null,
+      ]),
+      meta: { align: 'right', numeric: true },
+    });
+  }
+
+  cols.push(
+    {
+      id: 'target',
+      header: () => targetLabel.value,
+      accessorKey: 'target',
+      cell: ({ row }) => {
+        const item = row.original;
+        if (item.appliedAddAsw > 0) {
+          return h('div', { class: 'flex flex-col items-end leading-tight tabular-nums' }, [
+            h('span', { class: 'font-semibold text-accent' }, String(item.target)),
+            h('span', { class: 'text-[10px] text-text-muted' }, `${item.actualTarget}→`),
+          ]);
+        }
+        return h('div', { class: 'inline-flex items-baseline justify-end gap-0.5 tabular-nums' }, [
+          h('span', { class: 'font-semibold text-text-primary' }, String(item.target)),
+          targetKey.value === 'asw' && item.impAsw > 0
+            ? h('span', { class: 'text-[10px] text-text-muted' }, `(+${item.impAsw})`)
+            : null,
+        ]);
+      },
+      meta: { align: 'right', numeric: true },
+    },
+    {
+      id: 'manual',
+      header: () => `${t('UI.目標値')}(${manualByKey.value[targetKey.value]})`,
+      accessorFn: (row) => getStepSortValue(row.manualStep, sortBasis.value, isLvMode.value),
+      sortUndefined: 'last',
+      cell: ({ row }) => renderStepCell(row.original.manualStep, true),
+      meta: { align: 'right', numeric: true },
+    },
+    {
+      id: 'step1',
+      header: () => `${targetLabel.value} +1`,
+      accessorFn: (row) => getStepSortValue(row.step1, sortBasis.value, isLvMode.value),
+      sortUndefined: 'last',
+      cell: ({ row }) => renderStepCell(row.original.step1, false),
+      meta: { align: 'right', numeric: true },
+    },
+  );
+
+  if (showExtraSteps.value) {
+    cols.push(
+      {
+        id: 'step2',
+        header: () => `${targetLabel.value} +2`,
+        accessorFn: (row) => getStepSortValue(row.step2, sortBasis.value, isLvMode.value),
+        sortUndefined: 'last',
+        cell: ({ row }) => renderStepCell(row.original.step2, false),
+        meta: { align: 'right', numeric: true },
+      },
+      {
+        id: 'step3',
+        header: () => `${targetLabel.value} +3`,
+        accessorFn: (row) => getStepSortValue(row.step3, sortBasis.value, isLvMode.value),
+        sortUndefined: 'last',
+        cell: ({ row }) => renderStepCell(row.original.step3, false),
+        meta: { align: 'right', numeric: true },
+      },
+    );
+  }
+
+  return cols;
+});
 
 function rowClass(row: StatusUpRowData): string {
-  return row.isMaximum ? 'bg-rose-400/15 hover:bg-rose-400/20' : '';
+  return row.isMaximum ? 'cursor-pointer opacity-70' : 'cursor-pointer';
 }
 
 function getRowId(row: StatusUpRowData, index: number): string {
   return `su-${row.stock.uniqueId}-${index}`;
 }
 
-function setManualTarget(val: number): void {
-  manualByKey.value = {
-    ...manualByKey.value,
-    [targetKey.value]: Math.max(0, Math.min(200, Math.round(val))),
-  };
-}
-
-function setActiveTargetRange(vals: number[]): void {
-  if (vals.length < 2) return;
-  const maxBound = currentTargetDef.value.rangeMax;
-  const a = Math.max(1, Math.min(maxBound, Math.round(vals[0])));
-  const b = Math.max(a, Math.min(maxBound, Math.round(vals[1])));
-  rangeByKey.value = { ...rangeByKey.value, [targetKey.value]: [a, b] };
-}
-
-function setActiveTargetRangeBound(index: 0 | 1, val: number): void {
-  const maxBound = currentTargetDef.value.rangeMax;
-  const current = rangeByKey.value[targetKey.value];
-  const clamped = Math.max(1, Math.min(maxBound, Math.round(val)));
-  const next: [number, number] = index === 0
-    ? [Math.min(clamped, current[1]), current[1]]
-    : [current[0], Math.max(clamped, current[0])];
-  rangeByKey.value = { ...rangeByKey.value, [targetKey.value]: next };
+function openDetail(row: StatusUpRowData): void {
+  selectedUniqueId.value = row.stock.uniqueId;
+  detailDrawerOpen.value = true;
 }
 </script>
 
 <template>
-  <UiCard class="space-y-3 p-3 text-xs">
-    <!-- Top row controls -->
-    <div class="flex flex-wrap items-center gap-3">
-      <div class="flex items-center gap-1.5">
-        <div class="w-40">
-          <UiSelect
-            :model-value="targetKey"
-            :options="targetOptions"
-            :placeholder="t('Database.計算したい項目')"
-            class="h-8"
-            @update:model-value="(val) => { targetKey = val as StatusUpTargetKey; }"
-          />
-        </div>
-        <UiTooltip side="top">
-          <button type="button" class="inline-flex cursor-help text-text-muted hover:text-text-primary">
-            <IconHelpCircleOutline class="h-4 w-4" />
-          </button>
-          <template #content>
-            <span class="text-[11px]">{{ t('Database.選択した項目と、次にその項目が1繰り上がるのは何Lvであるかを表示します。') }}</span>
-          </template>
-        </UiTooltip>
-      </div>
-
-      <UiSwitch
-        v-if="!luckMode"
-        v-model="showEXP"
-        :label="String(t('Database.必要経験値表示'))"
-      />
-      <UiSwitch
-        v-if="!showEXP"
-        v-model="showDiff"
-        :label="String(t('Extra.差分表示'))"
-      />
-      <div v-if="enabledLuckMode" class="flex items-center gap-1.5">
-        <UiSwitch
-          v-model="luckMode"
-          :label="String(t('Database.運改修モード'))"
-        />
-        <UiTooltip side="top">
-          <button type="button" class="inline-flex cursor-help text-text-muted hover:text-text-primary">
-            <IconHelpCircleOutline class="h-3.5 w-3.5" />
-          </button>
-          <template #content>
-            <span class="text-[11px]">{{ t('Database.Lvはそのままに、運の改修によってステータスを上昇させようとした場合の結果を計算します。') }}</span>
-          </template>
-        </UiTooltip>
-      </div>
-    </div>
-
-    <!-- Search & filter row -->
-    <div class="flex flex-wrap items-center gap-2">
-      <div class="relative w-full sm:w-64">
-        <IconMagnify class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
-        <UiInput
-          v-model="keyword"
-          :placeholder="String(t('Database.空白区切りで複数指定可'))"
-          class="h-8 pr-7 pl-7 text-xs"
-        />
-        <button
-          v-if="keyword"
-          type="button"
-          class="absolute top-1/2 right-1.5 -translate-y-1/2 cursor-pointer rounded p-0.5 text-text-muted hover:text-text-primary"
-          @click="keyword = ''"
-        >
-          <IconClose class="h-3.5 w-3.5" />
-        </button>
-      </div>
-
-      <UiButton
-        variant="outline"
-        size="sm"
-        :disabled="Boolean(keyword.trim())"
-        @click="filterDialogOpen = true"
-      >
-        <IconFilterVariant class="mr-1 h-4 w-4" />
-        {{ t('Common.絞り込み') }}
-      </UiButton>
-
-      <label class="ml-auto flex items-center gap-1.5">
-        <span class="text-[11px] text-text-muted">{{ t('Database.任意') }}</span>
-        <UiNumberInput
-          :model-value="manualByKey[targetKey]"
-          :min="0"
-          :max="200"
-          class="h-8 w-20 text-xs tabular-nums"
-          @update:model-value="setManualTarget"
-        />
-      </label>
-    </div>
+  <UiCard class="space-y-2.5 p-3 text-xs">
+    <ShipStatusUpFilterBar
+      v-model:target-key="targetKey"
+      v-model:raw-calc-mode="rawCalcMode"
+      v-model:simulated-add-asw="simulatedAddAsw"
+      v-model:show-extra-steps="showExtraSteps"
+      v-model:manual-by-key="manualByKey"
+      v-model:range-by-key="rangeByKey"
+      v-model:level-range="levelRange"
+      v-model:luck-range="luckRange"
+      v-model:selected-type-indices="selectedTypeIndices"
+      v-model:keyword="keyword"
+      v-model:is-final-only="isFinalOnly"
+      v-model:enabled-only="enabledOnly"
+      v-model:only-bookmarked="onlyBookmarked"
+      v-model:exclude-level-99="excludeLevel99"
+      v-model:status-filter="statusFilter"
+      v-model:sort-basis="sortBasis"
+      v-model:sorting="sorting"
+      :summary="baseResult.summary"
+      :is-not-japanese="isNotJapanese"
+    />
 
     <UiDataTable
-      :data="rows"
+      v-model:sorting="sorting"
+      :data="tableRows"
       :columns="columns"
-      :page-size="30"
-      :page-size-options="[30, 50, 100]"
-      max-height="60vh"
+      :reset-page-key="filterResetKey"
+      :page-size="50"
+      :page-size-options="[50, 100, 200]"
+      max-height="68vh"
       :sticky-header="true"
       :compact="true"
       :row-class="rowClass"
       :get-row-id="getRowId"
       :empty-text="String(t('Common.探したけど見つからなかったよ'))"
+      @row-click="openDetail"
     />
 
-    <!-- Filter Dialog -->
-    <UiDialog
-      v-model:open="filterDialogOpen"
-      :title="String(t('Common.絞り込み'))"
-      class="w-[min(94vw,44rem)]"
-      body-class="space-y-4 p-4 text-xs"
-    >
-      <div class="flex flex-wrap gap-1.5">
-        <button
-          v-for="(item, idx) in Const.SHIP_TYPES_ALT2"
-          :key="`su-type-${idx}`"
-          type="button"
-          class="h-7 cursor-pointer rounded-md border px-2 text-[11px] transition-colors"
-          :class="typeIndex === idx
-            ? 'border-accent/60 bg-accent-soft font-medium text-accent'
-            : 'border-border-subtle bg-elevated text-text-secondary hover:bg-subtle'"
-          @click="typeIndex = idx"
-        >
-          {{ isNotJapanese ? t(`SType.${item.text}`) : item.text }}
-        </button>
-      </div>
-
-      <div class="space-y-3">
-        <div class="flex items-center gap-2.5">
-          <label class="w-24 shrink-0">
-            <span class="mb-0.5 block text-[10px] text-text-muted">{{ t('Database.Lv下限') }}</span>
-            <UiNumberInput
-              :model-value="levelRange[0]"
-              :min="1"
-              :max="levelRange[1]"
-              class="h-7 text-xs tabular-nums"
-              @update:model-value="(v) => { levelRange = [Math.max(1, Math.min(levelRange[1], Math.round(v))), levelRange[1]]; }"
-            />
-          </label>
-          <div class="flex-1 pt-3">
-            <UiSlider
-              :model-value="levelRange"
-              :min="1"
-              :max="Const.MAX_LEVEL"
-              @update:model-value="(v) => { if (v.length >= 2) levelRange = [v[0], v[1]]; }"
-            />
-          </div>
-          <label class="w-24 shrink-0">
-            <span class="mb-0.5 block text-[10px] text-text-muted">{{ t('Database.Lv上限') }}</span>
-            <UiNumberInput
-              :model-value="levelRange[1]"
-              :min="levelRange[0]"
-              :max="Const.MAX_LEVEL"
-              class="h-7 text-xs tabular-nums"
-              @update:model-value="(v) => { levelRange = [levelRange[0], Math.max(levelRange[0], Math.min(Const.MAX_LEVEL, Math.round(v)))]; }"
-            />
-          </label>
-        </div>
-
-        <div class="flex items-center gap-2.5">
-          <label class="w-24 shrink-0">
-            <span class="mb-0.5 block text-[10px] text-text-muted">{{ t('Database.運下限') }}</span>
-            <UiNumberInput
-              :model-value="luckRange[0]"
-              :min="1"
-              :max="luckRange[1]"
-              class="h-7 text-xs tabular-nums"
-              @update:model-value="(v) => { luckRange = [Math.max(1, Math.min(luckRange[1], Math.round(v))), luckRange[1]]; }"
-            />
-          </label>
-          <div class="flex-1 pt-3">
-            <UiSlider
-              :model-value="luckRange"
-              :min="1"
-              :max="200"
-              @update:model-value="(v) => { if (v.length >= 2) luckRange = [v[0], v[1]]; }"
-            />
-          </div>
-          <label class="w-24 shrink-0">
-            <span class="mb-0.5 block text-[10px] text-text-muted">{{ t('Database.運上限') }}</span>
-            <UiNumberInput
-              :model-value="luckRange[1]"
-              :min="luckRange[0]"
-              :max="200"
-              class="h-7 text-xs tabular-nums"
-              @update:model-value="(v) => { luckRange = [luckRange[0], Math.max(luckRange[0], Math.min(200, Math.round(v)))]; }"
-            />
-          </label>
-        </div>
-
-        <div class="flex items-center gap-2.5">
-          <label class="w-24 shrink-0">
-            <span class="mb-0.5 block text-[10px] text-text-muted">{{ targetLabel }} (min)</span>
-            <UiNumberInput
-              :model-value="rangeByKey[targetKey][0]"
-              :min="1"
-              :max="rangeByKey[targetKey][1]"
-              class="h-7 text-xs tabular-nums"
-              @update:model-value="(v) => setActiveTargetRangeBound(0, v)"
-            />
-          </label>
-          <div class="flex-1 pt-3">
-            <UiSlider
-              :model-value="rangeByKey[targetKey]"
-              :min="1"
-              :max="currentTargetDef.rangeMax"
-              @update:model-value="setActiveTargetRange"
-            />
-          </div>
-          <label class="w-24 shrink-0">
-            <span class="mb-0.5 block text-[10px] text-text-muted">{{ targetLabel }} (max)</span>
-            <UiNumberInput
-              :model-value="rangeByKey[targetKey][1]"
-              :min="rangeByKey[targetKey][0]"
-              :max="currentTargetDef.rangeMax"
-              class="h-7 text-xs tabular-nums"
-              @update:model-value="(v) => setActiveTargetRangeBound(1, v)"
-            />
-          </label>
-        </div>
-      </div>
-
-      <div class="flex flex-wrap gap-4 border-t border-border-subtle pt-3">
-        <UiSwitch v-model="isFinalOnly" :label="String(t('Fleet.最終改造'))" />
-        <UiSwitch v-model="enabledOnly" :label="String(t('Database.成長限界に到達した艦娘を省略'))" />
-        <UiSwitch v-model="onlyBookmarked" :label="String(t('Fleet.お気に入り'))" />
-      </div>
-
-      <template #footer>
-        <UiButton variant="primary" size="sm" @click="filterDialogOpen = false">
-          {{ t('Common.閉じる') }}
-        </UiButton>
-      </template>
-    </UiDialog>
+    <ShipStatusUpDetailDrawer
+      v-model:open="detailDrawerOpen"
+      :row="selectedRow"
+      :target-key="targetKey"
+      :calc-mode="calcMode"
+      :manual-target="manualByKey[targetKey]"
+      :need-trans="needTrans"
+    />
   </UiCard>
 </template>

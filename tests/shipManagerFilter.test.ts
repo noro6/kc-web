@@ -4,9 +4,12 @@ import Const from '../src/classes/const';
 import ShipMaster from '../src/classes/fleet/shipMaster';
 import ShipStock from '../src/classes/fleet/shipStock';
 import {
+  applyManualColumnToRows,
+  buildActiveShipManagerFilterChips,
   buildShipAnalysisBoard,
   buildShipManagerRows,
   computeManualColumnValue,
+  countDetailShipManagerFilters,
   createDefaultShipManagerFilter,
   hasActiveShipManagerFilter,
   isPhase1Ship,
@@ -214,5 +217,92 @@ describe('shipManagerFilter', () => {
     assert.equal(board[0].rows[0].length, 2);
     // Higher version comes first
     assert.equal(board[0].rows[0][0].master.id, 11);
+  });
+
+  it('matches bookmarked unowned ships and excludes unowned when level range is narrowed', () => {
+    const owned = makeShip({ id: 1, orig: 1, ver: 0, final: 1, fire: 40, torpedo: 60, type2: 12 });
+    const unownedFav = makeShip({ id: 2, orig: 2, ver: 0, final: 1, fire: 55, torpedo: 75, type2: 12 });
+    const stocks = [makeStock({ id: 1, uniqueId: 1, level: 50 })];
+
+    const fFav = createDefaultShipManagerFilter(4);
+    fFav.onlyBookmarked = true;
+    const favRes = buildShipManagerRows({
+      allShips: [owned, unownedFav],
+      shipStock: stocks,
+      filter: fFav,
+      manualKey: 'fire',
+      bookmarkedShipIds: [2],
+      okDaihatsu: new Set(),
+      okKamisha: new Set(),
+    });
+    assert.equal(favRes.rows.length, 1);
+    assert.equal(favRes.rows[0].ship.id, 2);
+    assert.equal(favRes.rows[0].count, 0);
+
+    const fLv = createDefaultShipManagerFilter(4);
+    fLv.levelRange = [1, 80];
+    const lvRes = buildShipManagerRows({
+      allShips: [owned, unownedFav],
+      shipStock: stocks,
+      filter: fLv,
+      manualKey: 'nightBattleFirePower',
+      bookmarkedShipIds: [],
+      okDaihatsu: new Set(),
+      okKamisha: new Set(),
+    });
+    assert.equal(lvRes.rows.length, 1);
+    assert.equal(lvRes.rows[0].ship.id, 1);
+
+    const updated = applyManualColumnToRows(lvRes.rows, 'fire');
+    assert.equal(updated[0].manualValue, 40);
+  });
+
+  it('builds active detail filter chips and counts them', () => {
+    const f = createDefaultShipManagerFilter(4);
+    assert.equal(countDetailShipManagerFilters(f, 4), 0);
+
+    f.slotExpandedFilter = 'only';
+    f.levelRange = [80, Const.MAX_LEVEL];
+    f.HPIs4n = false;
+    const chips = buildActiveShipManagerFilterChips(f, 4);
+    assert.equal(chips.length, 3);
+    assert.deepEqual(chips.map((c) => c.id), ['slotExpanded', 'levelRange', 'hp4n']);
+
+    // お札チップ（札なしのみ / 札あり限定 / 部分選択 / 単一札）と耐久改修・4n 全 OFF
+    const fUntaggedOnly = createDefaultShipManagerFilter(4);
+    fUntaggedOnly.selectedAreas = [];
+    fUntaggedOnly.visibleNoArea = true;
+    const untaggedChip = buildActiveShipManagerFilterChips(fUntaggedOnly, 4).find((c) => c.id === 'area');
+    assert.equal(untaggedChip?.valueKey, 'UI.札なし');
+
+    const fTaggedOnly = createDefaultShipManagerFilter(4);
+    fTaggedOnly.selectedAreas = [1, 2, 3, 4];
+    fTaggedOnly.visibleNoArea = false;
+    const taggedChip = buildActiveShipManagerFilterChips(fTaggedOnly, 4).find((c) => c.id === 'area');
+    assert.equal(taggedChip?.valueKey, 'UI.割当済');
+
+    const fPartial = createDefaultShipManagerFilter(4);
+    fPartial.selectedAreas = [1, 2];
+    fPartial.visibleNoArea = true;
+    const partialChip = buildActiveShipManagerFilterChips(fPartial, 4).find((c) => c.id === 'area');
+    assert.equal(partialChip?.valueText, '3/5');
+
+    const fSingle = createDefaultShipManagerFilter(4);
+    fSingle.selectedAreas = [2];
+    fSingle.visibleNoArea = false;
+    const singleChip = buildActiveShipManagerFilterChips(fSingle, 4).find((c) => c.id === 'area');
+    assert.equal(singleChip?.areaNumber, 2);
+
+    const fAllOff = createDefaultShipManagerFilter(4);
+    fAllOff.addHP0 = false;
+    fAllOff.addHP1 = false;
+    fAllOff.addHP2 = false;
+    fAllOff.HPIs4n = false;
+    fAllOff.HPIs4n1 = false;
+    fAllOff.HPIs4n2 = false;
+    fAllOff.HPIs4n3 = false;
+    const allOffChips = buildActiveShipManagerFilterChips(fAllOff, 4);
+    assert.equal(allOffChips.find((c) => c.id === 'hpImp')?.valueText, '—');
+    assert.equal(allOffChips.find((c) => c.id === 'hp4n')?.valueText, '—');
   });
 });

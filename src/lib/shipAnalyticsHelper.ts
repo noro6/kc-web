@@ -41,6 +41,7 @@ export interface ExpRankRow {
   rank: number;
   id: number;
   name: string;
+  master?: ShipMaster;
   exp: number;
   rate: string;
 }
@@ -286,8 +287,8 @@ export function buildShipAnalytics(params: BuildShipAnalyticsParams): ShipAnalyt
   summaryRows.push({
     name: totalLabel,
     count: allCount,
-    maxLevel: max(rawRows.map((v) => v.maxLevel)) ?? 0,
-    minLevel: min(rawRows.map((v) => v.minLevel)) ?? 0,
+    maxLevel: max(allLevels) ?? 0,
+    minLevel: min(allLevels) ?? 0,
     midLevel: getMedianValue(allLevels),
     avgLevel: allCount ? (allLevelSum / allCount).toFixed(1) : '0',
     sumExp: allExp,
@@ -306,13 +307,17 @@ export function buildShipAnalytics(params: BuildShipAnalyticsParams): ShipAnalyt
     .sort((a, b) => (b.exp !== a.exp ? b.exp - a.exp : a.id - b.id))
     .slice(0, 50);
 
-  const expRankRows: ExpRankRow[] = expRankEntries.map((entry, idx) => ({
-    rank: idx + 1,
-    id: entry.id,
-    name: masterById.get(entry.id)?.name ?? '',
-    exp: entry.exp,
-    rate: (allExp ? (100 * entry.exp) / allExp : 0).toFixed(2),
-  }));
+  const expRankRows: ExpRankRow[] = expRankEntries.map((entry, idx) => {
+    const master = masterById.get(entry.id);
+    return {
+      rank: idx + 1,
+      id: entry.id,
+      name: master?.name ?? '',
+      master,
+      exp: entry.exp,
+      rate: (allExp ? (100 * entry.exp) / allExp : 0).toFixed(2),
+    };
+  });
 
   return {
     kpi: {
@@ -423,7 +428,7 @@ export function buildRemodelItemPlanRows(
           let requireEXP = 0;
           if (stock.level < ship.nextLv) {
             const border = Const.LEVEL_BORDERS.find((v) => v.lv === ship.nextLv);
-            requireEXP = border ? border.req - stock.exp : 0;
+            requireEXP = border ? Math.max(0, border.req - stock.exp) : 0;
           }
           row.details.push({
             base: ship,

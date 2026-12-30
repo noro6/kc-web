@@ -268,6 +268,8 @@ function applyDomLayoutSnapshot(clonedElement: HTMLElement, layout: DomLayoutSna
 
 export interface CaptureOptions {
   scale?: number;
+  scrollX?: number;
+  scrollY?: number;
 }
 
 /** 要素を画像化する（Tailwind CSS v4 / oklch ベースのテーマに対応） */
@@ -296,6 +298,8 @@ export async function captureElement(
       scale: options.scale ?? 2,
       useCORS: true,
       backgroundColor,
+      ...(options.scrollX !== undefined ? { scrollX: options.scrollX } : {}),
+      ...(options.scrollY !== undefined ? { scrollY: options.scrollY } : {}),
       onclone: (clonedDocument, clonedElement) => {
         // 先に撮影用属性を付与し、直後の getComputedStyle に [data-kc-capturing='true'] のスタイルを反映させる
         clonedElement.setAttribute(CAPTURING_ATTR, 'true');

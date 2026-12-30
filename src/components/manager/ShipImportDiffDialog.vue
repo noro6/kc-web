@@ -7,11 +7,12 @@ import {
   buildShipImportDiffRows,
   formatSignedDiff,
 } from '@/lib/shipCompareHelper';
+import { formatShipName } from '@/lib/shipDisplayHelper';
 import { assetUrl } from '@/lib/utils';
 import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
 import { useStockStore } from '@/stores/stock';
-import { UiBadge, UiDialog, UiSwitch } from '@/components/ui';
+import { UiBadge, UiButton, UiDialog, UiSwitch } from '@/components/ui';
 
 const { t, locale } = useI18n();
 const masterStore = useMasterStore();
@@ -27,10 +28,7 @@ const showExpMode = ref(false);
 const needTrans = computed(() => locale.value !== 'ja' && !settingStore.setting.nameIsNotTranslate);
 
 function getShipName(ship: ShipMaster): string {
-  if (needTrans.value) {
-    return ShipMaster.getSuffix(ship).map((v) => (v ? String(t(v)) : '')).join('');
-  }
-  return ship.name || '';
+  return formatShipName(ship, needTrans.value, t);
 }
 
 watch(
@@ -85,27 +83,30 @@ function chipClass(active: boolean, activeClasses: string): string {
       <span class="text-[11px] text-text-muted">{{ t('Database.表示') }}</span>
       <button
         type="button"
-        class="h-6 cursor-pointer rounded-full border px-2.5 text-[11px] font-medium transition-colors"
+        class="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors"
         :class="chipClass(showNewcomers, 'border-status-danger/60 bg-status-danger-soft text-status-danger')"
         @click="showNewcomers = !showNewcomers"
       >
-        {{ t('Database.新規') }}
+        <span>{{ t('Database.新規') }}</span>
+        <span class="opacity-80 tabular-nums">{{ result.counts.newcomers }}</span>
       </button>
       <button
         type="button"
-        class="h-6 cursor-pointer rounded-full border px-2.5 text-[11px] font-medium transition-colors"
+        class="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors"
         :class="chipClass(showDiffs, 'border-status-success/60 bg-status-success-soft text-status-success')"
         @click="showDiffs = !showDiffs"
       >
-        {{ t('Database.更新') }}
+        <span>{{ t('Database.更新') }}</span>
+        <span class="opacity-80 tabular-nums">{{ result.counts.diffs }}</span>
       </button>
       <button
         type="button"
-        class="h-6 cursor-pointer rounded-full border px-2.5 text-[11px] font-medium transition-colors"
+        class="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors"
         :class="chipClass(showExpulsions, 'border-border-strong bg-subtle font-semibold text-text-primary')"
         @click="showExpulsions = !showExpulsions"
       >
-        {{ t('Database.除籍') }}
+        <span>{{ t('Database.除籍') }}</span>
+        <span class="opacity-80 tabular-nums">{{ result.counts.expulsions }}</span>
       </button>
 
       <div class="ml-auto flex flex-wrap items-center gap-3">
@@ -224,5 +225,11 @@ function chipClass(active: boolean, activeClasses: string): string {
         </tbody>
       </table>
     </div>
+
+    <template #footer>
+      <UiButton variant="primary" size="sm" @click="open = false">
+        {{ t('Common.閉じる') }}
+      </UiButton>
+    </template>
   </UiDialog>
 </template>

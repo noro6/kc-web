@@ -12,9 +12,12 @@ import {
   buildShipAnalytics,
   type RemodelItemKind,
 } from '@/lib/shipAnalyticsHelper';
+import { formatShipName } from '@/lib/shipDisplayHelper';
+import { assetUrl } from '@/lib/utils';
 import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
 import {
+  UiButton,
   UiCard,
   UiNumberInput,
   UiSlider,
@@ -123,47 +126,82 @@ const remodelButtons = computed(() => [
   {
     usedMode: false,
     kind: 'blueprint' as RemodelItemKind,
+    icon: 'img/util/blueprint.png',
     labelKey: 'Database.改装設計図必要数',
     value: analytics.value.kpi.totalBluePrintsPlan,
   },
   {
     usedMode: false,
     kind: 'actionReport' as RemodelItemKind,
+    icon: 'img/util/actionReport.png',
     labelKey: 'Database.戦闘詳報必要数',
     value: analytics.value.kpi.totalActionReportsPlan,
   },
   {
     usedMode: false,
     kind: 'catapult' as RemodelItemKind,
+    icon: 'img/util/catapult.png',
     labelKey: 'Database.カタパルト必要数',
     value: analytics.value.kpi.totalCatapultsPlan,
   },
   {
     usedMode: true,
     kind: 'blueprint' as RemodelItemKind,
+    icon: 'img/util/blueprint.png',
     labelKey: 'Database.改装設計図消費数',
     value: analytics.value.kpi.totalBluePrints,
   },
   {
     usedMode: true,
     kind: 'actionReport' as RemodelItemKind,
+    icon: 'img/util/actionReport.png',
     labelKey: 'Database.戦闘詳報消費数',
     value: analytics.value.kpi.totalActionReports,
   },
   {
     usedMode: true,
     kind: 'catapult' as RemodelItemKind,
+    icon: 'img/util/catapult.png',
     labelKey: 'Database.カタパルト消費数',
     value: analytics.value.kpi.totalCatapults,
   },
 ]);
+
+const levelPresets = computed<{ label: string; range: [number, number] }[]>(() => [
+  { label: String(t('ItemList.すべて')), range: [1, Const.MAX_LEVEL] },
+  { label: 'Lv1–99', range: [1, 99] },
+  { label: 'Lv80+', range: [80, Const.MAX_LEVEL] },
+  { label: 'Lv100+', range: [100, Const.MAX_LEVEL] },
+]);
+
+function isActivePreset(range: [number, number]): boolean {
+  return levelRange.value[0] === range[0] && levelRange.value[1] === range[1];
+}
 </script>
 
 <template>
-  <div class="space-y-3 py-2 text-xs">
+  <UiCard v-if="!props.shipStock.length" class="p-8 text-center text-sm text-text-muted">
+    {{ t('UI.データ未登録案内_分析') }}
+  </UiCard>
+
+  <div v-else class="space-y-3 py-2 text-xs">
     <!-- Level range selector -->
-    <UiCard class="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:gap-4">
-      <span class="shrink-0 font-medium text-text-primary">{{ t('Database.集計対象Lv') }}</span>
+    <UiCard class="flex flex-col gap-2.5 p-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="shrink-0 font-medium text-text-primary">{{ t('Database.集計対象Lv') }}</span>
+        <div class="flex flex-wrap gap-1">
+          <UiButton
+            v-for="preset in levelPresets"
+            :key="preset.label"
+            variant="outline"
+            size="xs"
+            :class="isActivePreset(preset.range) ? 'border-accent/60 bg-accent-soft text-accent' : ''"
+            @click="levelRange = [preset.range[0], preset.range[1]]"
+          >
+            {{ preset.label }}
+          </UiButton>
+        </div>
+      </div>
       <div class="flex flex-1 items-center gap-2.5">
         <label class="w-20 shrink-0">
           <span class="mb-0.5 block text-[10px] text-text-muted">{{ t('Database.Lv下限') }}</span>
@@ -262,16 +300,19 @@ const remodelButtons = computed(() => [
         :key="`${btn.usedMode ? 'u' : 'p'}-${btn.kind}`"
         type="button"
         :disabled="!btn.value"
-        class="flex cursor-pointer flex-col items-end rounded-xl border border-border-subtle bg-surface p-3 text-right transition-colors hover:border-accent/50 hover:bg-subtle/60 disabled:cursor-not-allowed disabled:opacity-55"
+        class="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface p-3 text-right transition-colors hover:border-accent/50 hover:bg-subtle/60 disabled:cursor-not-allowed disabled:opacity-55"
         @click="openPlanDialog(btn.usedMode, btn.kind, btn.labelKey)"
       >
-        <span class="inline-flex items-center gap-1 text-[11px] text-text-muted">
-          <IconMagnify class="h-3.5 w-3.5 shrink-0" />
-          <span class="truncate">{{ t(btn.labelKey) }}</span>
-        </span>
-        <span class="mt-1 text-base font-semibold text-text-primary tabular-nums">
-          {{ btn.value.toLocaleString() }}
-        </span>
+        <img :src="assetUrl(btn.icon)" :alt="btn.kind" class="h-8 w-8 shrink-0 object-contain" />
+        <div class="flex min-w-0 flex-col items-end">
+          <span class="inline-flex max-w-full items-center gap-0.5 text-[10px] text-text-muted">
+            <IconMagnify class="h-3 w-3 shrink-0" />
+            <span class="truncate">{{ t(btn.labelKey) }}</span>
+          </span>
+          <span class="mt-0.5 text-base font-semibold text-text-primary tabular-nums">
+            {{ btn.value.toLocaleString() }}
+          </span>
+        </div>
       </button>
     </div>
 
@@ -343,7 +384,7 @@ const remodelButtons = computed(() => [
               <tr v-for="row in analytics.expRankRows" :key="`rank-${row.id}`" class="hover:bg-subtle/40">
                 <td class="whitespace-nowrap px-3 py-1.5 text-right text-text-muted">{{ row.rank }}</td>
                 <td class="whitespace-nowrap px-3 py-1.5 text-left">
-                  {{ needTrans && row.name ? t(row.name) : row.name }}
+                  {{ row.master ? formatShipName(row.master, needTrans, t) : (needTrans && row.name ? t(row.name) : row.name) }}
                 </td>
                 <td class="whitespace-nowrap px-3 py-1.5 text-right">{{ row.exp.toLocaleString() }}</td>
                 <td class="whitespace-nowrap px-3 py-1.5 text-right">{{ row.rate }} %</td>

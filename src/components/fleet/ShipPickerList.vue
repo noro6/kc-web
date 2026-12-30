@@ -132,6 +132,7 @@ function buildPreviewShip(vs: ViewShip): Ship {
     luck: vs.luck,
     asw: baseAsw + vs.asw,
     slots: vs.slots,
+    spEffectItemId: vs.spEffectItemId,
   });
 }
 
@@ -263,18 +264,11 @@ function handleClick(data: ViewShip, event: MouseEvent): void {
                     v-if="data.expanded"
                     :src="assetUrl('img/util/slot_ex.png')"
                     alt=""
-                    class="pointer-events-none absolute bottom-0 object-contain"
-                    :class="data.spEffectItemId ? 'right-2.5 h-4 w-4' : 'right-0 h-5 w-5'"
-                  />
-                  <img
-                    v-if="data.spEffectItemId"
-                    :src="assetUrl(`img/util/${data.spEffectItemId === 1 ? 'miiro_min' : 'tasuki_min'}.png`)"
-                    alt=""
-                    class="pointer-events-none absolute bottom-0 right-0 h-[30px] w-[18px] object-contain"
+                    class="pointer-events-none absolute bottom-0 right-0 h-5 w-5 object-contain"
                   />
                   <span
                     v-if="data.expandedSlotTotal > 0"
-                    class="pointer-events-none absolute bottom-0 left-0 inline-flex items-center gap-0.5 rounded-tr bg-teal-700/90 px-1 text-[9px] font-semibold leading-tight text-white tabular-nums"
+                    class="pointer-events-none absolute bottom-0.5 left-0.5 inline-flex items-center gap-0.5 rounded bg-teal-700/90 px-1 py-px text-[9px] font-bold leading-none text-white tabular-nums shadow-xs"
                   >
                     <IconAirplane class="h-2.5 w-2.5" />+{{ data.expandedSlotTotal }}
                   </span>
@@ -284,27 +278,33 @@ function handleClick(data: ViewShip, event: MouseEvent): void {
                   />
                 </div>
 
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-1.5 text-[10px] leading-tight tabular-nums">
+                <div class="min-w-0 flex-1 leading-tight">
+                  <div class="flex items-center gap-1" :class="data.batchListIndex >= 0 ? 'pr-4' : ''">
+                    <span
+                      class="min-w-0 truncate text-[11px] font-medium"
+                      :class="!data.count ? 'text-status-danger' : 'text-text-primary'"
+                    >
+                      {{ props.translateShipName(data.ship) }}
+                    </span>
+                    <img
+                      v-if="data.spEffectItemId"
+                      :src="assetUrl(`img/util/${data.spEffectItemId === 1 ? 'miiro_min' : 'tasuki_min'}.png`)"
+                      alt=""
+                      class="h-3.5 w-[9px] shrink-0 object-contain"
+                    />
+                    <component
+                      :is="hintIcon(data.ship.id)"
+                      v-if="!props.isBatchMode && props.getSpecialHintTier(data.ship.id) > 0"
+                      class="h-3.5 w-3.5 shrink-0 text-status-info"
+                    />
+                  </div>
+                  <div class="mt-0.5 flex items-center gap-1.5 text-[10px] leading-tight tabular-nums">
                     <span class="shrink-0 font-medium text-accent">
                       <template v-if="props.isStockOnly">Lv {{ data.level }}</template>
                       <template v-else>id {{ data.ship.id }}</template>
                     </span>
                     <span v-if="displayLuck" class="truncate text-text-muted">{{ t('Common.運') }} {{ data.luck }}</span>
                     <span v-else class="truncate text-text-secondary">{{ selectedSortLabel }} {{ data.sortValue }}</span>
-                  </div>
-                  <div class="flex items-center gap-0.5">
-                    <span
-                      class="min-w-0 flex-1 truncate text-[11px] font-medium"
-                      :class="!data.count ? 'text-status-danger' : 'text-text-primary'"
-                    >
-                      {{ props.translateShipName(data.ship) }}
-                    </span>
-                    <component
-                      :is="hintIcon(data.ship.id)"
-                      v-if="!props.isBatchMode && props.getSpecialHintTier(data.ship.id) > 0"
-                      class="h-3.5 w-3.5 shrink-0 text-status-info"
-                    />
                   </div>
                 </div>
 
@@ -362,18 +362,11 @@ function handleClick(data: ViewShip, event: MouseEvent): void {
                     v-if="row.item.expanded"
                     :src="assetUrl('img/util/slot_ex.png')"
                     alt=""
-                    class="pointer-events-none absolute bottom-0 object-contain"
-                    :class="row.item.spEffectItemId ? 'right-2.5 h-4 w-4' : 'right-0 h-5 w-5'"
-                  />
-                  <img
-                    v-if="row.item.spEffectItemId"
-                    :src="assetUrl(`img/util/${row.item.spEffectItemId === 1 ? 'miiro_min' : 'tasuki_min'}.png`)"
-                    alt=""
-                    class="pointer-events-none absolute bottom-0 right-0 h-[30px] w-[18px] object-contain"
+                    class="pointer-events-none absolute bottom-0 right-0 h-5 w-5 object-contain"
                   />
                   <span
                     v-if="row.item.expandedSlotTotal > 0"
-                    class="pointer-events-none absolute bottom-0 left-0 inline-flex items-center gap-0.5 rounded-tr bg-teal-700/90 px-1 text-[9px] font-semibold leading-tight text-white tabular-nums"
+                    class="pointer-events-none absolute bottom-0.5 left-0.5 inline-flex items-center gap-0.5 rounded bg-teal-700/90 px-1 py-px text-[9px] font-bold leading-none text-white tabular-nums shadow-xs"
                   >
                     <IconAirplane class="h-2.5 w-2.5" />+{{ row.item.expandedSlotTotal }}
                   </span>
@@ -383,27 +376,33 @@ function handleClick(data: ViewShip, event: MouseEvent): void {
                   />
                 </div>
 
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-2 text-[10px] leading-tight tabular-nums">
+                <div class="min-w-0 flex-1 leading-tight">
+                  <div class="flex items-center gap-1">
+                    <span
+                      class="min-w-0 truncate text-xs font-medium"
+                      :class="!row.item.count ? 'text-status-danger' : 'text-text-primary'"
+                    >
+                      {{ props.translateShipName(row.item.ship) }}
+                    </span>
+                    <img
+                      v-if="row.item.spEffectItemId"
+                      :src="assetUrl(`img/util/${row.item.spEffectItemId === 1 ? 'miiro_min' : 'tasuki_min'}.png`)"
+                      alt=""
+                      class="h-3.5 w-[9px] shrink-0 object-contain"
+                    />
+                    <component
+                      :is="hintIcon(row.item.ship.id)"
+                      v-if="!props.isBatchMode && props.getSpecialHintTier(row.item.ship.id) > 0"
+                      class="h-3.5 w-3.5 shrink-0 text-status-info"
+                    />
+                  </div>
+                  <div class="mt-0.5 flex items-center gap-1.5 text-[10px] leading-tight tabular-nums">
                     <span class="shrink-0 font-medium text-accent">
                       <template v-if="props.isStockOnly">Lv {{ row.item.level }}</template>
                       <template v-else>id {{ row.item.ship.id }}</template>
                     </span>
                     <span v-if="displayLuck" class="text-text-muted">{{ t('Common.運') }} {{ row.item.luck }}</span>
                     <span v-else class="text-text-secondary">{{ selectedSortLabel }} {{ row.item.sortValue }}</span>
-                  </div>
-                  <div class="flex items-center gap-1">
-                    <span
-                      class="truncate text-xs font-medium"
-                      :class="!row.item.count ? 'text-status-danger' : 'text-text-primary'"
-                    >
-                      {{ props.translateShipName(row.item.ship) }}
-                    </span>
-                    <component
-                      :is="hintIcon(row.item.ship.id)"
-                      v-if="!props.isBatchMode && props.getSpecialHintTier(row.item.ship.id) > 0"
-                      class="h-3.5 w-3.5 shrink-0 text-status-info"
-                    />
                   </div>
                 </div>
 

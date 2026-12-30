@@ -95,6 +95,11 @@ describe('shipCompareHelper', () => {
     assert.equal(diffRows.length, 1);
     assert.equal(diffRows[0].isMore, true);
     assert.equal(diffRows[0].isLess, false);
+    assert.equal(diffRows[0].hasAnyDiff, true);
+
+    const sameTemp = [makeStock({ id: 1, uniqueId: 3, level: 99, exp: 1000000 })];
+    const sameRows = buildShipCompareDiffRows([dd], own, sameTemp, [2]);
+    assert.equal(sameRows[0].hasAnyDiff, false);
   });
 
   it('builds import diff logs including slot expansion and falls back to EXP mode when empty', () => {
@@ -125,6 +130,7 @@ describe('shipCompareHelper', () => {
 
     assert.equal(res.effectiveExpMode, false);
     assert.equal(res.rows.length, 1);
+    assert.deepEqual(res.counts, { newcomers: 0, diffs: 1, expulsions: 0 });
     const titles = res.rows[0].logs.map((l) => l.title);
     assert.ok(titles.includes('Lv'));
     assert.ok(titles.includes('ケッコン'));
@@ -136,12 +142,14 @@ describe('shipCompareHelper', () => {
     // EXP-only diff triggers automatic EXP mode fallback
     const oldExpOnly = makeStock({ id: 1, uniqueId: 11, level: 50, exp: 122500 });
     const curExpOnly = makeStock({ id: 1, uniqueId: 11, level: 50, exp: 125000 });
+    const oldExpOnly2 = makeStock({ id: 1, uniqueId: 12, level: 50, exp: 122500 });
+    const curExpOnly2 = makeStock({ id: 1, uniqueId: 12, level: 50, exp: 132500 });
     const diffExpOnly = new ShipStockDiff();
-    diffExpOnly.diffs.push(oldExpOnly);
+    diffExpOnly.diffs.push(oldExpOnly, oldExpOnly2);
 
     const fallback = buildShipImportDiffRows({
       allShips: [ship],
-      currentStock: [curExpOnly],
+      currentStock: [curExpOnly, curExpOnly2],
       diff: diffExpOnly,
       showNewcomers: true,
       showDiffs: true,
@@ -153,7 +161,27 @@ describe('shipCompareHelper', () => {
 
     assert.equal(fallback.effectiveExpMode, true);
     assert.equal(fallback.noDiff, true);
-    assert.equal(fallback.totalDiffExp, 2500);
+    assert.equal(fallback.totalDiffExp, 12500);
+    // Higher EXP gain comes first (descending)
+    assert.equal(fallback.rows[0].logs[0].diff, 10000);
+    assert.equal(fallback.rows[1].logs[0].diff, 2500);
+
+    // Turning off empty category chips keeps automatic EXP fallback active
+    const fallbackFiltered = buildShipImportDiffRows({
+      allShips: [ship],
+      currentStock: [curExpOnly, curExpOnly2],
+      diff: diffExpOnly,
+      showNewcomers: false,
+      showDiffs: true,
+      showExpulsions: false,
+      showExpMode: false,
+      translateShipName: (s) => s.name,
+      labels: { luckImp: '運改修', hpImp: '耐久改修', aswImp: '対潜改修' },
+    });
+    assert.equal(fallbackFiltered.effectiveExpMode, true);
+    assert.equal(fallbackFiltered.noDiff, true);
+    assert.equal(fallbackFiltered.rows.length, 2);
+    assert.equal(fallbackFiltered.counts.diffs, 2);
     assert.equal(Const.MAX_LEVEL > 0, true);
   });
 });

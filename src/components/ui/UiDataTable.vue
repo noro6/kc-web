@@ -29,6 +29,7 @@ interface Props {
   sorting?: SortingState;
   initialSorting?: SortingState;
   globalFilter?: string;
+  resetPageKey?: string | number;
   pageSize?: number;
   pageSizeOptions?: number[];
   maxHeight?: string;
@@ -45,6 +46,7 @@ const props = withDefaults(defineProps<Props>(), {
   sorting: undefined,
   initialSorting: () => [],
   globalFilter: '',
+  resetPageKey: undefined,
   pageSize: 0,
   pageSizeOptions: () => [25, 50, 100],
   maxHeight: '',
@@ -84,6 +86,23 @@ watch(
   () => {
     internalPageIndex.value = 0;
   },
+);
+
+watch(
+  () => props.resetPageKey,
+  () => {
+    internalPageIndex.value = 0;
+  },
+);
+
+watch(
+  () => props.sorting,
+  (next, prev) => {
+    if (next !== prev) {
+      internalPageIndex.value = 0;
+    }
+  },
+  { deep: true },
 );
 
 const isPaginated = computed(() => props.pageSize > 0);
@@ -142,6 +161,12 @@ const headerGroups = computed(() => table.getHeaderGroups());
 const rows = computed(() => table.getRowModel().rows);
 const totalFilteredRows = computed(() => table.getPrePaginatedRowModel().rows.length);
 const pageCount = computed(() => Math.max(1, table.getPageCount()));
+
+watch(pageCount, (nextCount) => {
+  if (internalPageIndex.value >= nextCount) {
+    internalPageIndex.value = Math.max(0, nextCount - 1);
+  }
+});
 
 const rowVirtualizer = useVirtualizer(
   computed(() => ({

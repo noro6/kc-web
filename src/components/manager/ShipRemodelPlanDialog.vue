@@ -166,11 +166,17 @@ function collapseAll(): void {
     </div>
 
     <template #footer>
+      <span class="mr-auto text-[11px] text-text-muted tabular-nums">
+        {{ t('ItemList.x件', { number: props.rows.length }) }}
+      </span>
       <UiButton variant="outline" size="sm" @click="expandAll">
         {{ t('Database.全て展開') }}
       </UiButton>
       <UiButton variant="ghost" size="sm" @click="collapseAll">
         {{ t('Database.全て折りたたむ') }}
+      </UiButton>
+      <UiButton variant="primary" size="sm" @click="emit('update:open', false)">
+        {{ t('Common.閉じる') }}
       </UiButton>
     </template>
   </UiDialog>

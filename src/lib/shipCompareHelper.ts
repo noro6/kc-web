@@ -18,6 +18,7 @@ export interface ShipCompareDiffRow {
   id: number;
   isMore: boolean;
   isLess: boolean;
+  hasAnyDiff: boolean;
   stock1?: ShipStock;
   stock2?: ShipStock;
 }
@@ -111,12 +112,20 @@ export function buildShipCompareDiffRows(
 
       let isMore: boolean = Boolean(stock1) && !stock2;
       let isLess: boolean = !stock1 && Boolean(stock2);
+      let hasAnyDiff = isMore || isLess;
       if (stock1 && stock2) {
         isMore = stock1.level > stock2.level;
         isLess = stock1.level < stock2.level;
+        hasAnyDiff = (
+          stock1.level !== stock2.level
+          || stock1.exp !== stock2.exp
+          || stock1.improvement.hp !== stock2.improvement.hp
+          || stock1.improvement.asw !== stock2.improvement.asw
+          || stock1.improvement.luck !== stock2.improvement.luck
+        );
       }
 
-      rows.push({ id, isMore, isLess, stock1, stock2 });
+      rows.push({ id, isMore, isLess, hasAnyDiff, stock1, stock2 });
     }
   }
 
@@ -157,11 +166,18 @@ export interface BuildShipImportDiffParams {
   labels: ShipImportDiffLabels;
 }
 
+export interface ShipImportDiffCounts {
+  newcomers: number;
+  diffs: number;
+  expulsions: number;
+}
+
 export interface BuildShipImportDiffResult {
   rows: ShipImportDiffRow[];
   totalDiffExp: number;
   effectiveExpMode: boolean;
   noDiff: boolean;
+  counts: ShipImportDiffCounts;
 }
 
 export function hasReachedLevelHalfway(
@@ -218,180 +234,185 @@ export function buildShipImportDiffRows(
 
   const rows: ShipImportDiffRow[] = [];
   let totalDiffExp = 0;
+  let newcomerCount = 0;
+  let diffCount = 0;
+  let expulsionCount = 0;
 
-  if (showNewcomers) {
-    for (let i = 0; i < diff.newcomers.length; i += 1) {
-      const newcomer = diff.newcomers[i];
-      const master = masterById.get(newcomer.id);
-      if (!master || (showExpMode && !newcomer.exp)) continue;
+  for (let i = 0; i < diff.newcomers.length; i += 1) {
+    const newcomer = diff.newcomers[i];
+    const master = masterById.get(newcomer.id);
+    if (!master || (showExpMode && !newcomer.exp)) continue;
+    newcomerCount += 1;
 
-      const logs: ShipImportDiffLog[] = [];
-      if (showExpMode) {
+    if (!showNewcomers) continue;
+    const logs: ShipImportDiffLog[] = [];
+    if (showExpMode) {
+      logs.push({
+        type: 0,
+        title: 'exp',
+        current: newcomer.exp.toLocaleString(),
+        old: '0',
+        diff: newcomer.exp,
+      });
+      totalDiffExp += newcomer.exp;
+    } else if (newcomer.releaseExpand) {
+      logs.push({ type: 2, title: '補強増設', current: '', old: '', diff: 0 });
+    }
+    rows.push({ type: 1, ship: master, level: newcomer.level, logs });
+  }
+
+  for (let i = 0; i < diff.diffs.length; i += 1) {
+    const old = diff.diffs[i];
+    const current = currentByUniqueId.get(old.uniqueId);
+    if (!current) continue;
+    const master = masterById.get(current.id);
+    if (!master) continue;
+
+    const logs: ShipImportDiffLog[] = [];
+    let expDelta = 0;
+    if (showExpMode) {
+      const diffExp = current.exp - old.exp;
+      expDelta = diffExp;
+      if (current.exp !== old.exp) {
         logs.push({
           type: 0,
           title: 'exp',
-          current: newcomer.exp.toLocaleString(),
-          old: '0',
-          diff: newcomer.exp,
+          current: current.exp.toLocaleString(),
+          old: old.exp.toLocaleString(),
+          diff: diffExp,
         });
-        totalDiffExp += newcomer.exp;
-      } else if (newcomer.releaseExpand) {
+      }
+    } else {
+      if (current.level !== old.level) {
+        logs.push({
+          type: 9,
+          title: 'Lv',
+          current: current.level.toLocaleString(),
+          old: old.level.toLocaleString(),
+          diff: current.level - old.level,
+        });
+      }
+      if (current.level >= 100 && old.level <= 99) {
+        logs.push({ type: 10, title: 'ケッコン', current: '', old: '', diff: 0 });
+      }
+      if (current.level === Const.MAX_LEVEL && old.level < Const.MAX_LEVEL) {
+        logs.push({ type: 11, title: '最大Lv', current: '', old: '', diff: 0 });
+      }
+      if (current.level < 99 && hasReachedLevelHalfway(99, current.exp, old.exp)) {
+        logs.push({ type: 12, title: 'Lv99折り返し', current: '', old: '', diff: 0 });
+      }
+      if (
+        current.level < Const.MAX_LEVEL
+        && hasReachedLevelRangeHalfway(
+          Const.PREVIOUS_MAX_LEVEL,
+          Const.MAX_LEVEL,
+          current.exp,
+          old.exp,
+        )
+      ) {
+        logs.push({
+          type: 13,
+          title: 'カンスト拡張折り返し',
+          current: Const.MAX_LEVEL.toLocaleString(),
+          old: Const.PREVIOUS_MAX_LEVEL.toLocaleString(),
+          diff: 0,
+        });
+      }
+      if (current.improvement.luck !== old.improvement.luck) {
+        logs.push({
+          type: 4,
+          title: labels.luckImp,
+          current: (master.luck + current.improvement.luck).toLocaleString(),
+          old: (master.luck + old.improvement.luck).toLocaleString(),
+          diff: current.improvement.luck - old.improvement.luck,
+        });
+      }
+      if (current.improvement.hp !== old.improvement.hp) {
+        const baseHP = current.level <= 99 ? master.hp : master.hp2;
+        logs.push({
+          type: 5,
+          title: labels.hpImp,
+          current: (baseHP + current.improvement.hp).toLocaleString(),
+          old: (baseHP + old.improvement.hp).toLocaleString(),
+          diff: current.improvement.hp - old.improvement.hp,
+        });
+      }
+      if (current.improvement.asw !== old.improvement.asw) {
+        logs.push({
+          type: 6,
+          title: labels.aswImp,
+          current: current.improvement.asw.toLocaleString(),
+          old: old.improvement.asw.toLocaleString(),
+          diff: current.improvement.asw - old.improvement.asw,
+        });
+      }
+      if (current.id !== old.id) {
+        const oldMaster = masterById.get(old.id);
+        logs.push({
+          type: 1,
+          title: '改造',
+          current: translateShipName(master),
+          old: translateShipName(oldMaster ?? new ShipMaster()),
+          diff: 0,
+        });
+      }
+      if (current.releaseExpand && !old.releaseExpand) {
         logs.push({ type: 2, title: '補強増設', current: '', old: '', diff: 0 });
       }
-      rows.push({ type: 1, ship: master, level: newcomer.level, logs });
-    }
-  }
-
-  if (showDiffs) {
-    for (let i = 0; i < diff.diffs.length; i += 1) {
-      const old = diff.diffs[i];
-      const current = currentByUniqueId.get(old.uniqueId);
-      if (!current) continue;
-      const master = masterById.get(current.id);
-      if (!master) continue;
-
-      const logs: ShipImportDiffLog[] = [];
-      if (showExpMode) {
-        const diffExp = current.exp - old.exp;
-        if (current.exp !== old.exp) {
-          logs.push({
-            type: 0,
-            title: 'exp',
-            current: current.exp.toLocaleString(),
-            old: old.exp.toLocaleString(),
-            diff: diffExp,
-          });
-        }
-        totalDiffExp += diffExp;
-      } else {
-        if (current.level !== old.level) {
-          logs.push({
-            type: 9,
-            title: 'Lv',
-            current: current.level.toLocaleString(),
-            old: old.level.toLocaleString(),
-            diff: current.level - old.level,
-          });
-        }
-        if (current.level >= 100 && old.level <= 99) {
-          logs.push({ type: 10, title: 'ケッコン', current: '', old: '', diff: 0 });
-        }
-        if (current.level === Const.MAX_LEVEL && old.level < Const.MAX_LEVEL) {
-          logs.push({ type: 11, title: '最大Lv', current: '', old: '', diff: 0 });
-        }
-        if (current.level < 99 && hasReachedLevelHalfway(99, current.exp, old.exp)) {
-          logs.push({ type: 12, title: 'Lv99折り返し', current: '', old: '', diff: 0 });
-        }
-        if (
-          current.level < Const.MAX_LEVEL
-          && hasReachedLevelRangeHalfway(
-            Const.PREVIOUS_MAX_LEVEL,
-            Const.MAX_LEVEL,
-            current.exp,
-            old.exp,
-          )
-        ) {
-          logs.push({
-            type: 13,
-            title: 'カンスト拡張折り返し',
-            current: Const.MAX_LEVEL.toLocaleString(),
-            old: Const.PREVIOUS_MAX_LEVEL.toLocaleString(),
-            diff: 0,
-          });
-        }
-        if (current.improvement.luck !== old.improvement.luck) {
-          logs.push({
-            type: 4,
-            title: labels.luckImp,
-            current: (master.luck + current.improvement.luck).toLocaleString(),
-            old: (master.luck + old.improvement.luck).toLocaleString(),
-            diff: current.improvement.luck - old.improvement.luck,
-          });
-        }
-        if (current.improvement.hp !== old.improvement.hp) {
-          const baseHP = current.level <= 99 ? master.hp : master.hp2;
-          logs.push({
-            type: 5,
-            title: labels.hpImp,
-            current: (baseHP + current.improvement.hp).toLocaleString(),
-            old: (baseHP + old.improvement.hp).toLocaleString(),
-            diff: current.improvement.hp - old.improvement.hp,
-          });
-        }
-        if (current.improvement.asw !== old.improvement.asw) {
-          logs.push({
-            type: 6,
-            title: labels.aswImp,
-            current: current.improvement.asw.toLocaleString(),
-            old: old.improvement.asw.toLocaleString(),
-            diff: current.improvement.asw - old.improvement.asw,
-          });
-        }
-        if (current.id !== old.id) {
-          const oldMaster = masterById.get(old.id);
-          logs.push({
-            type: 1,
-            title: '改造',
-            current: translateShipName(master),
-            old: translateShipName(oldMaster ?? new ShipMaster()),
-            diff: 0,
-          });
-        }
-        if (current.releaseExpand && !old.releaseExpand) {
-          logs.push({ type: 2, title: '補強増設', current: '', old: '', diff: 0 });
-        }
-        const currentSlots = current.slots?.length ? current.slots : master.slots;
-        const oldSlots = old.slots?.length ? old.slots : master.slots;
-        for (let slotIndex = 0; slotIndex < currentSlots.length; slotIndex += 1) {
-          const currentSlot = currentSlots[slotIndex] ?? 0;
-          const oldSlot = oldSlots[slotIndex] ?? 0;
-          const slotDiff = currentSlot - oldSlot;
-          if (slotDiff <= 0) continue;
-          logs.push({
-            type: 7,
-            title: '搭載数拡張',
-            current: currentSlot.toLocaleString(),
-            old: oldSlot.toLocaleString(),
-            diff: slotDiff,
-            slot: slotIndex + 1,
-          });
-        }
-      }
-
-      if (!logs.length) continue;
-      rows.push({ type: 2, ship: master, level: current.level, logs });
-    }
-  }
-
-  if (showExpulsions) {
-    for (let i = 0; i < diff.expulsionShips.length; i += 1) {
-      const expulsionShip = diff.expulsionShips[i];
-      const master = masterById.get(expulsionShip.id);
-      if (!master || (showExpMode && !expulsionShip.exp)) continue;
-
-      const logs: ShipImportDiffLog[] = [];
-      if (showExpMode) {
+      const currentSlots = current.slots?.length ? current.slots : master.slots;
+      const oldSlots = old.slots?.length ? old.slots : master.slots;
+      for (let slotIndex = 0; slotIndex < currentSlots.length; slotIndex += 1) {
+        const currentSlot = currentSlots[slotIndex] ?? 0;
+        const oldSlot = oldSlots[slotIndex] ?? 0;
+        const slotDiff = currentSlot - oldSlot;
+        if (slotDiff <= 0) continue;
         logs.push({
-          type: 0,
-          title: 'exp',
-          current: '0',
-          old: expulsionShip.exp.toLocaleString(),
-          diff: -expulsionShip.exp,
+          type: 7,
+          title: '搭載数拡張',
+          current: currentSlot.toLocaleString(),
+          old: oldSlot.toLocaleString(),
+          diff: slotDiff,
+          slot: slotIndex + 1,
         });
-        totalDiffExp -= expulsionShip.exp;
       }
-      rows.push({ type: 3, ship: master, level: expulsionShip.level, logs });
     }
+
+    if (!logs.length) continue;
+    diffCount += 1;
+    if (!showDiffs) continue;
+    totalDiffExp += expDelta;
+    rows.push({ type: 2, ship: master, level: current.level, logs });
+  }
+
+  for (let i = 0; i < diff.expulsionShips.length; i += 1) {
+    const expulsionShip = diff.expulsionShips[i];
+    const master = masterById.get(expulsionShip.id);
+    if (!master || (showExpMode && !expulsionShip.exp)) continue;
+    expulsionCount += 1;
+
+    if (!showExpulsions) continue;
+    const logs: ShipImportDiffLog[] = [];
+    if (showExpMode) {
+      logs.push({
+        type: 0,
+        title: 'exp',
+        current: '0',
+        old: expulsionShip.exp.toLocaleString(),
+        diff: -expulsionShip.exp,
+      });
+      totalDiffExp -= expulsionShip.exp;
+    }
+    rows.push({ type: 3, ship: master, level: expulsionShip.level, logs });
   }
 
   // 全表示なのに通常ログが空だった場合は経験値表示モードへフォールバックする
-  if (showNewcomers && showDiffs && showExpulsions && !rows.length && !showExpMode) {
+  if (!showExpMode && newcomerCount === 0 && diffCount === 0 && expulsionCount === 0) {
     const fallback = buildShipImportDiffRows({ ...params, showExpMode: true });
     return { ...fallback, effectiveExpMode: true, noDiff: true };
   }
 
   if (showExpMode) {
-    rows.sort((a, b) => (a.logs[0]?.diff ?? 0) - (b.logs[0]?.diff ?? 0));
+    rows.sort((a, b) => (b.logs[0]?.diff ?? 0) - (a.logs[0]?.diff ?? 0));
   } else {
     rows.sort((a, b) => {
       if (a.type !== b.type) return a.type - b.type;
@@ -403,5 +424,15 @@ export function buildShipImportDiffRows(
     });
   }
 
-  return { rows, totalDiffExp, effectiveExpMode: showExpMode, noDiff: false };
+  return {
+    rows,
+    totalDiffExp,
+    effectiveExpMode: showExpMode,
+    noDiff: false,
+    counts: {
+      newcomers: newcomerCount,
+      diffs: diffCount,
+      expulsions: expulsionCount,
+    },
+  };
 }

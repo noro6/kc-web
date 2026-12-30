@@ -251,27 +251,241 @@ export function computeEquipableShipIds(
   return { okDaihatsu, okKamisha };
 }
 
+export interface ShipManagerFilterChip {
+  id: string;
+  labelKey: string;
+  valueText?: string;
+  valueKey?: string;
+  areaNumber?: number;
+  tone?: 'accent' | 'success' | 'danger';
+  clear: (filter: ShipManagerFilterState, maxAreas: number) => Partial<ShipManagerFilterState>;
+}
+
 export function computeManualColumnValue(
   row: Pick<ShipRowData, 'level' | 'ship'>,
   key: ShipManualColumnKey,
 ): number {
+  const effectiveLevel = row.level > 0 ? row.level : 1;
   if (key === 'avoid') {
-    return Ship.getStatusFromLevel(row.level, row.ship.maxAvoid, row.ship.minAvoid);
+    return Ship.getStatusFromLevel(effectiveLevel, row.ship.maxAvoid, row.ship.minAvoid);
   }
   if (key === 'scout') {
-    return Ship.getStatusFromLevel(row.level, row.ship.maxScout, row.ship.minScout);
+    return Ship.getStatusFromLevel(effectiveLevel, row.ship.maxScout, row.ship.minScout);
   }
   if (key === 'nightBattleFirePower') {
     return row.ship.fire + row.ship.torpedo;
   }
   if (key === 'fuel') {
-    return row.level >= 100 ? Math.max(Math.floor(row.ship.fuel * 0.85), 1) : row.ship.fuel;
+    return effectiveLevel >= 100 ? Math.max(Math.floor(row.ship.fuel * 0.85), 1) : row.ship.fuel;
   }
   if (key === 'ammo') {
-    return row.level >= 100 ? Math.max(Math.floor(row.ship.ammo * 0.85), 1) : row.ship.ammo;
+    return effectiveLevel >= 100 ? Math.max(Math.floor(row.ship.ammo * 0.85), 1) : row.ship.ammo;
   }
   const value = (row.ship as unknown as Record<string, unknown>)[key];
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+export function applyManualColumnToRows(
+  rows: readonly ShipRowData[],
+  manualKey: ShipManualColumnKey,
+): ShipRowData[] {
+  return rows.map((row) => ({
+    ...row,
+    manualValue: computeManualColumnValue(row, manualKey),
+  }));
+}
+
+export function buildActiveShipManagerFilterChips(
+  filter: ShipManagerFilterState,
+  maxAreas: number,
+): ShipManagerFilterChip[] {
+  const chips: ShipManagerFilterChip[] = [];
+
+  if (filter.slotExpandedFilter !== 'all') {
+    chips.push({
+      id: 'slotExpanded',
+      labelKey: 'Fleet.格納庫増設',
+      valueText: filter.slotExpandedFilter === 'only' ? 'OK' : 'NG',
+      tone: filter.slotExpandedFilter === 'only' ? 'success' : 'danger',
+      clear: () => ({ slotExpandedFilter: 'all' }),
+    });
+  }
+  if (filter.daihatsuFilter !== 'all') {
+    chips.push({
+      id: 'daihatsu',
+      labelKey: 'UI.大発系',
+      valueText: filter.daihatsuFilter === 'only' ? 'OK' : 'NG',
+      tone: filter.daihatsuFilter === 'only' ? 'success' : 'danger',
+      clear: () => ({ daihatsuFilter: 'all' }),
+    });
+  }
+  if (filter.tankFilter !== 'all') {
+    chips.push({
+      id: 'tank',
+      labelKey: 'UI.内火艇',
+      valueText: filter.tankFilter === 'only' ? 'OK' : 'NG',
+      tone: filter.tankFilter === 'only' ? 'success' : 'danger',
+      clear: () => ({ tankFilter: 'all' }),
+    });
+  }
+  if (!filter.includeInitial || !filter.includeIntermediate || !filter.includeFinal) {
+    chips.push({
+      id: 'remodel',
+      labelKey: 'Fleet.改造状態',
+      tone: 'accent',
+      clear: () => ({
+        includeInitial: true,
+        includeIntermediate: true,
+        includeFinal: true,
+      }),
+    });
+  }
+  if (!filter.phase1 || !filter.phase2) {
+    chips.push({
+      id: 'phase',
+      labelKey: 'Fleet.実装',
+      valueText: filter.phase1 ? '1' : (filter.phase2 ? '2' : '0'),
+      tone: 'accent',
+      clear: () => ({ phase1: true, phase2: true }),
+    });
+  }
+  if (!filter.includeFast || !filter.includeSlow) {
+    chips.push({
+      id: 'speed',
+      labelKey: 'Common.速力',
+      tone: 'accent',
+      clear: () => ({ includeFast: true, includeSlow: true }),
+    });
+  }
+  if (filter.levelRange[0] !== 1 || filter.levelRange[1] !== Const.MAX_LEVEL) {
+    chips.push({
+      id: 'levelRange',
+      labelKey: 'Common.Lv',
+      valueText: `${filter.levelRange[0]}–${filter.levelRange[1]}`,
+      tone: 'accent',
+      clear: () => ({ levelRange: [1, Const.MAX_LEVEL] }),
+    });
+  }
+  if (filter.luckRange[0] !== 1 || filter.luckRange[1] !== 200) {
+    chips.push({
+      id: 'luckRange',
+      labelKey: 'Common.運',
+      valueText: `${filter.luckRange[0]}–${filter.luckRange[1]}`,
+      tone: 'accent',
+      clear: () => ({ luckRange: [1, 200] }),
+    });
+  }
+  if (filter.aswRange[0] !== 0 || filter.aswRange[1] !== 200) {
+    chips.push({
+      id: 'aswRange',
+      labelKey: 'Common.対潜',
+      valueText: `${filter.aswRange[0]}–${filter.aswRange[1]}`,
+      tone: 'accent',
+      clear: () => ({ aswRange: [0, 200] }),
+    });
+  }
+  if (filter.luckImpRange[0] !== 0 || filter.luckImpRange[1] !== 100) {
+    chips.push({
+      id: 'luckImpRange',
+      labelKey: 'Database.運改修',
+      valueText: `${filter.luckImpRange[0]}–${filter.luckImpRange[1]}`,
+      tone: 'accent',
+      clear: () => ({ luckImpRange: [0, 100] }),
+    });
+  }
+  if (filter.aswImpRange[0] !== 0 || filter.aswImpRange[1] !== 9) {
+    chips.push({
+      id: 'aswImpRange',
+      labelKey: 'Database.対潜改修',
+      valueText: `${filter.aswImpRange[0]}–${filter.aswImpRange[1]}`,
+      tone: 'accent',
+      clear: () => ({ aswImpRange: [0, 9] }),
+    });
+  }
+  if (!filter.addHP0 || !filter.addHP1 || !filter.addHP2) {
+    const vals: string[] = [];
+    if (filter.addHP0) vals.push('+0');
+    if (filter.addHP1) vals.push('+1');
+    if (filter.addHP2) vals.push('+2');
+    chips.push({
+      id: 'hpImp',
+      labelKey: 'Database.耐久改修2',
+      valueText: vals.join('/') || '—',
+      tone: 'accent',
+      clear: () => ({ addHP0: true, addHP1: true, addHP2: true }),
+    });
+  }
+  if (!filter.HPIs4n1 || !filter.HPIs4n2 || !filter.HPIs4n3 || !filter.HPIs4n) {
+    const vals: string[] = [];
+    if (filter.HPIs4n1) vals.push('4n-1');
+    if (filter.HPIs4n2) vals.push('4n-2');
+    if (filter.HPIs4n3) vals.push('4n-3');
+    if (filter.HPIs4n) vals.push('4n');
+    chips.push({
+      id: 'hp4n',
+      labelKey: 'Common.耐久',
+      valueText: vals.join('/') || '—',
+      tone: 'accent',
+      clear: () => ({ HPIs4n1: true, HPIs4n2: true, HPIs4n3: true, HPIs4n: true }),
+    });
+  }
+  if (filter.selectedNationalityValues.length !== SHIP_NATIONALITIES.length) {
+    chips.push({
+      id: 'nationality',
+      labelKey: 'Database.国籍',
+      valueText: `${filter.selectedNationalityValues.length}/${SHIP_NATIONALITIES.length}`,
+      tone: 'accent',
+      clear: () => ({ selectedNationalityValues: SHIP_NATIONALITIES.map((n) => n.value) }),
+    });
+  }
+  if (!filter.visibleNoArea || filter.selectedAreas.length !== maxAreas) {
+    const allAreas = Array.from({ length: maxAreas }, (_, i) => i + 1);
+    const singleArea = !filter.visibleNoArea && filter.selectedAreas.length === 1
+      ? filter.selectedAreas[0]
+      : undefined;
+    if (singleArea) {
+      chips.push({
+        id: 'area',
+        labelKey: 'Database.お札',
+        areaNumber: singleArea,
+        tone: 'accent',
+        clear: () => ({ selectedAreas: allAreas, visibleNoArea: true }),
+      });
+    } else if (filter.visibleNoArea && filter.selectedAreas.length === 0) {
+      chips.push({
+        id: 'area',
+        labelKey: 'Database.お札',
+        valueKey: 'UI.札なし',
+        tone: 'accent',
+        clear: () => ({ selectedAreas: allAreas, visibleNoArea: true }),
+      });
+    } else if (!filter.visibleNoArea && filter.selectedAreas.length === maxAreas) {
+      chips.push({
+        id: 'area',
+        labelKey: 'Database.お札',
+        valueKey: 'UI.割当済',
+        tone: 'accent',
+        clear: () => ({ selectedAreas: allAreas, visibleNoArea: true }),
+      });
+    } else {
+      chips.push({
+        id: 'area',
+        labelKey: 'Database.お札',
+        valueText: `${filter.selectedAreas.length + (filter.visibleNoArea ? 1 : 0)}/${maxAreas + 1}`,
+        tone: 'accent',
+        clear: () => ({ selectedAreas: allAreas, visibleNoArea: true }),
+      });
+    }
+  }
+
+  return chips;
+}
+
+export function countDetailShipManagerFilters(
+  filter: ShipManagerFilterState,
+  maxAreas: number,
+): number {
+  return buildActiveShipManagerFilterChips(filter, maxAreas).length;
 }
 
 export interface BuildShipManagerRowsParams {
@@ -471,6 +685,8 @@ export function buildShipManagerRows(
   const withoutJapan = !selectedNationalitySet.has(0);
   const selectedAreaSet = new Set(filter.selectedAreas);
 
+  const levelFiltered = minLevel > 1 || maxLevel < Const.MAX_LEVEL;
+
   rowData = rowData.filter((row) => {
     const { stockData, ship, luck, hp, asw } = row;
     const isInitial = ship.version === 0;
@@ -488,6 +704,7 @@ export function buildShipManagerRows(
     if (!filter.phase1 && isPhase1Ship(ship.id)) return false;
     if (!filter.phase2 && isPhase2Ship(ship.id)) return false;
 
+    if (row.count === 0 && levelFiltered) return false;
     if (stockData.level < minLevel || stockData.level > maxLevel) return false;
     if (stockData.improvement.asw < minAswImp || stockData.improvement.asw > maxAswImp) return false;
     if (stockData.improvement.luck < minLuckImp || stockData.improvement.luck > maxLuckImp) return false;
@@ -524,7 +741,7 @@ export function buildShipManagerRows(
     if (!filter.visibleNoArea && stockData.area < 1) return false;
     if (stockData.area && !selectedAreaSet.has(stockData.area)) return false;
 
-    if (filter.onlyBookmarked && !bookmarkSet.has(stockData.id)) return false;
+    if (filter.onlyBookmarked && !bookmarkSet.has(ship.id)) return false;
     if (filter.onlyMarriage && stockData.level < 100) return false;
 
     return true;

@@ -23,6 +23,7 @@ import TabSync from '../src/classes/tabSync';
 import { inspectBackupStocks } from '../src/lib/backupActions';
 import type { SaveDataDbLike, SettingDbLike, StockDbLike } from '../src/lib/database';
 import { FILE_COLOR_PALETTE, resolveFileColor } from '../src/lib/fileColors';
+import { useAreaManagerStore } from '../src/stores/areaManager';
 import { useClipboardTrayStore } from '../src/stores/clipboardTray';
 import { useItemPresetTrayStore } from '../src/stores/itemPresetTray';
 import {
@@ -376,6 +377,40 @@ describe('Pinia stores (Phase 1 / Dexie v6)', () => {
     equal(stockStore.existsTempStock, false);
     stockStore.updateTempItemStock([new ItemStock(1)]);
     equal(stockStore.existsTempStock, true);
+  });
+
+  it('useStockStore: 連続した在籍保存が割り込まず、最後の変更が残る', async () => {
+    const stockStore = useStockStore();
+    let saved: ShipStock[] = [];
+    const wait = () => new Promise<void>((resolve) => { setTimeout(resolve, 1); });
+    const db = {
+      ...createMemoryStockDb(),
+      ships: {
+        clear: async () => {
+          await wait();
+          saved = [];
+        },
+        bulkAdd: async (values: ShipStock[]) => {
+          await wait();
+          if (values.some((v) => saved.some((s) => s.uniqueId === v.uniqueId))) {
+            throw new Error('ConstraintError');
+          }
+          saved = saved.concat(values);
+        },
+        toArray: async () => saved,
+      },
+    } as unknown as StockDbLike;
+
+    const makeShip = (area: number): ShipStock => {
+      const s = new ShipStock();
+      s.uniqueId = 101;
+      s.id = 1;
+      s.area = area;
+      return s;
+    };
+
+    await Promise.all([1, 2, 3].map((area) => stockStore.updateShipStock([makeShip(area)], db)));
+    deepEqual(saved.map((v) => v.area), [3]);
   });
 
   it('useSaveDataStore: v5 自動移行・個別 CRUD・移動/循環防止・自動保存・Undo/Redo・競合検知', async () => {
@@ -743,5 +778,93 @@ describe('Pinia stores (Phase 1 / Dexie v6)', () => {
     equal(clipboardTray.drawerOpen, true);
     equal(clipboardTray.activeTab, 'fleet');
     equal(presetTray.drawerOpen, false);
+  });
+
+  it('useStockStore.replaceCollection は transaction 対応 DB でアトミックに置換し、呼び出し後の配列変更に影響されない', async () => {
+    const stockStore = useStockStore();
+    const events: string[] = [];
+    let storedShips: ShipStock[] = [];
+    const shipsTable = {
+      async toArray() { return storedShips; },
+      async clear() {
+        events.push('clear');
+        storedShips = [];
+      },
+      async bulkAdd(items: ShipStock[]) {
+        events.push('bulkAdd');
+        storedShips = items;
+      },
+    };
+    const db: StockDbLike & {
+      transaction: (mode: string, table: unknown, scope: () => Promise<void>) => Promise<void>;
+    } = {
+      items: { toArray: async () => [], clear: async () => {}, bulkAdd: async () => {} },
+      ships: shipsTable,
+      itemPresets: { toArray: async () => [], clear: async () => {}, bulkAdd: async () => {} },
+      manualEnemies: { toArray: async () => [], clear: async () => {}, bulkAdd: async () => {} },
+      outputHistories: { toArray: async () => [], clear: async () => {}, bulkAdd: async () => {} },
+      quests: { toArray: async () => [], clear: async () => {}, bulkAdd: async () => {} },
+      async transaction(mode, _table, scope) {
+        events.push(`tx-start:${mode}`);
+        await scope();
+        events.push('tx-end');
+      },
+    };
+
+    const s1 = new ShipStock();
+    s1.id = 1;
+    s1.uniqueId = 10;
+    s1.area = 2;
+    const input = [s1];
+    const p = stockStore.updateShipStock(input, db);
+    // 呼び出し直後に元オブジェクトを破壊しても保存結果には反映されないこと
+    s1.area = 9;
+    await p;
+
+    deepEqual(events, ['tx-start:rw', 'clear', 'bulkAdd', 'tx-end']);
+    equal(storedShips.length, 1);
+    equal(storedShips[0].area, 2);
+  });
+
+  it('useAreaManagerStore は NaN/maxArea<=0・外部 area 変更・構造変化時の drag 解除を安全に扱う', () => {
+    const store = useAreaManagerStore();
+    store.setActiveTargetArea(3, 0);
+    equal(store.activeTargetArea, 0);
+    store.setActiveTargetArea(Number.NaN, 5);
+    equal(store.activeTargetArea, 1);
+    store.setActiveTargetArea(99, 5);
+    equal(store.activeTargetArea, 5);
+
+    const s1 = new ShipStock();
+    s1.id = 1;
+    s1.uniqueId = 1;
+    s1.area = 0;
+    const s2 = new ShipStock();
+    s2.id = 2;
+    s2.uniqueId = 2;
+    s2.area = 1;
+    const fp = '2:1-1,2-2';
+
+    store.syncStockFingerprint(fp, '0,1');
+    store.recordSnapshotBeforeEdit([s1, s2], fp);
+    store.markExpectedAreas([
+      { ...s1, area: 2 } as ShipStock,
+      s2,
+    ]);
+    // 自操作で記録した area 変化では Undo 履歴が残る
+    store.syncStockFingerprint(fp, '2,1');
+    equal(store.canUndo, true);
+
+    // 外部（他タブや別ダイアログ）で area のみ変更されたら Undo 履歴を破棄する
+    store.syncStockFingerprint(fp, '2,3');
+    equal(store.canUndo, false);
+
+    // 構造変化時は drag 状態も解除される
+    const dragSrc = [0, 1];
+    store.startDrag(dragSrc, 1, 'board');
+    dragSrc.push(999);
+    deepEqual(store.draggingStockIndices, [0, 1]);
+    store.syncStockFingerprint('1:1-1', '2');
+    equal(store.isDragging, false);
   });
 });
