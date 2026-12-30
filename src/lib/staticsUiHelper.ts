@@ -1,5 +1,6 @@
 import type { AdmiralTitleBadge } from '@/classes/fleet/fleetStaticsHelper';
 import type { AnalyzeResultV2, DistStatV2 } from '@/classes/saveData/userStockShare';
+import type { ThemeColor, ThemeMode } from '@/classes/siteSetting';
 
 export type HeatColorKey =
   | 'blue'
@@ -395,6 +396,34 @@ export const CARD_THEMES: Record<CardThemeKey, CardThemePalette> = {
   },
 };
 
+const SITE_TO_CARD_THEME: Record<ThemeColor, Record<ThemeMode, CardThemeKey>> = {
+  neutral: { dark: 'slate', light: 'silver' },
+  blue: { dark: 'naval', light: 'azure' },
+  red: { dark: 'sakura', light: 'blossom' },
+  green: { dark: 'emerald', light: 'mint' },
+  yellow: { dark: 'gold', light: 'ivory' },
+};
+
+/** サイトテーマ（5配色 × 明暗2モード）に対応する統計カードのデフォルトテーマを返す */
+export function resolveDefaultCardTheme(
+  themeColor: ThemeColor,
+  themeMode: ThemeMode,
+): CardThemeKey {
+  return SITE_TO_CARD_THEME[themeColor]?.[themeMode] ?? (themeMode === 'light' ? 'azure' : 'naval');
+}
+
+/** ヒーローカードの背景色と明暗に応じたカットインオーバーレイ用グラデーションを生成する */
+export function buildHeroOverlayGradient(bgColor: string, isLight: boolean): string {
+  const match = /^#([0-9a-fA-F]{6})$/.exec(bgColor.trim());
+  const r = match ? parseInt(match[1].slice(0, 2), 16) : (isLight ? 255 : 11);
+  const g = match ? parseInt(match[1].slice(2, 4), 16) : (isLight ? 255 : 22);
+  const b = match ? parseInt(match[1].slice(4, 6), 16) : (isLight ? 255 : 40);
+  if (isLight) {
+    return `linear-gradient(90deg, rgba(${r}, ${g}, ${b}, 0.92) 0%, rgba(${r}, ${g}, ${b}, 0.68) 58%, rgba(${r}, ${g}, ${b}, 0.24) 100%)`;
+  }
+  return `linear-gradient(90deg, rgba(${r}, ${g}, ${b}, 0.94) 0%, rgba(${r}, ${g}, ${b}, 0.7) 58%, rgba(${r}, ${g}, ${b}, 0.35) 100%)`;
+}
+
 const VUETIFY_DEV_BG_MAP: Record<string, string> = {
   indigo: '#3f51b5',
   'blue darken-3': '#1565c0',
@@ -517,6 +546,19 @@ export function getTopPercentHex(top: number, forLight = false): string {
   if (top <= 50) return '#a3e635';
   if (top <= 70) return '#fbbf24';
   return '#94a3b8';
+}
+
+/** 上位%のテキスト表示用カラー（ライト背景では小文字の視認性確保のため 1 段濃い色を返す） */
+export function getTopPercentTextHex(top: number, forLight = false): string {
+  if (!forLight) return getTopPercentHex(top, false);
+  if (top <= 1) return '#7e22ce';
+  if (top <= 5) return '#4338ca';
+  if (top <= 10) return '#0369a1';
+  if (top <= 20) return '#0f766e';
+  if (top <= 35) return '#15803d';
+  if (top <= 50) return '#4d7c0f';
+  if (top <= 70) return '#b45309';
+  return '#475569';
 }
 
 export function getTitleAccentHex(color: string, forLight = false): string {

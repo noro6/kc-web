@@ -35,16 +35,21 @@ import { StaticsRadarChart, type StaticsRadarDataset } from '@/components/charts
 import { UiButton, UiCard, UiTooltip } from '@/components/ui';
 import { resolveStaticsIcon } from '@/lib/staticsIconMap';
 import {
+  CARD_THEMES,
+  buildHeroOverlayGradient,
   formatMetricValue,
   getTitleAccentHex,
   getTitleMedalStyle,
   getTopPercentHex,
+  getTopPercentTextHex,
+  resolveDefaultCardTheme,
   resolveDeviationChipStyle,
   resolveTopPercentChipStyle,
   selectDefaultCardTitleIds,
   splitShipFanTitleRows,
   statInt,
   statNum,
+  type CardThemePalette,
 } from '@/lib/staticsUiHelper';
 import { assetUrl } from '@/lib/utils';
 import { useSettingStore } from '@/stores/setting';
@@ -94,6 +99,13 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const settingStore = useSettingStore();
 const stockStore = useStockStore();
+
+const heroTheme = computed<CardThemePalette>(
+  () => CARD_THEMES[resolveDefaultCardTheme(settingStore.setting.themeColor, settingStore.setting.themeMode)],
+);
+const heroBgOverlay = computed(() =>
+  buildHeroOverlayGradient(heroTheme.value.bgColor, heroTheme.value.isLight),
+);
 
 const metricCategory = ref<'all' | 'fleet' | 'mod' | 'item'>('all');
 const deviationOrigMode = ref(true);
@@ -625,7 +637,15 @@ const metricCategoryOptions = computed(() => {
 
     <template v-else>
       <!-- Hero panel & 4 KPIs -->
-      <div class="carte-hero-card mb-4 overflow-hidden rounded-xl border border-sky-300/30 text-slate-100">
+      <div
+        class="carte-hero-card mb-4 overflow-hidden rounded-xl border"
+        :style="{
+          background: heroTheme.bg,
+          backgroundColor: heroTheme.bgColor,
+          borderColor: heroTheme.border,
+          color: heroTheme.textPrimary,
+        }"
+      >
         <img
           v-if="heroCutinShip && !preview"
           :src="assetUrl(`img/ship/remodel/${heroCutinShip.id}.png`)"
@@ -633,19 +653,20 @@ const metricCategoryOptions = computed(() => {
           draggable="false"
           alt=""
         />
-        <div class="hero-bg-overlay"></div>
+        <div class="hero-bg-overlay" :style="{ background: heroBgOverlay }"></div>
         <div class="relative z-[1] p-4">
-          <div class="text-[10px] font-medium tracking-[0.12em] text-sky-300">
+          <div class="text-[10px] font-medium tracking-[0.12em]" :style="{ color: heroTheme.isLight ? heroTheme.tagText : heroTheme.accent }">
             ADMIRAL FLEET DOSSIER<template v-if="cardDateLabel"> // {{ cardDateLabel }}</template><template v-if="cardPeriodLabel"> // {{ cardPeriodLabel }}</template>
           </div>
           <div class="mt-1 flex flex-wrap items-center gap-2">
-            <div class="flex items-center text-lg font-medium text-white">
-              <IconCardAccountDetails class="mr-2 h-5 w-5 text-sky-300" />
+            <div class="flex items-center text-lg font-medium" :style="{ color: heroTheme.textPrimary }">
+              <IconCardAccountDetails class="mr-2 h-5 w-5" :style="{ color: heroTheme.accent }" />
               <span>{{ t('Database.鎮守府カルテ') }}</span>
             </div>
             <UiButton
+              variant="primary"
               size="sm"
-              class="ml-auto shrink-0 bg-sky-600 text-white hover:bg-sky-500"
+              class="ml-auto shrink-0"
               @click="cardDialog = true"
             >
               <IconImageMultipleOutline class="h-4 w-4" />
@@ -661,12 +682,12 @@ const metricCategoryOptions = computed(() => {
             >
               <UiTooltip v-for="badge in titleRow" :key="badge.id" :text="getTitleReason(badge)" :disabled="preview" side="bottom" open-on-tap>
                 <span
-                  class="mr-2 mb-1 inline-flex cursor-help items-center rounded-full border px-2.5 py-[3px] text-xs text-slate-50"
-                  :style="getTitleMedalStyle(badge.color)"
+                  class="mr-2 mb-1 inline-flex cursor-help items-center rounded-full border px-2.5 py-[3px] text-xs"
+                  :style="getTitleMedalStyle(badge.color, heroTheme.isLight, heroTheme.textPrimary)"
                 >
                   <span
                     class="mr-1.5 inline-block h-1.5 w-1.5 shrink-0 rounded-full"
-                    :style="{ backgroundColor: getTitleAccentHex(badge.color) }"
+                    :style="{ backgroundColor: getTitleAccentHex(badge.color, heroTheme.isLight) }"
                   ></span>
                   <component :is="resolveStaticsIcon(badge.icon)" class="mr-1 h-3 w-3 shrink-0" />
                   <span>{{ getTitleText(badge) }}</span>
@@ -675,35 +696,39 @@ const metricCategoryOptions = computed(() => {
             </div>
           </div>
 
-          <div class="my-3 border-t border-slate-400/20"></div>
+          <div class="my-3 border-t" :style="{ borderColor: heroTheme.border }"></div>
 
           <div class="grid grid-cols-2 gap-2.5 min-[700px]:grid-cols-4">
             <div
               v-for="kpi in summaryKpis"
               :key="kpi.key"
-              class="rounded-[7px] border border-slate-400/20 border-l-[3px] bg-[#0a1426]/72 px-3 py-2.5"
-              :style="{ borderLeftColor: getTopPercentHex(kpi.topPercent) }"
+              class="rounded-[7px] border border-l-[3px] px-3 py-2.5"
+              :style="{
+                background: heroTheme.panelBg,
+                borderColor: heroTheme.border,
+                borderLeftColor: getTopPercentHex(kpi.topPercent, heroTheme.isLight),
+              }"
             >
               <div class="flex items-center justify-between gap-1">
-                <span class="truncate text-[11px] text-slate-400">{{ t(`Database.${kpi.titleKey}`) }}</span>
-                <span class="whitespace-nowrap text-[10px] text-slate-300 tabular-nums">
+                <span class="truncate text-[11px]" :style="{ color: heroTheme.textMuted }">{{ t(`Database.${kpi.titleKey}`) }}</span>
+                <span class="whitespace-nowrap text-[10px] tabular-nums" :style="{ color: heroTheme.textMuted }">
                   {{ t('Database.偏差値') }} {{ statNum(kpi.deviation, 1, '', preview) }}
                 </span>
               </div>
-              <div class="mt-1 text-[21px] leading-[1.2] font-medium text-slate-50 tabular-nums">
+              <div class="mt-1 text-[21px] leading-[1.2] font-medium tabular-nums" :style="{ color: heroTheme.textPrimary }">
                 {{ formatMetricValue(kpi.value, kpi.decimals, kpi.unit, preview) }}
               </div>
-              <div class="mt-2 h-1 overflow-hidden rounded-xs bg-slate-400/22">
+              <div class="mt-2 h-1 overflow-hidden rounded-xs" :style="{ backgroundColor: heroTheme.trackBg }">
                 <div
                   class="h-full rounded-xs"
-                  :style="{ width: `${preview ? 0 : kpi.percentile}%`, backgroundColor: getTopPercentHex(kpi.topPercent) }"
+                  :style="{ width: `${preview ? 0 : kpi.percentile}%`, backgroundColor: getTopPercentHex(kpi.topPercent, heroTheme.isLight) }"
                 ></div>
               </div>
               <div class="mt-1 flex items-center justify-between text-[11px] tabular-nums">
-                <span class="font-medium" :style="{ color: getTopPercentHex(kpi.topPercent) }">
+                <span class="font-medium" :style="{ color: getTopPercentTextHex(kpi.topPercent, heroTheme.isLight) }">
                   {{ t('Database.上位') }} {{ statNum(kpi.topPercent, 1, '%', preview) }}
                 </span>
-                <span class="text-[10px] text-slate-400">{{ preview ? '' : `P${kpi.percentile.toFixed(0)}` }}</span>
+                <span class="text-[10px]" :style="{ color: heroTheme.textSubtle }">{{ preview ? '' : `P${kpi.percentile.toFixed(0)}` }}</span>
               </div>
             </div>
           </div>
@@ -1256,12 +1281,10 @@ const metricCategoryOptions = computed(() => {
 <style scoped>
 .carte-hero-card {
   position: relative;
-  background: linear-gradient(125deg, #0b1628 0%, #12243f 56%, #162d4d 100%);
 }
 .hero-bg-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgba(11, 22, 40, 0.94) 0%, rgba(11, 22, 40, 0.7) 58%, rgba(11, 22, 40, 0.35) 100%);
   pointer-events: none;
 }
 </style>

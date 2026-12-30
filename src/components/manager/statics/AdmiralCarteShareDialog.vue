@@ -41,6 +41,7 @@ import {
   getTitleMedalStyle,
   getTopPercentHex,
   groupAdmiralTitles,
+  resolveDefaultCardTheme,
   type CardThemeKey,
   type CardThemePalette,
 } from '@/lib/staticsUiHelper';
@@ -84,7 +85,16 @@ const { t } = useI18n();
 const masterStore = useMasterStore();
 const settingStore = useSettingStore();
 
-const cardTheme = ref<CardThemeKey>('naval');
+const cardTheme = ref<CardThemeKey>(
+  resolveDefaultCardTheme(settingStore.setting.themeColor, settingStore.setting.themeMode),
+);
+
+watch(
+  () => resolveDefaultCardTheme(settingStore.setting.themeColor, settingStore.setting.themeMode),
+  (theme) => {
+    cardTheme.value = theme;
+  },
+);
 const flagshipSearchOpen = ref(false);
 const flagshipSearchQuery = ref('');
 const flagshipImgFallback = ref(false);

@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { AdmiralTitleBadge } from '../src/classes/fleet/fleetStaticsHelper';
 import {
   buildHeatCellStyle,
+  buildHeroOverlayGradient,
   CARD_THEME_ORDER,
   CARD_THEMES,
   createEmptyAnalyzeResult,
@@ -12,7 +13,9 @@ import {
   getTitleAccentHex,
   getTitleMedalStyle,
   getTopPercentHex,
+  getTopPercentTextHex,
   groupAdmiralTitles,
+  resolveDefaultCardTheme,
   resolveDeviationChipStyle,
   resolveSubmitErrorKey,
   resolveTitleIconHex,
@@ -31,6 +34,53 @@ test('CARD_THEME_ORDER covers all 10 themes with matching palette keys', () => {
     assert.ok(CARD_THEMES[key].bgColor.startsWith('#'));
     assert.ok(CARD_THEMES[key].accent.startsWith('#'));
   }
+});
+
+test('resolveDefaultCardTheme maps all 10 site themes 1-to-1 with matching light/dark mode', () => {
+  const cases = [
+    ['neutral', 'dark', 'slate'],
+    ['neutral', 'light', 'silver'],
+    ['blue', 'dark', 'naval'],
+    ['blue', 'light', 'azure'],
+    ['red', 'dark', 'sakura'],
+    ['red', 'light', 'blossom'],
+    ['green', 'dark', 'emerald'],
+    ['green', 'light', 'mint'],
+    ['yellow', 'dark', 'gold'],
+    ['yellow', 'light', 'ivory'],
+  ] as const;
+
+  const mappedKeys = new Set<string>();
+  for (const [color, mode, expected] of cases) {
+    const actual = resolveDefaultCardTheme(color, mode);
+    assert.equal(actual, expected);
+    assert.equal(CARD_THEMES[actual].isLight, mode === 'light');
+    mappedKeys.add(actual);
+  }
+
+  assert.equal(mappedKeys.size, CARD_THEME_ORDER.length);
+  for (const key of CARD_THEME_ORDER) {
+    assert.ok(mappedKeys.has(key));
+  }
+});
+
+test('buildHeroOverlayGradient formats light, dark, and fallback gradients', () => {
+  assert.equal(
+    buildHeroOverlayGradient('#07101f', false),
+    'linear-gradient(90deg, rgba(7, 16, 31, 0.94) 0%, rgba(7, 16, 31, 0.7) 58%, rgba(7, 16, 31, 0.35) 100%)',
+  );
+  assert.equal(
+    buildHeroOverlayGradient('#f0f9ff', true),
+    'linear-gradient(90deg, rgba(240, 249, 255, 0.92) 0%, rgba(240, 249, 255, 0.68) 58%, rgba(240, 249, 255, 0.24) 100%)',
+  );
+  assert.equal(
+    buildHeroOverlayGradient('invalid', false),
+    'linear-gradient(90deg, rgba(11, 22, 40, 0.94) 0%, rgba(11, 22, 40, 0.7) 58%, rgba(11, 22, 40, 0.35) 100%)',
+  );
+  assert.equal(
+    buildHeroOverlayGradient('invalid', true),
+    'linear-gradient(90deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.68) 58%, rgba(255, 255, 255, 0.24) 100%)',
+  );
 });
 
 test('buildHeatCellStyle clamps percentage between 0 and 100', () => {
@@ -61,6 +111,16 @@ test('color helpers resolve Vuetify color tokens to CSS styles', () => {
   assert.equal(resolveTitleIconHex('red darken-2'), '#d32f2f');
   assert.equal(getTopPercentHex(0.5, false), '#c084fc');
   assert.equal(getTopPercentHex(15, true), '#0d9488');
+  assert.equal(getTopPercentTextHex(0.5, false), getTopPercentHex(0.5, false));
+  assert.equal(getTopPercentTextHex(50, false), getTopPercentHex(50, false));
+  assert.equal(getTopPercentTextHex(1, true), '#7e22ce');
+  assert.equal(getTopPercentTextHex(5, true), '#4338ca');
+  assert.equal(getTopPercentTextHex(10, true), '#0369a1');
+  assert.equal(getTopPercentTextHex(20, true), '#0f766e');
+  assert.equal(getTopPercentTextHex(35, true), '#15803d');
+  assert.equal(getTopPercentTextHex(50, true), '#4d7c0f');
+  assert.equal(getTopPercentTextHex(70, true), '#b45309');
+  assert.equal(getTopPercentTextHex(80, true), '#475569');
   assert.equal(getTitleAccentHex('indigo darken-1', false), '#818cf8');
   assert.equal(getTitleMedalStyle('teal', true, '#111111').color, '#111111');
   assert.equal(getRankMedalColor(0, false, '#999'), '#fbbf24');
