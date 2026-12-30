@@ -187,7 +187,7 @@ const columns = computed<UiDataTableColumn<ItemMaster>[]>(() => [
     meta: {
       width: '36px',
       headerClass: 'sticky left-0 z-20 w-[36px] min-w-[36px] bg-subtle p-0',
-      cellClass: 'sticky left-0 z-[1] w-[36px] min-w-[36px] bg-surface p-0',
+      cellClass: 'sticky left-0 z-[1] w-[36px] min-w-[36px] bg-surface p-0 transition-colors group-hover/row:bg-row-hover',
     },
     cell: ({ row }) => h('img', {
       src: assetUrl(`img/type/icon${row.original.iconTypeId}.png`),
@@ -202,7 +202,7 @@ const columns = computed<UiDataTableColumn<ItemMaster>[]>(() => [
     header: () => t('Common.装備名'),
     meta: {
       headerClass: 'sticky left-[36px] z-20 min-w-[180px] border-r border-border-subtle/70 bg-subtle',
-      cellClass: 'sticky left-[36px] z-[1] min-w-[180px] max-w-[240px] border-r border-border-subtle/70 bg-surface',
+      cellClass: 'sticky left-[36px] z-[1] min-w-[180px] max-w-[240px] border-r border-border-subtle/70 bg-surface transition-colors group-hover/row:bg-row-hover',
     },
     cell: ({ row }) => h(
       'span',
@@ -385,10 +385,10 @@ const columns = computed<UiDataTableColumn<ItemMaster>[]>(() => [
             <tr
               v-for="item in aaResistItems"
               :key="item.id"
-              class="transition-colors hover:bg-subtle/60"
+              class="group/row transition-colors hover:bg-row-hover"
             >
               <td class="px-2.5 py-1.5 text-right text-text-muted tabular-nums">{{ item.id }}</td>
-              <td class="sticky left-0 z-[1] bg-surface px-2.5 py-1.5">
+              <td class="sticky left-0 z-[1] bg-surface px-2.5 py-1.5 transition-colors group-hover/row:bg-row-hover">
                 <div class="flex items-center gap-1.5 whitespace-nowrap">
                   <img :src="assetUrl(`img/type/icon${item.iconTypeId}.png`)" alt="" class="h-6 w-6 shrink-0 object-contain" />
                   <span :class="item.isSpecial ? 'font-medium text-status-success' : ''">

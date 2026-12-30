@@ -187,7 +187,7 @@ const columns = computed<UiDataTableColumn<ShipMaster>[]>(() => [
     meta: {
       width: '120px',
       headerClass: 'sticky left-0 z-20 w-[120px] min-w-[120px] bg-subtle p-0',
-      cellClass: 'sticky left-0 z-[1] w-[120px] min-w-[120px] bg-surface p-0',
+      cellClass: 'sticky left-0 z-[1] w-[120px] min-w-[120px] bg-surface p-0 transition-colors group-hover/row:bg-row-hover',
     },
     cell: ({ row }) => h('img', {
       src: assetUrl(`img/ship/banner/${row.original.id}.png`),
@@ -202,7 +202,7 @@ const columns = computed<UiDataTableColumn<ShipMaster>[]>(() => [
     header: () => t('Common.艦娘名'),
     meta: {
       headerClass: 'sticky left-[120px] z-20 min-w-[120px] border-r border-border-subtle/70 bg-subtle',
-      cellClass: 'sticky left-[120px] z-[1] max-w-[150px] border-r border-border-subtle/70 bg-surface',
+      cellClass: 'sticky left-[120px] z-[1] max-w-[150px] border-r border-border-subtle/70 bg-surface transition-colors group-hover/row:bg-row-hover',
     },
     cell: ({ row }) => h(
       'span',

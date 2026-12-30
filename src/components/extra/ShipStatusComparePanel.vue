@@ -248,9 +248,9 @@ function barColorClass(cell: CompareCell): string {
             <tr
               v-for="row in section.rows"
               :key="row.key"
-              class="border-b border-border-subtle/60 transition-colors hover:bg-subtle/40"
+              class="group/row border-b border-border-subtle/60 transition-colors hover:bg-row-hover"
             >
-              <th class="sticky left-0 z-10 whitespace-nowrap bg-surface px-2.5 py-1.5 text-left text-[11px] font-semibold text-text-secondary">
+              <th class="sticky left-0 z-10 whitespace-nowrap bg-surface px-2.5 py-1.5 text-left text-[11px] font-semibold text-text-secondary transition-colors group-hover/row:bg-row-hover">
                 {{ row.label }}
               </th>
               <td

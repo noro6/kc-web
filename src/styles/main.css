@@ -13,6 +13,7 @@
   --color-surface: var(--bg-surface);
   --color-elevated: var(--bg-elevated);
   --color-subtle: var(--bg-subtle);
+  --color-row-hover: color-mix(in oklch, var(--bg-subtle) 60%, var(--bg-surface));
   --color-overlay: var(--bg-overlay);
 
   --color-border-subtle: var(--border-subtle);

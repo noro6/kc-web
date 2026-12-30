@@ -334,7 +334,7 @@ function nextPage(): void {
               v-for="row in displayedRows"
               :key="row.id"
               :class="cn(
-                'transition-colors hover:bg-subtle/60',
+                'group/row transition-colors hover:bg-row-hover',
                 props.rowClass?.(row.original),
               )"
               @click="emit('row-click', row.original, $event)"

@@ -11,7 +11,7 @@
 - **目的**: Vue 2 + Vuetify 2 + Vuex 3 + Vue CLI 5 から、Vue 3 + Vite + Pinia + ヘッドレス UI + Tailwind CSS v4 へ刷新し、高密度・低クリック数・PC/モバイル両対応の UI と AI 主導の長期保守性を実現する。
 - **脱 Vuetify**: Vuetify は廃止し、Reka UI（`shadcn-vue` 方式）＋ Tailwind CSS v4 / CSS 変数に統一する。モーダル多用を避け、文脈を保てる Drawer / Popover / クイック検索を優先する。
 - **オーナー承認ゲート方式**: 各 Phase 完了時にローカル起動画面をオーナーが確認・承認してから次 Phase へ進む。
-- **旧 `vue-gtag`（UA-152888142-2）**: サービス終了済みのため撤去済み（必要なら移行完了後に GA4 等を `index.html` へ再導入）。
+- **旧** `vue-gtag`**（UA-152888142-2）**: サービス終了済みのため撤去済み（必要なら移行完了後に GA4 等を `index.html` へ再導入）。
 
 ### 技術スタック
 
@@ -61,10 +61,10 @@
 
 ### Vue 3 / Reka UI / 仮想リスト / CSS / D&D の落とし穴
 
-- **Vue 3.4+ `computed` の参照同値**: 計算結果が書き戻される同一インスタンスを `calcRevision` 経由で読むときは `computed` ではなく `toRef(() => ...)` を使う（`computed` は参照が同じだと下流へ通知しない）。また `renewFleetReferences` 等で装備を複製するときは、同じインスタンスを指す `allPlanes`（`unionFleet` 含む）も複製後の参照へ差し替える。
-- **`@tanstack/vue-virtual` の可変行高**: 行数が同じだと行高を再計算しないため、行高が混在する一覧では `getItemKey` を options の `computed` 内で毎回生成して渡す。
-- **`UiPopover` + `UiTooltip`**: `UiTooltip` は受け取った属性を子要素へ透過しないため、`UiPopover` の `#trigger` 直下に `UiTooltip` を置かず、`<button>` 等を直接置いて内側に `UiTooltip` を入れる。
-- **scoped CSS の `:global`**: `<style scoped>` 内で `:global(A) .b` と書くと `.b` が捨てられ `A` 自体へ当たるため、`:global` を使わず `A .b` と書く。
+- **Vue 3.4+** `computed` **の参照同値**: 計算結果が書き戻される同一インスタンスを `calcRevision` 経由で読むときは `computed` ではなく `toRef(() => ...)` を使う（`computed` は参照が同じだと下流へ通知しない）。また `renewFleetReferences` 等で装備を複製するときは、同じインスタンスを指す `allPlanes`（`unionFleet` 含む）も複製後の参照へ差し替える。
+- `@tanstack/vue-virtual` **の可変行高**: 行数が同じだと行高を再計算しないため、行高が混在する一覧では `getItemKey` を options の `computed` 内で毎回生成して渡す。
+- `UiPopover` **+** `UiTooltip`: `UiTooltip` は受け取った属性を子要素へ透過しないため、`UiPopover` の `#trigger` 直下に `UiTooltip` を置かず、`<button>` 等を直接置いて内側に `UiTooltip` を入れる。
+- **scoped CSS の** `:global`: `<style scoped>` 内で `:global(A) .b` と書くと `.b` が捨てられ `A` 自体へ当たるため、`:global` を使わず `A .b` と書く。
 - **HTML5 D&D（Vite HMR・Reka UI 干渉防止）**:
   1. 複数コンポーネントを跨ぐ共有ドラッグ状態はモジュールローカル `ref` / `shallowRef` ではなく Pinia ストアで保持する（HMR 分断防止）。必要に応じて `dataTransfer` カスタム MIME をフォールバック併用する。
   2. `effectAllowed`（混在時は `'copyMove'`）と `dragenter`・`dragover` 双方の `dropEffect` を必ず一致させる。
@@ -75,7 +75,7 @@
 
 - **Dexie への Proxy 除去**: IndexedDB 書き込み時は `toPlainRecord` 等で Vue Proxy を除去する。
 - **外部編成差替の通知**: 外部内容で編成を差し替える処理を追加するときは必ず `saveData.markDecksReplacedExternally` を呼ぶ。
-- **クリップボード 3 種ストア（ship / fleet / airbase）**: `localStorage` で永続化し、表示用 `entries` とは別に保存データ全件を保持する（**保存内容を `entries` から組み立てない**）。編成切替・計算画面離脱時は対象枠を解除する（`clearTargets`）。`itemPresetTray` と `clipboardTray` の Drawer トレイは相互排他で動作する。
+- **クリップボード 3 種ストア（ship / fleet / airbase）**: `localStorage` で永続化し、表示用 `entries` とは別に保存データ全件を保持する（**保存内容を** `entries` **から組み立てない**）。編成切替・計算画面離脱時は対象枠を解除する（`clearTargets`）。`itemPresetTray` と `clipboardTray` の Drawer トレイは相互排他で動作する。
 - **バックアップ MIME**: ダウンロード時は旧版同様 `application/octet-stream` を使う（`.txt` 付与防止）。
 - **デフォルト計算回数**: `DEFAULT_SIMULATION_COUNT = 10000`。
 
@@ -100,21 +100,25 @@
 
 ## 6. ロードマップと現在進捗
 
-- **現在ステータス**: `Phase 4 進行中（Step 4-1・4-2 完了・残タスク着手待ち）`
+- **現在ステータス**: `Phase 4 進行中（Step 4-1 完了・Step 4-2 着手待ち）`
 
 ### Phase 0：基盤構築 ＋ 10 テーマ PoC（完了・承認済み）
+
 - [x] `_legacy/` 退避、Vite 6 / Vue 3 / TS 5 / Pinia / Router / i18n / Tailwind v4 / Reka UI / ESLint 9 構築、`shipValidation.ts` DI 化、10 テーマトークン・基本 UI プリミティブ・PoC 画面とゲート 0 承認
 
 ### Phase 1：アプリ骨格・Pinia ストア・永続化・設定（完了・承認済み）
+
 - [x] 旧 Vuex ストアの 5 Pinia ストア分割、Dexie `version(6)`（`folders`/`decks` 分離）・`TabSync`・バックアップ互換・設定画面・サイドバー/タブバー・トップ画面（`/`）・`vue-gtag` 撤去とゲート 1 承認
 
 ### Phase 2：メインシミュレータ移植＆責務分割（完了・承認済み）
+
 - [x] Step 2-1〜2-5 完了（計算エンジン Web Worker 化、基地航空隊・装備スロット/ピッカー、自艦隊・艦娘ピッカー、出撃先/敵編成、計算結果詳細・モダンサマリー刷新、ship/fleet/airbase 3 タブ統合クリップボードトレイ、画像出力 `gkcoi` / `html2canvas`）
 - [x] 装備プリセット Drawer トレイ化、対空砲火詳細刷新、艦隊詳細の火力試算・戦闘別残機数対応、Phase 0 PoC 残骸クリーンアップ
 - [x] `v-dialog` 多用箇所の整理（クリップボード・装備プリセットを Drawer トレイ化済み。残るピッカー・詳細計算系ダイアログは現状維持でゲート 2 判定）
 - [x] **【オーナー OK ゲート 2】**
 
 ### Phase 3：艦隊管理・データ分析・鎮守府カルテ（完了・承認済み）
+
 - [x] `@tanstack/vue-table` v9 ベースの共通データテーブル（`UiDataTable`）実装
 - [x] `chart.js` v4 + `vue-chartjs` v5 へのグラフ基盤刷新（`src/components/charts/`）
 - [x] `/manager` シェル・反映/共有タブ・装備管理タブ（`ItemManagerTab`）移植、ホーム画面導線有効化
@@ -123,6 +127,7 @@
 - [x] **【オーナー OK ゲート 3】**
 
 ### Phase 4：共有機能・その他ツール・最終検証・クリーンアップ（進行中）
+
 - [x] みんなの編成（`/list`）・URL 共有（`/d/:code`, `/f/:code`, `?data=`/`?d=`/`?stockid=`）・編成共有/アップロード UI 移植
 - [x] `ExtraCalculator`（`/extra`）移植
 - [x] ヘッダー多目的入力欄の読込処理移植（①デッキビルダー形式編成 ②在籍艦娘 JSON ③所持装備 JSON、`?predeck=` / `#import:` / `window.load*` 接続、艦隊選択・札上書き確認ダイアログ対応）
