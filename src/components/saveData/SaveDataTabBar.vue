@@ -4,6 +4,9 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import IconClose from '~icons/mdi/close';
 import IconCloseBoxMultipleOutline from '~icons/mdi/close-box-multiple-outline';
+import IconContentDuplicate from '~icons/mdi/content-duplicate';
+import IconContentSaveOutline from '~icons/mdi/content-save-outline';
+import IconDotsVertical from '~icons/mdi/dots-vertical';
 import IconFile from '~icons/mdi/file';
 import IconFileImport from '~icons/mdi/file-import';
 import IconFileQuestion from '~icons/mdi/file-question';
@@ -11,13 +14,17 @@ import IconFolder from '~icons/mdi/folder';
 import IconFolderOpen from '~icons/mdi/folder-open';
 import IconPencilOutline from '~icons/mdi/pencil-outline';
 import IconPlus from '~icons/mdi/plus';
+import IconRedoVariant from '~icons/mdi/redo-variant';
+import IconShareVariant from '~icons/mdi/share-variant';
 import IconTab from '~icons/mdi/tab';
 import IconTrashCanOutline from '~icons/mdi/trash-can-outline';
+import IconUndoVariant from '~icons/mdi/undo-variant';
 import {
   formatBattleAreaLabel,
   getDeckLastBattleArea,
   type DeckRecord,
 } from '@/classes/saveData/saveDataRecord';
+import { useDeckHeaderActions } from '@/composables/useDeckHeaderActions';
 import { resolveFileColor } from '@/lib/fileColors';
 import { useSaveDataStore } from '@/stores/saveData';
 import { useSettingStore } from '@/stores/setting';
@@ -35,7 +42,27 @@ const draggingDeckId = ref<string | null>(null);
 const dropIndicator = ref<{ deckId: string; position: 'before' | 'after' } | null>(null);
 const externalPopoverOpen = ref(false);
 const mobileTabDialogOpen = ref(false);
+const mobileActionsOpen = ref(false);
 const clearExternalOpen = ref(false);
+const {
+  isAirCalcPage,
+  canSave,
+  canSaveAs,
+  canShare,
+  canUndo,
+  canRedo,
+  isMainDeckEdited,
+  handleSave,
+  handleSaveAs,
+  handleUndo,
+  handleRedo,
+  handleOpenShare,
+} = useDeckHeaderActions();
+
+function runMobileAction(action: () => void | Promise<void>): void {
+  mobileActionsOpen.value = false;
+  void action();
+}
 const closeAllConfirmOpen = ref(false);
 const includeExternalOnCloseAll = ref(true);
 
@@ -54,8 +81,6 @@ const closeConfirmOpen = computed({
 const normalTabs = computed<DeckRecord[]>(() =>
   saveDataStore.activeDecks.filter((d) => !(d.isUnsaved && d.isExternal)),
 );
-
-const isAirCalcPage = computed(() => route.path === '/aircalc');
 
 function isTabActive(deckId: string): boolean {
   return isAirCalcPage.value && saveDataStore.mainDeckId === deckId;
@@ -258,14 +283,14 @@ function handleDragEnd(): void {
           dropIndicator.position === 'before' ? '-left-0.5' : '-right-0.5',
         ]"
       ></span>
-      <IconFileQuestion v-if="tab.isUnsaved" class="h-3.5 w-3.5 shrink-0 text-warning" />
+      <IconFileQuestion v-if="tab.isUnsaved" class="h-3.5 w-3.5 shrink-0 text-status-warning" />
       <IconFile v-else class="h-3.5 w-3.5 shrink-0" :style="{ color: deckIconColor(tab) }" />
       <UiTooltip :text="tab.name" side="bottom">
         <span class="min-w-0 flex-1 truncate">{{ tab.name }}</span>
       </UiTooltip>
       <span
         v-if="saveDataStore.isDeckEdited(tab.id) && !tab.isUnsaved"
-        class="h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
+        class="h-1.5 w-1.5 shrink-0 rounded-full bg-status-warning"
         :title="t('UI.未保存の変更あり')"
       ></span>
       <button
@@ -305,7 +330,7 @@ function handleDragEnd(): void {
           <IconFolder v-else class="h-3.5 w-3.5 shrink-0 text-amber-400" />
           <span class="whitespace-nowrap">{{ t('Common.外部データ') }} ({{ externalTabs.length }})</span>
           <span
-            class="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded text-text-muted hover:bg-elevated hover:text-danger"
+            class="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded text-text-muted hover:bg-elevated hover:text-status-danger"
             :aria-label="t('UI.外部データを全て削除')"
             @click.stop="clearExternalOpen = true"
           >
@@ -344,7 +369,7 @@ function handleDragEnd(): void {
       </div>
 
       <div class="mt-1.5 border-t border-border-subtle pt-1.5">
-        <UiButton variant="ghost" size="xs" class="w-full justify-center text-danger" @click="clearExternalOpen = true">
+        <UiButton variant="ghost" size="xs" class="w-full justify-center text-status-danger" @click="clearExternalOpen = true">
           <IconTrashCanOutline class="h-3 w-3" />
           <span>{{ t('UI.外部データを全て削除') }}</span>
         </UiButton>
@@ -365,7 +390,7 @@ function handleDragEnd(): void {
     <UiTooltip v-if="totalTabCount > 0" :text="t('UI.全てのタブを閉じる')" side="bottom">
       <button
         type="button"
-        class="mb-1 ml-auto inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-text-muted transition-colors hover:bg-danger/15 hover:text-danger"
+        class="mb-1 ml-auto inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-text-muted transition-colors hover:bg-status-danger/15 hover:text-status-danger"
         :aria-label="t('UI.全てのタブを閉じる')"
         @click="openCloseAllConfirm"
       >
@@ -375,7 +400,7 @@ function handleDragEnd(): void {
   </div>
 
   <!-- Mobile compact tab bar trigger -->
-  <div class="sticky top-12 z-20 flex h-9 shrink-0 items-center gap-1.5 border-b border-border-subtle bg-sidebar/95 px-2 backdrop-blur-sm sm:hidden">
+  <div class="sticky top-12 z-20 flex h-9 shrink-0 items-center gap-1 border-b border-border-subtle bg-sidebar/95 px-2 backdrop-blur-sm sm:hidden">
     <button
       type="button"
       class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] text-text-primary hover:bg-subtle"
@@ -387,7 +412,73 @@ function handleDragEnd(): void {
       </span>
       <UiBadge variant="neutral" size="xs">{{ totalTabCount }}</UiBadge>
     </button>
-    <UiButton variant="ghost" size="icon" class="h-6 w-6 shrink-0" :aria-label="t('SaveData.新しい編成を作成')" @click="handleAddTab">
+    <template v-if="isAirCalcPage && saveDataStore.mainDeck">
+      <UiButton
+        variant="ghost"
+        size="icon"
+        class="relative h-7 w-7 shrink-0"
+        :aria-label="t('Common.保存')"
+        :disabled="!canSave"
+        @click="handleSave"
+      >
+        <IconContentSaveOutline class="h-4 w-4" />
+        <span
+          v-if="isMainDeckEdited"
+          class="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-status-warning"
+        ></span>
+      </UiButton>
+      <UiButton
+        variant="ghost"
+        size="icon"
+        class="h-7 w-7 shrink-0"
+        :aria-label="t('Common.共有')"
+        :disabled="!canShare"
+        @click="handleOpenShare"
+      >
+        <IconShareVariant class="h-4 w-4" />
+      </UiButton>
+      <UiPopover v-model:open="mobileActionsOpen" align="end" class="w-40 p-1">
+        <template #trigger>
+          <button
+            type="button"
+            class="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-subtle hover:text-text-primary"
+            :aria-label="t('UI.操作メニュー')"
+          >
+            <IconDotsVertical class="h-4 w-4" />
+          </button>
+        </template>
+        <div class="flex flex-col gap-0.5 text-xs">
+          <button
+            type="button"
+            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-text-primary hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="!canSaveAs"
+            @click="runMobileAction(handleSaveAs)"
+          >
+            <IconContentDuplicate class="h-3.5 w-3.5 text-text-muted" />
+            <span>{{ t('Common.別名保存') }}</span>
+          </button>
+          <button
+            type="button"
+            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-text-primary hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="!canUndo"
+            @click="runMobileAction(handleUndo)"
+          >
+            <IconUndoVariant class="h-3.5 w-3.5 text-text-muted" />
+            <span>{{ t('Common.元に戻す') }}</span>
+          </button>
+          <button
+            type="button"
+            class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-text-primary hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="!canRedo"
+            @click="runMobileAction(handleRedo)"
+          >
+            <IconRedoVariant class="h-3.5 w-3.5 text-text-muted" />
+            <span>{{ t('Common.やり直す') }}</span>
+          </button>
+        </div>
+      </UiPopover>
+    </template>
+    <UiButton variant="ghost" size="icon" class="h-7 w-7 shrink-0" :aria-label="t('SaveData.新しい編成を作成')" @click="handleAddTab">
       <IconPlus class="h-3.5 w-3.5" />
     </UiButton>
   </div>
@@ -404,7 +495,7 @@ function handleDragEnd(): void {
           v-if="totalTabCount > 0"
           variant="ghost"
           size="sm"
-          class="shrink-0 text-danger"
+          class="shrink-0 text-status-danger"
           @click="openCloseAllConfirm"
         >
           <IconCloseBoxMultipleOutline class="h-3.5 w-3.5" />
@@ -423,7 +514,7 @@ function handleDragEnd(): void {
         ]"
         @click="handleClickTab(tab, true)"
       >
-        <IconFileQuestion v-if="tab.isUnsaved" class="h-3.5 w-3.5 shrink-0 text-warning" />
+        <IconFileQuestion v-if="tab.isUnsaved" class="h-3.5 w-3.5 shrink-0 text-status-warning" />
         <IconFile v-else class="h-3.5 w-3.5 shrink-0" :style="{ color: deckIconColor(tab) }" />
         <span class="min-w-0 flex-1 truncate">{{ tab.name }}</span>
         <button
@@ -451,7 +542,7 @@ function handleDragEnd(): void {
             <IconFolder class="h-3.5 w-3.5 text-amber-400" />
             <span>{{ t('Common.外部データ') }} ({{ externalTabs.length }})</span>
           </span>
-          <UiButton variant="ghost" size="xs" class="text-danger" @click="clearExternalOpen = true">
+          <UiButton variant="ghost" size="xs" class="text-status-danger" @click="clearExternalOpen = true">
             {{ t('Common.削除') }}
           </UiButton>
         </div>
@@ -518,7 +609,7 @@ function handleDragEnd(): void {
     <div class="flex flex-col gap-2 text-xs leading-relaxed text-text-secondary">
       <template v-if="normalTabs.length > 0">
         <p>{{ t('UI.全てのタブを閉じる確認', { count: normalTabs.length }) }}</p>
-        <p v-if="unsavedOrEditedNormalCount > 0" class="text-[11px] text-warning">
+        <p v-if="unsavedOrEditedNormalCount > 0" class="text-[11px] text-status-warning">
           {{ t('UI.未保存変更タブ件数', { count: unsavedOrEditedNormalCount }) }}
         </p>
         <div v-if="externalTabs.length > 0" class="mt-1 border-t border-border-subtle pt-2">

@@ -49,12 +49,12 @@ function reloadPage(): void {
 <template>
   <div
     v-if="ui.tabSyncNotice || firstConflictDeck"
-    class="fixed right-3 bottom-14 z-40 flex w-[min(92vw,24rem)] flex-col gap-2 rounded-lg border border-warning/60 bg-surface p-3 shadow-xl"
+    class="fixed right-3 bottom-14 z-40 flex w-[min(92vw,24rem)] flex-col gap-2 rounded-lg border border-status-warning/60 bg-surface p-3 shadow-xl"
     role="status"
   >
     <div class="flex items-start justify-between gap-2 text-xs font-medium text-text-primary">
       <div class="flex items-start gap-1.5">
-        <IconSync class="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+        <IconSync class="mt-0.5 h-4 w-4 shrink-0 text-status-warning" />
         <span v-if="firstConflictDeck">
           {{ t('UI.編集中編成が別タブで更新', { name: firstConflictDeck.name }) }}
         </span>

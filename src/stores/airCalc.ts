@@ -368,6 +368,13 @@ export const useAirCalcStore = defineStore('airCalc', () => {
     }
   }
 
+  async function applyImportedManager(manager: CalcManager): Promise<void> {
+    manager.mainBattle = Math.max(0, manager.battleInfo.fleets.length - 1);
+    resetCalcManagerResults(manager);
+    replaceManager(manager);
+    await runCalculation({ recordHistory: true });
+  }
+
   async function updateAirbase(
     next: AirbaseInfo,
     options?: { recordHistory?: boolean },
@@ -583,6 +590,7 @@ export const useAirCalcStore = defineStore('airCalc', () => {
     syncMainDeck,
     runCalculation,
     runMoreSimulation,
+    applyImportedManager,
     updateAirbase,
     updateFleet,
     updateBattle,

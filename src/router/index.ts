@@ -24,6 +24,21 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/SaveDataListView.vue'),
   },
   {
+    path: '/savedata',
+    name: 'SavedDeckList',
+    component: () => import('@/views/SavedDeckListView.vue'),
+  },
+  {
+    path: '/d/:code',
+    name: 'DeckShareRedirect',
+    component: HomeView,
+  },
+  {
+    path: '/f/:code',
+    name: 'StockShareRedirect',
+    component: HomeView,
+  },
+  {
     path: '/settings',
     name: 'Settings',
     component: () => import('@/views/SettingsView.vue'),

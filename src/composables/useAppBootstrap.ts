@@ -1,7 +1,9 @@
 import { onBeforeUnmount, onMounted, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import ReleaseNoteManager from '@/classes/releaseNote';
 import { shouldShowAutoBackupPrompt } from '@/classes/saveData/backupHelper';
 import TabSync, { type TabSyncScope } from '@/classes/tabSync';
+import { captureInitialLocation, useExternalImport } from '@/composables/useExternalImport';
 import i18n, { loadKc3Translations } from '@/i18n';
 import { useAirbaseClipboardStore } from '@/stores/airbaseClipboard';
 import { useFleetClipboardStore } from '@/stores/fleetClipboard';
@@ -51,11 +53,32 @@ export function useAppBootstrap(): void {
   const stockStore = useStockStore();
   const saveDataStore = useSaveDataStore();
   const uiStore = useUiStore();
+  const route = useRoute();
+  const router = useRouter();
+
+  // 起動時に同期的にクエリ / ハッシュを退避する
+  captureInitialLocation(router);
+  const externalImport = useExternalImport(router);
 
   let unsubscribeTabSync: (() => void) | null = null;
   let unsubscribeClipboardSync: (() => void) | null = null;
   let unsubscribeFleetClipboardSync: (() => void) | null = null;
   let unsubscribeAirbaseClipboardSync: (() => void) | null = null;
+  let unregisterWindowHooks: (() => void) | null = null;
+
+  watch(
+    () => [masterStore.completed, route.name, route.params.code] as const,
+    ([completed, routeName, code]) => {
+      if (!completed || typeof code !== 'string' || !code) return;
+      if (routeName === 'DeckShareRedirect') {
+        void router.replace({ path: '/' });
+        void externalImport.loadDeckShare(code);
+      } else if (routeName === 'StockShareRedirect') {
+        void router.replace({ path: '/' });
+        void externalImport.loadStockShare(code);
+      }
+    },
+  );
 
   watch(
     () => settingStore.disabledDatabase,
@@ -70,7 +93,7 @@ export function useAppBootstrap(): void {
     const t = i18n.global.t;
     masterStore.connectShipValidation();
 
-    // 設定・セーブデータ・マスタ・KC3Kai 翻訳を並列起動
+    // 設定・セーブデータ・マスタを並列起動（KC3Kai 翻訳はバックグラウンド取得とし、起動クリティカルパスをブロックしない）
     const settingTask = settingStore.loadSetting();
     const saveDataTask = saveDataStore.loadSaveData().then(() => {
       if (saveDataStore.migratedFromLegacy) {
@@ -79,16 +102,20 @@ export function useAppBootstrap(): void {
     });
     const masterTask = masterStore.loadMasterData();
     const cellsTask = masterStore.loadCellData();
-    const translationTask = loadKc3Translations();
+    void loadKc3Translations();
 
     await settingTask;
-    await Promise.all([saveDataTask, stockStore.loadAllStocks(), masterTask, cellsTask, translationTask]);
+    await Promise.all([saveDataTask, stockStore.loadAllStocks(), masterTask, cellsTask]);
     shipClipboardStore.hydrateFromStorage();
     unsubscribeClipboardSync = shipClipboardStore.subscribeStorageSync();
     fleetClipboardStore.hydrateFromStorage();
     unsubscribeFleetClipboardSync = fleetClipboardStore.subscribeStorageSync();
     airbaseClipboardStore.hydrateFromStorage();
     unsubscribeAirbaseClipboardSync = airbaseClipboardStore.subscribeStorageSync();
+    unregisterWindowHooks = externalImport.registerWindowImportHooks();
+
+    // 起動時 URL 共有 / デッキビルダー / ハッシュフラグメントの復元
+    await externalImport.processPendingUrlImports();
 
     // 起動後 1 回だけバックアップ促進・リリースノート確認を行う
     const hasTargetData = saveDataStore.decks.length > 0
@@ -164,6 +191,10 @@ export function useAppBootstrap(): void {
     if (unsubscribeAirbaseClipboardSync) {
       unsubscribeAirbaseClipboardSync();
       unsubscribeAirbaseClipboardSync = null;
+    }
+    if (unregisterWindowHooks) {
+      unregisterWindowHooks();
+      unregisterWindowHooks = null;
     }
   });
 }

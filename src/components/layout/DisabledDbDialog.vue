@@ -14,7 +14,7 @@ const ui = useUiStore();
     :title="t('Home.本ブラウザではデータ保存機能が利用できません。')"
   >
     <div class="flex items-start gap-2.5 text-xs leading-relaxed text-text-secondary">
-      <IconAlertOutline class="mt-0.5 h-5 w-5 shrink-0 text-danger" />
+      <IconAlertOutline class="mt-0.5 h-5 w-5 shrink-0 text-status-danger" />
       <div class="flex flex-col gap-1.5">
         <p>{{ t('Home.お使いのブラウザはIndexedDB非対応のようです。') }}</p>
         <p>{{ t('Home.編成、設定、艦娘/装備を含む全データは本サイトを閉じた時点で削除されます。') }}</p>

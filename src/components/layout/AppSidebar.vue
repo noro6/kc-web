@@ -323,7 +323,7 @@ async function confirmSort(): Promise<void> {
         </UiTooltip>
         <UiTooltip :text="t('SaveData.新しいフォルダーを作成')" side="bottom">
           <UiButton variant="ghost" size="icon" class="h-6 w-6" :aria-label="t('SaveData.新しいフォルダーを作成')" @click="openCreateFolder">
-            <IconFolderPlusOutline class="h-3.5 w-3.5 text-warning" />
+            <IconFolderPlusOutline class="h-3.5 w-3.5 text-status-warning" />
           </UiButton>
         </UiTooltip>
         <UiTooltip :text="t('SaveData.フォルダーを全て閉じる')" side="bottom">
@@ -398,7 +398,7 @@ async function confirmSort(): Promise<void> {
           <UiTooltip :text="t('UI.外部データを全て削除')" side="top">
             <button
               type="button"
-              class="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-text-muted hover:bg-danger/15 hover:text-danger sm:hidden sm:group-hover:inline-flex [@media(hover:none)]:inline-flex"
+              class="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-text-muted hover:bg-status-danger/15 hover:text-status-danger sm:hidden sm:group-hover:inline-flex [@media(hover:none)]:inline-flex"
               :aria-label="t('UI.外部データを全て削除')"
               @click.stop="clearExternalOpen = true"
             >
@@ -487,7 +487,7 @@ async function confirmSort(): Promise<void> {
       <button
         v-if="!contextMenuTarget.isReadonly"
         type="button"
-        class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-danger hover:bg-danger/10"
+        class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-status-danger hover:bg-status-danger/10"
         @click="openDelete(contextMenuTarget.kind, contextMenuTarget.id)"
       >
         <IconTrashCanOutline class="h-3.5 w-3.5" />
@@ -601,7 +601,7 @@ async function confirmSort(): Promise<void> {
       <p class="rounded border border-border-subtle bg-elevated px-2.5 py-1.5 font-medium text-text-primary">
         {{ deleteTarget.name }}
       </p>
-      <p v-if="deleteTarget.kind === 'folder'" class="text-[11px] text-warning">
+      <p v-if="deleteTarget.kind === 'folder'" class="text-[11px] text-status-warning">
         ※ {{ t('SaveData.フォルダー内の全データ、フォルダーが削除されます。') }}
       </p>
     </div>

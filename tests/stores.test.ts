@@ -910,4 +910,39 @@ describe('Pinia stores (Phase 1 / Dexie v6)', () => {
     stockStore.setShipStockState([expandedStock]);
     equal(stockStore.shipStockDiff.diffs.length, 1);
   });
+
+  it('useSaveDataStore.createImportedDeck が外部データ / 展開編成を未保存ルートに作成しアクティブ化する', async () => {
+    const saveDataStore = useSaveDataStore();
+    const { db, decks } = createMemorySaveDataDb();
+    await saveDataStore.loadSaveData(db);
+
+    const extDeck = await saveDataStore.createImportedDeck({
+      name: 'URL共有編成',
+      remarks: 'URLメモ',
+      manager: '{"dummy":1}',
+      isExternal: true,
+      db,
+    });
+    equal(extDeck.folderId, null);
+    equal(extDeck.isUnsaved, true);
+    equal(extDeck.isExternal, true);
+    equal(extDeck.name, 'URL共有編成');
+    equal(extDeck.remarks, 'URLメモ');
+    equal(saveDataStore.mainDeckId, extDeck.id);
+    ok(saveDataStore.activeDeckIds.includes(extDeck.id));
+    ok(decks.has(extDeck.id));
+
+    const presetDeck = await saveDataStore.createImportedDeck({
+      name: '',
+      manager: '{"dummy":2}',
+      isExternal: false,
+      db,
+    });
+    equal(presetDeck.folderId, null);
+    equal(presetDeck.isUnsaved, true);
+    equal(presetDeck.isExternal, false);
+    equal(presetDeck.name, '外部データ');
+    equal(saveDataStore.mainDeckId, presetDeck.id);
+    ok(decks.has(presetDeck.id));
+  });
 });

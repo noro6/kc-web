@@ -69,7 +69,7 @@ function commitAdmiralLevel(): void {
           <label class="text-[11px] font-medium text-text-secondary">
             {{ t('Setting.制空計算時のシミュレーション回数') }}
           </label>
-          <p class="rounded border border-warning/40 bg-warning/10 px-2 py-1 text-[10px] leading-relaxed text-text-secondary">
+          <p class="rounded border border-status-warning/40 bg-status-warning/10 px-2 py-1 text-[10px] leading-relaxed text-text-secondary">
             {{ t('Setting.数値が大きいほど計算の精度が上がりますが、') }}{{ t('Setting.計算時のパフォーマンスが低下します。') }}
           </p>
           <div class="flex items-center gap-1.5">

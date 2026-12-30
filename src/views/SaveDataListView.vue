@@ -1,367 +1,292 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
-import IconFolderOutline from '~icons/mdi/folder-outline';
-import IconNotePlusOutline from '~icons/mdi/note-plus-outline';
-import IconFolderPlusOutline from '~icons/mdi/folder-plus-outline';
-import IconContentSaveOutline from '~icons/mdi/content-save-outline';
-import IconContentDuplicate from '~icons/mdi/content-duplicate';
-import IconTrashCanOutline from '~icons/mdi/trash-can-outline';
-import IconClose from '~icons/mdi/close';
-import IconDatabaseOutline from '~icons/mdi/database-outline';
-import { isDescendantFolder, type DeckRecord } from '@/classes/saveData/saveDataRecord';
-import FileColorPicker from '@/components/saveData/FileColorPicker.vue';
+import { useRouter } from 'vue-router';
+import IconHumanGreetingVariant from '~icons/mdi/human-greeting-variant';
+import IconLoading from '~icons/mdi/loading';
+import IconMagnify from '~icons/mdi/magnify';
+import { DIFFICULTY_LEVEL } from '@/classes/const';
+import type { UploadedPreset } from '@/classes/interfaces/uploadedPreset';
+import PresetShare from '@/classes/saveData/presetShare';
+import { serializeCalcManagerToString } from '@/classes/saveData/saveDataRecord';
+import ScrollToTopButton from '@/components/layout/ScrollToTopButton.vue';
+import PresetFleetCard from '@/components/saveData/PresetFleetCard.vue';
+import PresetSearchPanel from '@/components/saveData/PresetSearchPanel.vue';
+import {
+  buildWorldAreaGroups,
+} from '@/composables/worldPickerLogic';
+import {
+  buildPresetWorldTabs,
+  findPresetMapOption,
+} from '@/lib/presetListHelper';
+import {
+  convertPresetRecordsToUploadedPresets,
+  presetApiLevelToDifficulty,
+  presetDifficultyToApiLevel,
+} from '@/lib/shareHelper';
+import { useMasterStore } from '@/stores/master';
 import { useSaveDataStore } from '@/stores/saveData';
-import { useSettingStore } from '@/stores/setting';
 import { useStockStore } from '@/stores/stock';
 import { useUiStore } from '@/stores/ui';
-import { UiBadge, UiButton, UiCard, UiDialog, UiInput, UiSelect, UiSeparator, UiSwitch } from '@/components/ui';
+import { UiButton } from '@/components/ui';
 
-const { t, locale } = useI18n();
+const STEP = 20;
+
+const { t } = useI18n();
+const router = useRouter();
+const masterStore = useMasterStore();
 const saveDataStore = useSaveDataStore();
-const settingStore = useSettingStore();
 const stockStore = useStockStore();
 const ui = useUiStore();
 
-const draftName = ref('');
-const draftRemarks = ref('');
-const draftColor = ref('blue lighten-3');
-const newFolderName = ref('');
+const selectedArea = ref(11);
+const level = ref<number>(DIFFICULTY_LEVEL.HARD);
+const presetList = shallowRef<UploadedPreset[]>([]);
+const isLoading = ref(false);
+const hasSearched = ref(false);
+const lastMap = ref(0);
+const lastLevel = ref(0);
+const nextCursor = ref<string | null>(null);
 
-// タブ閉じ確認ダイアログ
-const closeConfirmDeck = ref<DeckRecord | null>(null);
-const disableConfirmNext = ref(false);
-const closeConfirmOpen = computed({
-  get: () => closeConfirmDeck.value !== null,
-  set: (val: boolean) => {
-    if (!val) {
-      closeConfirmDeck.value = null;
-      disableConfirmNext.value = false;
-    }
-  },
-});
-
-const currentDeck = computed(() => saveDataStore.selectedDeck ?? saveDataStore.mainDeck);
-const currentFolder = computed(() =>
-  !saveDataStore.selectedDeck && !saveDataStore.mainDeck ? saveDataStore.selectedFolder : undefined,
+const areaGroups = computed(() =>
+  buildWorldAreaGroups(masterStore.worlds, masterStore.maps),
 );
 
-const isFolderView = computed(() => !currentDeck.value && !!currentFolder.value);
-
-watch(
-  [currentDeck, currentFolder],
-  ([deck, folder]) => {
-    if (deck) {
-      draftName.value = deck.name;
-      draftRemarks.value = deck.remarks;
-      draftColor.value = deck.color || 'blue lighten-3';
-    } else if (folder) {
-      draftName.value = folder.name;
-      draftRemarks.value = '';
-      draftColor.value = folder.color || 'yellow lighten-1';
-    } else {
-      draftName.value = '';
-      draftRemarks.value = '';
-      draftColor.value = 'blue lighten-3';
-    }
-  },
-  { immediate: true },
+const worldTabs = computed(() =>
+  buildPresetWorldTabs(masterStore.worlds, masterStore.maps),
 );
 
-const folderSelectOptions = computed(() => {
-  const all = saveDataStore.getFolderOptions();
-  if (currentFolder.value) {
-    return all
-      .filter((opt) => !isDescendantFolder(saveDataStore.folders, opt.value, currentFolder.value!.id))
-      .map((opt) => ({ value: opt.value, label: opt.label.trim() }));
-  }
-  return all.map((opt) => ({ value: opt.value, label: opt.label.trim() }));
-});
+const lastMapOption = computed(() =>
+  lastMap.value > 0 ? findPresetMapOption(worldTabs.value, lastMap.value) : undefined,
+);
 
-const currentParentId = computed({
-  get: () => {
-    if (currentDeck.value) return currentDeck.value.folderId ?? '';
-    return currentFolder.value?.parentId ?? '';
-  },
-  set: (destId: string) => {
-    if (!destId) return;
-    if (currentDeck.value) {
-      void saveDataStore.moveDeck(currentDeck.value.id, destId).then((ok) => {
-        if (ok) ui.notify(t('Home.更新しました。'), 'success');
-      });
-    } else if (currentFolder.value && !currentFolder.value.isReadonly) {
-      void saveDataStore.moveFolder(currentFolder.value.id, destId).then((ok) => {
-        if (ok) ui.notify(t('Home.更新しました。'), 'success');
-      });
+const resultMapLabel = computed(() =>
+  lastMapOption.value ? `${lastMapOption.value.code} ${lastMapOption.value.name}` : '',
+);
+
+const isSameSearchCondition = computed(
+  () => lastMap.value === selectedArea.value && lastLevel.value === level.value,
+);
+
+const enabledMoreLoad = computed(
+  () => !!nextCursor.value && isSameSearchCondition.value,
+);
+
+const searchDisabled = computed(
+  () => !masterStore.completed || isLoading.value || isSameSearchCondition.value,
+);
+
+function handleUpdateSelectedArea(area: number): void {
+  if (Number.isFinite(area) && area > 0) {
+    selectedArea.value = area;
+    isLoading.value = false;
+  }
+}
+
+function handleUpdateLevel(nextLevel: number): void {
+  if (Number.isFinite(nextLevel)) {
+    level.value = nextLevel;
+    isLoading.value = false;
+  }
+}
+
+onMounted(() => {
+  if (stockStore.searchedList.length > 0) {
+    presetList.value = stockStore.searchedList;
+    nextCursor.value = stockStore.searchedNextCursor;
+    hasSearched.value = true;
+    const first = stockStore.searchedList[0];
+    if (first.map > 0) {
+      const restoredLevel = presetApiLevelToDifficulty(first.map, first.level);
+      selectedArea.value = first.map;
+      level.value = restoredLevel;
+      lastMap.value = first.map;
+      lastLevel.value = restoredLevel;
     }
-  },
+  }
 });
 
-const summaryCounts = computed(() => [
-  { labelKey: 'UI.フォルダー', count: saveDataStore.folders.length },
-  { labelKey: 'UI.編成', count: saveDataStore.decks.length },
-  { labelKey: 'Setting.在籍艦娘データ', count: stockStore.shipStock.length },
-  { labelKey: 'Setting.所持装備データ', count: stockStore.itemStock.length },
-  { labelKey: 'UI.装備プリセット', count: stockStore.itemPresets.length },
-  { labelKey: 'Setting.艦隊URL出力履歴', count: stockStore.outputHistories.length },
-  { labelKey: 'UI.任務進捗', count: stockStore.quests.length },
-]);
+async function searchPreset(): Promise<void> {
+  if (isLoading.value) return;
+  const isMoreLoad = enabledMoreLoad.value;
+  if (!isMoreLoad) {
+    presetList.value = [];
+    nextCursor.value = null;
+  }
 
-function formatDate(ts?: number): string {
-  if (!ts) return '-';
-  const lang = locale.value === 'cn' ? 'zh-CN' : locale.value;
-  return new Date(ts).toLocaleString(lang);
-}
+  isLoading.value = true;
+  hasSearched.value = true;
+  try {
+    const apiLevel = presetDifficultyToApiLevel(selectedArea.value, level.value);
+    const cursor = isMoreLoad ? nextCursor.value : null;
 
-async function handleCreateFile(): Promise<void> {
-  await saveDataStore.createNewFile(undefined, undefined, undefined, t('SaveData.新規データ'));
-  ui.notify(t('Home.新しい編成を作成しました。'), 'success');
-}
+    lastMap.value = selectedArea.value;
+    lastLevel.value = level.value;
 
-async function handleCreateFolder(): Promise<void> {
-  const name = newFolderName.value.trim() || t('SaveData.新しいフォルダー');
-  await saveDataStore.createNewFolder(name);
-  newFolderName.value = '';
-  ui.notify(t('Home.新しいフォルダーを作成しました。'), 'success');
-}
-
-async function handleSaveDetails(): Promise<void> {
-  if (currentDeck.value) {
-    const ok = await saveDataStore.updateDeckMeta(currentDeck.value.id, {
-      name: draftName.value,
-      remarks: draftRemarks.value,
-      color: draftColor.value,
+    const res = await PresetShare.search({
+      map: selectedArea.value,
+      level: apiLevel,
+      cursor,
+      limit: STEP,
     });
-    if (ok) ui.notify(t('Home.保存しました。'), 'success');
-  } else if (currentFolder.value && !currentFolder.value.isReadonly) {
-    const ok = await saveDataStore.updateFolderMeta(currentFolder.value.id, {
-      name: draftName.value,
-      color: draftColor.value,
-    });
-    if (ok) ui.notify(t('Home.保存しました。'), 'success');
+    if (!res.ok) {
+      throw new Error(`presets search failed: ${res.status}`);
+    }
+
+    const fetched = convertPresetRecordsToUploadedPresets(
+      res.data.items,
+      masterStore.items,
+      masterStore.ships,
+      masterStore.defaultEnemies,
+    );
+
+    presetList.value = isMoreLoad ? presetList.value.concat(fetched) : fetched;
+    nextCursor.value = res.data.nextCursor;
+    stockStore.setSearchedList(presetList.value, nextCursor.value);
+  } catch (error) {
+    console.error(error);
+    if (!isMoreLoad) {
+      presetList.value = [];
+      lastMap.value = 0;
+      lastLevel.value = 0;
+    }
+    ui.notify(t('UI.編成データ読み込み中にエラーが発生しました。'), 'error');
+  } finally {
+    isLoading.value = false;
   }
 }
 
-async function handleDuplicate(): Promise<void> {
-  if (!currentDeck.value) return;
-  const cloned = await saveDataStore.duplicateDeck(currentDeck.value.id);
-  if (cloned) ui.notify(t('Home.新しい編成を作成しました。'), 'success');
-}
-
-async function handleDelete(): Promise<void> {
-  if (currentDeck.value) {
-    const ok = await saveDataStore.deleteDeck(currentDeck.value.id);
-    if (ok) ui.notify(t('Home.削除が完了しました。'), 'info');
-  } else if (currentFolder.value && !currentFolder.value.isReadonly) {
-    const ok = await saveDataStore.deleteFolder(currentFolder.value.id);
-    if (ok) ui.notify(t('Home.削除が完了しました。'), 'info');
-  }
-}
-
-function requestCloseTab(deck: DeckRecord): void {
-  const needsConfirm = settingStore.setting.confirmCloseTab
-    && (saveDataStore.isDeckEdited(deck.id) || deck.isUnsaved);
-  if (needsConfirm) {
-    disableConfirmNext.value = false;
-    closeConfirmDeck.value = deck;
-    return;
-  }
-  void saveDataStore.closeActiveTab(deck.id);
-}
-
-async function confirmCloseTab(): Promise<void> {
-  const target = closeConfirmDeck.value;
-  closeConfirmDeck.value = null;
-  if (!target) return;
-  if (disableConfirmNext.value && settingStore.setting.confirmCloseTab) {
-    disableConfirmNext.value = false;
-    await settingStore.patchSetting({ confirmCloseTab: false });
-  }
-  await saveDataStore.closeActiveTab(target.id);
+async function expandPreset(preset: UploadedPreset): Promise<void> {
+  await saveDataStore.createImportedDeck({
+    name: preset.name,
+    remarks: preset.memo,
+    manager: serializeCalcManagerToString(preset.manager),
+    isExternal: false,
+  });
+  ui.notify(t('Home.編成を展開しました。'), 'success');
+  void router.push('/aircalc');
 }
 </script>
 
 <template>
-  <div class="mx-auto flex max-w-6xl flex-col gap-3 p-3 sm:p-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="flex items-center gap-2">
-        <IconFolderOutline class="h-5 w-5 text-accent" />
-        <div>
-          <h1 class="text-base font-semibold text-text-primary">{{ t('UI.保存済み編成一覧') }}</h1>
-          <p class="text-xs text-text-secondary">
-            {{ t('UI.保存済み編成一覧の説明') }}
-          </p>
-        </div>
+  <div class="mx-auto flex w-full max-w-[1360px] flex-col gap-4 px-3 py-4 sm:px-5 sm:py-5">
+    <!-- Page header -->
+    <header class="flex items-center gap-3">
+      <span class="page-header-icon inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border">
+        <IconHumanGreetingVariant class="h-5 w-5" />
+      </span>
+      <div class="min-w-0">
+        <h1 class="truncate text-lg font-semibold tracking-tight text-text-primary">
+          {{ t('Home.みんなの編成') }}
+        </h1>
+        <p class="truncate text-xs text-text-secondary">
+          {{ t('Home.他の人がアップロードした編成データを閲覧できます。') }}
+        </p>
       </div>
-      <div class="flex flex-wrap items-center gap-1.5">
-        <UiButton variant="primary" size="sm" @click="handleCreateFile">
-          <IconNotePlusOutline class="h-3.5 w-3.5" />
-          <span>{{ t('SaveData.新しい編成を作成') }}</span>
+    </header>
+
+    <!-- Search panel -->
+    <PresetSearchPanel
+      :area-groups="areaGroups"
+      :selected-area="selectedArea"
+      :level="level"
+      :disabled="!masterStore.completed"
+      :search-disabled="searchDisabled"
+      :result-count="presetList.length"
+      :has-searched="hasSearched"
+      :result-map-label="resultMapLabel"
+      :result-map-is-event="lastMapOption?.isEvent ?? false"
+      @update:selected-area="handleUpdateSelectedArea"
+      @update:level="handleUpdateLevel"
+      @search="searchPreset"
+    />
+
+    <!-- Initial loading skeleton -->
+    <div
+      v-if="isLoading && presetList.length === 0"
+      class="grid grid-cols-1 gap-3.5 xl:grid-cols-2"
+    >
+      <div
+        v-for="n in 4"
+        :key="n"
+        class="flex flex-col gap-3 rounded-xl border border-border-subtle bg-surface p-3.5 animate-pulse"
+      >
+        <div class="flex items-start justify-between gap-3 border-b border-border-subtle/70 pb-2.5">
+          <div class="flex flex-1 flex-col gap-2">
+            <div class="h-4 w-2/3 rounded bg-subtle"></div>
+            <div class="flex gap-1.5">
+              <div class="h-4 w-16 rounded bg-subtle"></div>
+              <div class="h-4 w-12 rounded bg-subtle"></div>
+              <div class="h-4 w-14 rounded bg-subtle"></div>
+            </div>
+          </div>
+          <div class="h-6 w-24 shrink-0 rounded bg-subtle"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+          <div v-for="s in 6" :key="s" class="h-12 rounded-md bg-subtle/80"></div>
+        </div>
+        <div class="h-10 rounded-lg bg-subtle/60"></div>
+      </div>
+    </div>
+
+    <!-- Results grid -->
+    <template v-else-if="presetList.length > 0">
+      <div class="grid grid-cols-1 items-start gap-3.5 xl:grid-cols-2">
+        <PresetFleetCard
+          v-for="(preset, i) in presetList"
+          :key="`${preset.id}_${i}`"
+          :preset="preset"
+          @expand="expandPreset"
+        />
+      </div>
+
+      <!-- Load more -->
+      <div v-if="enabledMoreLoad" class="flex justify-center pt-1">
+        <UiButton
+          variant="secondary"
+          size="sm"
+          class="min-w-52 justify-center"
+          :disabled="isLoading"
+          @click="searchPreset"
+        >
+          <IconLoading v-if="isLoading" class="h-4 w-4 animate-spin" />
+          <span>{{ t('Common.さらに読み込む') }}</span>
         </UiButton>
-        <div class="flex items-center gap-1">
-          <UiInput
-            v-model="newFolderName"
-            :placeholder="t('SaveData.フォルダー名')"
-            class="w-36"
-            @keydown.enter="handleCreateFolder"
-          />
-          <UiButton variant="secondary" size="sm" @click="handleCreateFolder">
-            <IconFolderPlusOutline class="h-3.5 w-3.5" />
-            <span>{{ t('Common.作成') }}</span>
-          </UiButton>
-        </div>
       </div>
+    </template>
+
+    <!-- Empty state -->
+    <div
+      v-else
+      class="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border-strong/70 bg-surface/60 px-4 py-14 text-center"
+    >
+      <span class="inline-flex h-10 w-10 items-center justify-center rounded-full bg-subtle text-text-muted">
+        <IconMagnify class="h-5 w-5" />
+      </span>
+      <p class="text-xs font-medium text-text-secondary">
+        {{ hasSearched ? t('UI.該当する編成が見つかりませんでした。') : t('UI.検索条件を選んで検索してください。') }}
+      </p>
     </div>
 
-    <div class="grid grid-cols-1 gap-3 lg:grid-cols-12">
-      <div class="flex flex-col gap-3 lg:col-span-7">
-        <UiCard :title="t('UI.開いている編成タブ')">
-          <div v-if="saveDataStore.activeDecks.length > 0" class="flex flex-wrap gap-1.5">
-            <div
-              v-for="tab in saveDataStore.activeDecks"
-              :key="tab.id"
-              :class="[
-                'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors',
-                saveDataStore.mainDeckId === tab.id
-                  ? 'border-accent bg-accent-soft text-text-primary font-medium'
-                  : 'border-border-subtle bg-elevated text-text-secondary hover:border-border-strong',
-              ]"
-            >
-              <button type="button" class="cursor-pointer truncate" @click="saveDataStore.activateDeck(tab.id)">
-                {{ tab.name }}
-              </button>
-              <button
-                type="button"
-                class="cursor-pointer rounded p-0.5 text-text-muted hover:bg-subtle hover:text-text-primary"
-                :aria-label="t('Common.閉じる')"
-                @click="requestCloseTab(tab)"
-              >
-                <IconClose class="h-3 w-3" />
-              </button>
-            </div>
-          </div>
-          <p v-else class="text-xs text-text-muted">{{ t('UI.開いている編成なし') }}</p>
-        </UiCard>
+    <!-- Disclaimer footer -->
+    <footer class="mt-4 border-t border-border-subtle pt-3 text-[11px] leading-relaxed text-text-muted">
+      <p>{{ t('Home.著作権法第32条に基づき画像を引用し、著作権は権利者様へ帰属します。権利者様側からの画像等の削除の依頼や警告には速やかに対処いたします。') }}</p>
+      <p>{{ t('Home.また、本サイトの情報、計算結果によって受けた利益・損害その他あらゆる事象については一切の責任を負いません。') }}</p>
+    </footer>
 
-        <UiCard :title="t('SaveData.情報を変更')">
-          <div v-if="currentDeck || currentFolder" class="flex flex-col gap-3">
-            <div class="flex flex-wrap items-center gap-2 text-[11px] text-text-muted">
-              <UiBadge :variant="isFolderView ? 'warning' : 'accent'" size="xs">
-                {{ isFolderView ? t('UI.フォルダー') : t('UI.編成') }}
-              </UiBadge>
-              <UiBadge :variant="settingStore.setting.enabledAutoSave ? 'as' : 'neutral'" size="xs">
-                {{ t('UI.自動保存') }}: {{ settingStore.setting.enabledAutoSave ? 'ON' : 'OFF' }}
-              </UiBadge>
-              <UiBadge v-if="currentFolder?.isReadonly" variant="neutral" size="xs">{{ t('UI.読取専用') }}</UiBadge>
-              <span>{{ t('Common.最終更新日時') }}: {{ formatDate((currentDeck ?? currentFolder)?.editedDate) }}</span>
-            </div>
-
-            <div class="flex flex-col gap-1">
-              <label class="text-xs text-text-secondary">
-                {{ isFolderView ? t('SaveData.フォルダー名') : t('SaveData.編成データ名') }}
-              </label>
-              <UiInput v-model="draftName" :disabled="!!currentFolder?.isReadonly" />
-            </div>
-
-            <div v-if="!currentFolder?.isReadonly && folderSelectOptions.length > 0" class="flex flex-col gap-1">
-              <label class="text-xs text-text-secondary">{{ t('UI.保存先フォルダー') }}</label>
-              <UiSelect
-                v-model="currentParentId"
-                :options="folderSelectOptions"
-                :placeholder="t('UI.フォルダーを選択')"
-              />
-            </div>
-
-            <div v-if="currentDeck" class="flex flex-col gap-1">
-              <label class="text-xs text-text-secondary">{{ t('SaveData.補足情報') }}</label>
-              <textarea
-                v-model="draftRemarks"
-                rows="8"
-                class="min-h-36 w-full resize-y rounded-md border border-border-subtle bg-elevated px-2.5 py-2 text-xs leading-relaxed text-text-primary placeholder:text-text-muted focus-visible:border-ring-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring-focus"
-              ></textarea>
-            </div>
-
-            <div v-if="!currentFolder?.isReadonly" class="flex flex-col gap-1.5">
-              <label class="text-xs text-text-secondary">{{ t('UI.アイコンカラー') }}</label>
-              <FileColorPicker v-model="draftColor" :kind="isFolderView ? 'folder' : 'deck'" />
-            </div>
-
-            <div class="flex flex-wrap items-center gap-1.5">
-              <UiButton
-                variant="primary"
-                size="sm"
-                :disabled="!!currentFolder?.isReadonly || !draftName.trim()"
-                @click="handleSaveDetails"
-              >
-                <IconContentSaveOutline class="h-3.5 w-3.5" />
-                <span>{{ t('Common.保存') }}</span>
-              </UiButton>
-              <UiButton v-if="currentDeck" variant="secondary" size="sm" @click="handleDuplicate">
-                <IconContentDuplicate class="h-3.5 w-3.5" />
-                <span>{{ t('SaveData.複製して開く') }}</span>
-              </UiButton>
-              <UiButton
-                variant="danger"
-                size="sm"
-                class="ml-auto"
-                :disabled="!!currentFolder?.isReadonly"
-                @click="handleDelete"
-              >
-                <IconTrashCanOutline class="h-3.5 w-3.5" />
-                <span>{{ t('Common.削除') }}</span>
-              </UiButton>
-            </div>
-          </div>
-          <p v-else class="text-xs text-text-muted">{{ t('UI.ツリー選択案内') }}</p>
-        </UiCard>
-      </div>
-
-      <div class="flex flex-col gap-3 lg:col-span-5">
-        <UiCard>
-          <template #header>
-            <div class="flex items-center gap-1.5 text-xs font-semibold text-text-primary">
-              <IconDatabaseOutline class="h-4 w-4 text-accent" />
-              <span>{{ t('UI.保存データ概要') }}</span>
-            </div>
-          </template>
-          <template #actions>
-            <UiBadge :variant="settingStore.disabledDatabase ? 'warning' : 'as'" size="xs">
-              {{ settingStore.disabledDatabase ? t('UI.保存不可') : t('UI.自動保存中') }}
-            </UiBadge>
-          </template>
-
-          <div class="grid grid-cols-1 gap-1 text-xs">
-            <div v-for="row in summaryCounts" :key="row.labelKey" class="flex items-center justify-between rounded bg-subtle/60 px-2.5 py-1.5">
-              <span class="text-text-secondary">{{ t(row.labelKey) }}</span>
-              <span class="font-medium text-text-primary tabular-nums">{{ row.count }}</span>
-            </div>
-          </div>
-
-          <UiSeparator class="my-2.5" />
-
-          <div class="flex justify-end">
-            <RouterLink
-              to="/settings"
-              class="inline-flex h-7 items-center rounded-md border border-border-subtle bg-elevated px-2.5 text-[11px] font-medium text-text-primary hover:bg-subtle"
-            >
-              {{ t('UI.設定でバックアップ管理') }}
-            </RouterLink>
-          </div>
-        </UiCard>
-      </div>
-    </div>
-
-    <UiDialog v-model:open="closeConfirmOpen" :title="t('Common.確認')">
-      <div class="flex flex-col gap-2 text-xs leading-relaxed text-text-secondary">
-        <p>{{ t('SaveData.未保存の変更内容がありますが、このまま編成タブを閉じますか？') }}</p>
-        <div class="mt-1 border-t border-border-subtle pt-2">
-          <UiSwitch v-model="disableConfirmNext" :label="t('SaveData.次回以降表示しない')" />
-        </div>
-      </div>
-      <template #footer>
-        <UiButton variant="ghost" size="sm" @click="closeConfirmOpen = false">{{ t('Common.戻る') }}</UiButton>
-        <UiButton variant="danger" size="sm" @click="confirmCloseTab">{{ t('Common.OK') }}</UiButton>
-      </template>
-    </UiDialog>
+    <ScrollToTopButton />
   </div>
 </template>
+
+<style scoped>
+.page-header-icon {
+  --page-accent: oklch(0.6 0.15 68);
+  background-color: color-mix(in oklch, var(--page-accent) 15%, transparent);
+  border-color: color-mix(in oklch, var(--page-accent) 30%, transparent);
+  color: var(--page-accent);
+}
+
+html[data-theme-mode='dark'] .page-header-icon {
+  --page-accent: oklch(0.77 0.15 72);
+}
+</style>

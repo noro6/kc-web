@@ -1,5 +1,7 @@
-import { ref } from 'vue';
+import { ref, shallowRef } from 'vue';
 import { defineStore } from 'pinia';
+import type CalcManager from '@/classes/calcManager';
+import type ShipStock from '@/classes/fleet/shipStock';
 import ReleaseNoteManager, { type ReleaseNote } from '@/classes/releaseNote';
 import type { TabSyncScope } from '@/classes/tabSync';
 
@@ -69,6 +71,13 @@ export const useUiStore = defineStore('ui', () => {
   const releaseNoteLoading = ref(false);
   const unreadReleases = ref<ReleaseNote[]>([]);
   const renameDialogState = ref<RenameDialogState | null>(null);
+  const shareDialogOpen = ref(false);
+  const urlImportLoading = ref(false);
+  const deckShareRetryCode = ref('');
+  const deckShareRetryLoading = ref(false);
+  const pendingFleetSelectManager = shallowRef<CalcManager | null>(null);
+  const pendingGlobalAreaImportShips = shallowRef<ShipStock[]>([]);
+  const globalAreaOverwriteOpen = ref(false);
 
   // Phase 1: トースト通知・他タブ同期状態
   const notifications = ref<ToastNotification[]>([]);
@@ -141,6 +150,13 @@ export const useUiStore = defineStore('ui', () => {
     releaseNoteLoading,
     unreadReleases,
     renameDialogState,
+    shareDialogOpen,
+    urlImportLoading,
+    deckShareRetryCode,
+    deckShareRetryLoading,
+    pendingFleetSelectManager,
+    pendingGlobalAreaImportShips,
+    globalAreaOverwriteOpen,
     notifications,
     tabSyncNotice,
     tabSyncDismissed,

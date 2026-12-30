@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import IconArrowTopRight from '~icons/mdi/arrow-top-right';
 import IconCogOutline from '~icons/mdi/cog-outline';
 import IconHumanGreetingVariant from '~icons/mdi/human-greeting-variant';
-import { UiBadge, UiTooltip } from '@/components/ui';
 import { useUiStore } from '@/stores/ui';
 
 const { t } = useI18n();
+const router = useRouter();
 const ui = useUiStore();
 </script>
 
@@ -32,31 +33,25 @@ const ui = useUiStore();
       <IconArrowTopRight class="secondary-arrow h-4 w-4 shrink-0 text-text-muted transition-all duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
     </button>
 
-    <!-- Everyone's Fleets (5 cols, fixed amber accent, mock) -->
-    <UiTooltip side="bottom" class="max-w-xs" :text="t('Home.他の人がアップロードした編成データを閲覧できます。')">
-      <div class="h-full md:col-span-5">
-        <button
-          type="button"
-          disabled
-          class="secondary-card tile-amber flex h-full w-full cursor-not-allowed items-center gap-3.5 rounded-2xl border border-border-subtle bg-surface px-4 py-3.5 text-left"
-        >
-          <span class="secondary-icon inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border">
-            <IconHumanGreetingVariant class="h-4.5 w-4.5" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <h2 class="truncate text-sm font-semibold tracking-tight text-text-primary">
-              {{ t('Home.みんなの編成') }}
-            </h2>
-            <p class="mt-0.5 truncate text-[11.5px] text-text-secondary">
-              {{ t('Home.他の人がアップロードした編成データを閲覧できます。') }}
-            </p>
-          </div>
-          <UiBadge variant="neutral" size="xs" class="shrink-0">
-            {{ t('UI.移行準備中') }}
-          </UiBadge>
-        </button>
+    <!-- Everyone's Fleets (5 cols, fixed amber accent) -->
+    <button
+      type="button"
+      class="secondary-card tile-amber group flex h-full w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-border-subtle bg-surface px-4 py-3.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-app md:col-span-5"
+      @click="router.push('/list')"
+    >
+      <span class="secondary-icon inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border">
+        <IconHumanGreetingVariant class="h-4.5 w-4.5" />
+      </span>
+      <div class="min-w-0 flex-1">
+        <h2 class="truncate text-sm font-semibold tracking-tight text-text-primary">
+          {{ t('Home.みんなの編成') }}
+        </h2>
+        <p class="mt-0.5 truncate text-[11.5px] text-text-secondary">
+          {{ t('Home.他の人がアップロードした編成データを閲覧できます。') }}
+        </p>
       </div>
-    </UiTooltip>
+      <IconArrowTopRight class="secondary-arrow h-4 w-4 shrink-0 text-text-muted transition-all duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+    </button>
   </section>
 </template>
 

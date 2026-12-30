@@ -32,7 +32,7 @@
 - `npm test`: `src/classes/` 計算・互換・純粋ロジックの回帰テスト（`tsx --test tests/*.test.ts`）
 - `npm run typecheck`: テンプレート含む完全型検査（`vue-tsc --noEmit`）
 - `npm run lint`: ESLint 確認（`eslint .`・自動修正なし。修正時は `npm run lint:fix`）
-- `npm run test:e2e`: Playwright コアスモーク E2E（`e2e/`、外部 API モック済み）
+- `npm run test:e2e`: Playwright コアスモーク E2E（`e2e/`、外部 API モック済み。Windows での子プロセス残留ハング防止のため `scripts/run-e2e.mjs` 経由で Vite を起動・停止するので、直接 `npx playwright test` ではなく本コマンドを使う）
 
 ---
 
@@ -100,7 +100,7 @@
 
 ## 6. ロードマップと現在進捗
 
-- **現在ステータス**: `Phase 3 実装完了（オーナー OK ゲート 3 待ち）`
+- **現在ステータス**: `Phase 4 進行中（Step 4-1 完了・Step 4-2 着手待ち）`
 
 ### Phase 0：基盤構築 ＋ 10 テーマ PoC（完了・承認済み）
 - [x] `_legacy/` 退避、Vite 6 / Vue 3 / TS 5 / Pinia / Router / i18n / Tailwind v4 / Reka UI / ESLint 9 構築、`shipValidation.ts` DI 化、10 テーマトークン・基本 UI プリミティブ・PoC 画面とゲート 0 承認
@@ -114,22 +114,23 @@
 - [x] `v-dialog` 多用箇所の整理（クリップボード・装備プリセットを Drawer トレイ化済み。残るピッカー・詳細計算系ダイアログは現状維持でゲート 2 判定）
 - [x] **【オーナー OK ゲート 2】**
 
-### Phase 3：艦隊管理・データ分析・鎮守府カルテ（実装完了・ゲート待ち）
+### Phase 3：艦隊管理・データ分析・鎮守府カルテ（完了・承認済み）
 - [x] `@tanstack/vue-table` v9 ベースの共通データテーブル（`UiDataTable`）実装
 - [x] `chart.js` v4 + `vue-chartjs` v5 へのグラフ基盤刷新（`src/components/charts/`）
 - [x] `/manager` シェル・反映/共有タブ・装備管理タブ（`ItemManagerTab`）移植、ホーム画面導線有効化
 - [x] 旧 `Ships.vue` 一式（一覧・艦隊分析・分析・ステータス上昇・比較・札管理・艦娘編集）および `ShipImportDiff.vue`（成長の記録）を責務 3 分離で移植（札管理の画像出力は `captureElement` 対応）
 - [x] 旧 `FleetStatics.vue`・`AdmiralCarteTab.vue`・各種統計タブ（`ShipAnalysisTab`, `ItemAnalysisTab`, `SlotExpansionView` 等）の分割移植（カルテ画像出力は `captureElement` 対応）
-- [ ] **【オーナー OK ゲート 3】**
+- [x] **【オーナー OK ゲート 3】**
 
-### Phase 4：共有機能・その他ツール・最終検証・クリーンアップ（未着手）
-- [ ] みんなの編成（`/list`）・URL 共有（`/d/:code`, `/f/:code`）・`ExtraCalculator` 移植
-- [ ] ヘッダー多目的入力欄の読込処理移植（現状は欄のみ仮置き。①デッキビルダー形式編成 ②在籍艦娘 JSON ③所持装備 JSON の順で判定し、`?predeck=` / `#import:` 取り込みも同経路で接続。既存資産: `Convert.loadDeckBuilder`、`externalImportHelper.ts`、設定 `importAllDeck` / `importFleetName`）
+### Phase 4：共有機能・その他ツール・最終検証・クリーンアップ（進行中）
+- [x] みんなの編成（`/list`）・URL 共有（`/d/:code`, `/f/:code`, `?data=`/`?d=`/`?stockid=`）・編成共有/アップロード UI 移植
+- [ ] `ExtraCalculator`（`/extra`）移植
+- [x] ヘッダー多目的入力欄の読込処理移植（①デッキビルダー形式編成 ②在籍艦娘 JSON ③所持装備 JSON、`?predeck=` / `#import:` / `window.load*` 接続、艦隊選択・札上書き確認ダイアログ対応）
 - [ ] `/savedata` 編成整理専用画面（Box / エクスプローラー風）の設計・実装（本来の `/list`＝みんなの編成と役割分離）
 - [ ] 好きな艦娘（推し艦・秘書艦）設定の追加（既存 `bookmarkedShipIds` とは分離）と背景表示・設定プレビュー連動
 - [ ] トップ画面（`/`）の未移行メニュー有効化および v1→v2 データ引き継ぎ本実装・互換検証
 - [ ] 既存ブラウザデータ（IndexedDB / 設定 / バックアップ JSON / URL 共有）引き継ぎ検証
-- [ ] モバイル表示検証・Playwright 回帰テスト拡充（最小スモーク基盤は Phase 2 で導入済み）
+- [ ] モバイル表示検証（幅 640px 未満の保存・別名保存・共有・元に戻す・やり直す導線の配置・操作性確認を含む）・Playwright 回帰テスト拡充（最小スモーク基盤は Phase 2 で導入済み）
 - [ ] `_legacy/` 削除・`AGENTS.md` および `docs/agent/*.md` の Vue 3 向け最終更新
 - [ ] **【オーナー OK ゲート 4（リリース判定）】**
 

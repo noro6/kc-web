@@ -170,7 +170,7 @@ function handleClick(): void {
   } else {
     store.activateDeck(props.nodeId);
     emit('deck-selected');
-    if (route.path !== '/aircalc' && route.path !== '/list') {
+    if (route.path !== '/aircalc' && route.path !== '/savedata') {
       void router.push('/aircalc');
     }
   }
@@ -331,10 +331,10 @@ onBeforeUnmount(() => {
 
       <span class="min-w-0 flex-1 truncate text-[11px]">{{ displayName }}</span>
 
-      <span v-if="isEdited" class="h-1.5 w-1.5 shrink-0 rounded-full bg-warning" :title="t('UI.未保存の変更あり')"></span>
+      <span v-if="isEdited" class="h-1.5 w-1.5 shrink-0 rounded-full bg-status-warning" :title="t('UI.未保存の変更あり')"></span>
       <span
         v-else-if="props.kind === 'deck' && deck?.isUnsaved"
-        class="shrink-0 rounded bg-warning/20 px-1 text-[9px] font-medium text-warning"
+        class="shrink-0 rounded bg-status-warning/20 px-1 text-[9px] font-medium text-status-warning"
       >
         {{ t('UI.未保存') }}
       </span>
@@ -384,7 +384,7 @@ onBeforeUnmount(() => {
         <UiTooltip v-if="!isReadonly" :text="t('Common.削除')" side="top">
           <button
             type="button"
-            class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-text-muted hover:bg-danger/15 hover:text-danger"
+            class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-text-muted hover:bg-status-danger/15 hover:text-status-danger"
             :aria-label="t('Common.削除')"
             @click="emit('delete', props.kind, props.nodeId)"
           >
@@ -445,7 +445,7 @@ onBeforeUnmount(() => {
             <button
               v-if="!isReadonly"
               type="button"
-              class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-danger hover:bg-danger/10"
+              class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-status-danger hover:bg-status-danger/10"
               @click="runMenuAction(() => emit('delete', props.kind, props.nodeId))"
             >
               <IconTrashCanOutline class="h-3.5 w-3.5" />

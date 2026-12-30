@@ -36,6 +36,7 @@ export const useStockStore = defineStore('stock', () => {
   const quests = shallowRef<Quest[]>([]);
   const checkedExpeditionWorlds = ref<number[]>([]);
   const searchedList = shallowRef<UploadedPreset[]>([]);
+  const searchedNextCursor = ref<string | null>(null);
   const stockLoadCompleted = ref(false);
 
   const existsTempStock = computed(
@@ -269,8 +270,9 @@ export const useStockStore = defineStore('stock', () => {
     checkedExpeditionWorlds.value = values;
   }
 
-  function setSearchedList(values: UploadedPreset[]): void {
+  function setSearchedList(values: UploadedPreset[], nextCursor: string | null = null): void {
     searchedList.value = values;
+    searchedNextCursor.value = nextCursor;
   }
 
   return {
@@ -288,6 +290,7 @@ export const useStockStore = defineStore('stock', () => {
     quests,
     checkedExpeditionWorlds,
     searchedList,
+    searchedNextCursor,
     stockLoadCompleted,
     existsTempStock,
     setShipStockState,

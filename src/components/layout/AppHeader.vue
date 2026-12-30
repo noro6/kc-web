@@ -7,14 +7,16 @@ import IconCloseCircle from '~icons/mdi/close-circle';
 import IconCogOutline from '~icons/mdi/cog-outline';
 import IconContentSaveOutline from '~icons/mdi/content-save-outline';
 import IconContentDuplicate from '~icons/mdi/content-duplicate';
+import IconShareVariant from '~icons/mdi/share-variant';
+import IconSend from '~icons/mdi/send';
 import IconUndoVariant from '~icons/mdi/undo-variant';
 import IconRedoVariant from '~icons/mdi/redo-variant';
 import IconDatabaseCog from '~icons/mdi/database-cog';
 import IconGiftOpen from '~icons/mdi/gift-open';
 import IconGithub from '~icons/mdi/github';
-import { useAirCalcStore } from '@/stores/airCalc';
+import { useDeckHeaderActions } from '@/composables/useDeckHeaderActions';
+import { useExternalImport } from '@/composables/useExternalImport';
 import { useMasterStore } from '@/stores/master';
-import { useSaveDataStore } from '@/stores/saveData';
 import { useUiStore } from '@/stores/ui';
 import { UiBadge, UiButton, UiTooltip } from '@/components/ui';
 
@@ -25,14 +27,28 @@ const emit = defineEmits<{
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
-const airCalcStore = useAirCalcStore();
 const masterStore = useMasterStore();
-const saveDataStore = useSaveDataStore();
 const ui = useUiStore();
+const externalImport = useExternalImport(router);
+const {
+  canSave,
+  canSaveAs,
+  canShare,
+  canUndo,
+  canRedo,
+  isMainDeckEdited,
+  mainDeckName,
+  handleSave,
+  handleSaveAs,
+  handleUndo,
+  handleRedo,
+  handleOpenShare,
+} = useDeckHeaderActions();
 
 const multipurposeText = ref('');
+const multipurposeLoading = ref(false);
+const multipurposeHasError = ref(false);
 
-const isAirCalcPage = computed(() => route.path === '/aircalc');
 const isManagerPage = computed(() => route.path === '/manager');
 const isExtraPage = computed(() => route.path === '/extra');
 const multipurposePlaceholder = computed(
@@ -44,45 +60,41 @@ function goTo(path: string): void {
   void router.push(path);
 }
 
-async function handleSave(): Promise<void> {
-  if (!isAirCalcPage.value) return;
-  const mainDeck = saveDataStore.mainDeck;
-  if (!mainDeck) return;
-  if (mainDeck.isUnsaved) {
-    ui.renameDialogState = { mode: 'save', deckId: mainDeck.id };
-    return;
+async function handleSubmitMultipurpose(): Promise<void> {
+  const raw = multipurposeText.value.trim();
+  if (!raw || multipurposeLoading.value) return;
+  if (!masterStore.completed) return;
+
+  multipurposeLoading.value = true;
+  multipurposeHasError.value = false;
+  try {
+    const result = await externalImport.importMultipurposeText(raw);
+    if (result === 'failed') {
+      multipurposeHasError.value = true;
+    } else {
+      multipurposeText.value = '';
+    }
+  } finally {
+    multipurposeLoading.value = false;
   }
-  const saved = await saveDataStore.saveCurrentDeck();
-  if (saved) {
-    ui.notify(t('Home.保存しました。'), 'success');
+}
+
+function handleMultipurposeInput(): void {
+  if (multipurposeHasError.value) {
+    multipurposeHasError.value = false;
   }
-}
-
-function handleSaveAs(): void {
-  if (!isAirCalcPage.value) return;
-  const mainDeck = saveDataStore.mainDeck;
-  if (!mainDeck || mainDeck.isUnsaved) return;
-  ui.renameDialogState = { mode: 'save-as', deckId: mainDeck.id };
-}
-
-async function handleUndo(): Promise<void> {
-  if (!isAirCalcPage.value || !saveDataStore.canUndo) return;
-  await airCalcStore.undo();
-}
-
-async function handleRedo(): Promise<void> {
-  if (!isAirCalcPage.value || !saveDataStore.canRedo) return;
-  await airCalcStore.redo();
 }
 
 function handleMultipurposeKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Enter') {
+  if (event.key === 'Enter' && !event.isComposing) {
     event.preventDefault();
+    void handleSubmitMultipurpose();
   }
 }
 
 function clearMultipurposeText(): void {
   multipurposeText.value = '';
+  multipurposeHasError.value = false;
 }
 </script>
 
@@ -122,17 +134,17 @@ function clearMultipurposeText(): void {
     </div>
 
     <div class="hidden shrink-0 items-center gap-0.5 sm:flex">
-      <UiTooltip :text="isAirCalcPage && saveDataStore.mainDeck ? `${t('Common.保存')}: ${saveDataStore.mainDeck.name}` : t('Common.保存')" side="bottom">
+      <UiTooltip :text="canSave && mainDeckName ? `${t('Common.保存')}: ${mainDeckName}` : t('Common.保存')" side="bottom">
         <UiButton
           variant="ghost"
           size="sm"
           class="hidden md:inline-flex"
-          :disabled="!isAirCalcPage || !saveDataStore.mainDeck"
+          :disabled="!canSave"
           @click="handleSave"
         >
           <IconContentSaveOutline class="h-3.5 w-3.5" />
           <span>{{ t('Common.保存') }}</span>
-          <span v-if="isAirCalcPage && saveDataStore.isMainDeckEdited" class="h-1.5 w-1.5 rounded-full bg-warning"></span>
+          <span v-if="isMainDeckEdited" class="h-1.5 w-1.5 rounded-full bg-status-warning"></span>
         </UiButton>
       </UiTooltip>
       <UiTooltip :text="t('Common.保存')" side="bottom">
@@ -141,7 +153,7 @@ function clearMultipurposeText(): void {
           size="icon"
           class="md:hidden"
           :aria-label="t('Common.保存')"
-          :disabled="!isAirCalcPage || !saveDataStore.mainDeck"
+          :disabled="!canSave"
           @click="handleSave"
         >
           <IconContentSaveOutline class="h-4 w-4" />
@@ -153,7 +165,7 @@ function clearMultipurposeText(): void {
           variant="ghost"
           size="sm"
           class="hidden lg:inline-flex"
-          :disabled="!isAirCalcPage || !saveDataStore.mainDeck || saveDataStore.mainDeck.isUnsaved"
+          :disabled="!canSaveAs"
           @click="handleSaveAs"
         >
           <IconContentDuplicate class="h-3.5 w-3.5" />
@@ -166,10 +178,35 @@ function clearMultipurposeText(): void {
           size="icon"
           class="lg:hidden"
           :aria-label="t('Common.別名保存')"
-          :disabled="!isAirCalcPage || !saveDataStore.mainDeck || saveDataStore.mainDeck.isUnsaved"
+          :disabled="!canSaveAs"
           @click="handleSaveAs"
         >
           <IconContentDuplicate class="h-4 w-4" />
+        </UiButton>
+      </UiTooltip>
+
+      <UiTooltip :text="t('Common.共有')" side="bottom">
+        <UiButton
+          variant="ghost"
+          size="sm"
+          class="hidden lg:inline-flex"
+          :disabled="!canShare"
+          @click="handleOpenShare"
+        >
+          <IconShareVariant class="h-3.5 w-3.5" />
+          <span>{{ t('Common.共有') }}</span>
+        </UiButton>
+      </UiTooltip>
+      <UiTooltip :text="t('Common.共有')" side="bottom">
+        <UiButton
+          variant="ghost"
+          size="icon"
+          class="lg:hidden"
+          :aria-label="t('Common.共有')"
+          :disabled="!canShare"
+          @click="handleOpenShare"
+        >
+          <IconShareVariant class="h-4 w-4" />
         </UiButton>
       </UiTooltip>
 
@@ -178,7 +215,7 @@ function clearMultipurposeText(): void {
           variant="ghost"
           size="icon"
           :aria-label="t('Common.元に戻す')"
-          :disabled="!isAirCalcPage || !saveDataStore.canUndo"
+          :disabled="!canUndo"
           @click="handleUndo"
         >
           <IconUndoVariant class="h-4 w-4" />
@@ -189,7 +226,7 @@ function clearMultipurposeText(): void {
           variant="ghost"
           size="icon"
           :aria-label="t('Common.やり直す')"
-          :disabled="!isAirCalcPage || !saveDataStore.canRedo"
+          :disabled="!canRedo"
           @click="handleRedo"
         >
           <IconRedoVariant class="h-4 w-4" />
@@ -203,20 +240,41 @@ function clearMultipurposeText(): void {
         v-model="multipurposeText"
         rows="1"
         spellcheck="false"
-        class="block h-7 w-full resize-none overflow-hidden rounded-md border border-border-strong bg-elevated py-1 pr-7 pl-2.5 text-xs leading-5 text-text-primary placeholder:truncate placeholder:text-text-muted transition-colors focus-visible:border-ring-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring-focus"
+        :class="[
+          'block h-7 w-full resize-none overflow-hidden rounded-md border bg-elevated py-1 pl-2.5 text-xs leading-5 text-text-primary placeholder:truncate placeholder:text-text-muted transition-colors focus-visible:outline-none focus-visible:ring-1',
+          multipurposeText ? 'pr-12' : 'pr-3',
+          multipurposeHasError
+            ? 'border-status-danger focus-visible:border-status-danger focus-visible:ring-status-danger'
+            : 'border-border-strong focus-visible:border-ring-focus focus-visible:ring-ring-focus',
+        ]"
         :placeholder="multipurposePlaceholder"
         :aria-label="t('Home.デッキビルダー形式データ')"
+        :aria-invalid="multipurposeHasError ? 'true' : undefined"
+        @input="handleMultipurposeInput"
         @keydown="handleMultipurposeKeydown"
       ></textarea>
-      <button
+      <div
         v-if="multipurposeText"
-        type="button"
-        class="absolute top-1/2 right-1 inline-flex h-5 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-text-muted transition-colors hover:bg-subtle hover:text-text-primary"
-        :aria-label="t('Common.リセット')"
-        @click="clearMultipurposeText"
+        class="absolute top-1/2 right-1 flex -translate-y-1/2 items-center gap-0.5"
       >
-        <IconCloseCircle class="h-3.5 w-3.5" />
-      </button>
+        <button
+          type="button"
+          class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-text-muted transition-colors hover:bg-subtle hover:text-text-primary"
+          :aria-label="t('Common.リセット')"
+          @click="clearMultipurposeText"
+        >
+          <IconCloseCircle class="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-accent transition-colors hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="multipurposeLoading || !masterStore.completed"
+          :aria-label="t('UI.読み込み')"
+          @click="handleSubmitMultipurpose"
+        >
+          <IconSend class="h-3.5 w-3.5" />
+        </button>
+      </div>
     </div>
 
     <UiBadge v-if="!masterStore.completed && masterStore.loading" variant="info" size="xs" class="hidden shrink-0 lg:inline-flex">

@@ -44,7 +44,7 @@ export const kc3TranslationState = reactive({
 export type JsonFetcher = (url: string) => Promise<Record<string, string>>;
 
 const defaultJsonFetcher: JsonFetcher = async (url: string) => {
-  const res = await axios.get<Record<string, string>>(url);
+  const res = await axios.get<Record<string, string>>(url, { timeout: 10000 });
   return res.data;
 };
 

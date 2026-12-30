@@ -560,6 +560,41 @@ export const useSaveDataStore = defineStore('saveData', () => {
     return deck;
   }
 
+  async function createImportedDeck(params: {
+    name: string;
+    remarks?: string;
+    manager: string;
+    isExternal: boolean;
+    color?: string;
+    db?: SaveDataDbLike;
+  }): Promise<DeckRecord> {
+    const rootDecks = getChildDecks(null);
+    const nextOrder = rootDecks.length ? Math.max(...rootDecks.map((d) => d.order)) + 10 : 0;
+
+    const deck: DeckRecord = {
+      id: generateSaveDataId(),
+      folderId: null,
+      name: params.name.trim() || '外部データ',
+      remarks: params.remarks ?? '',
+      manager: params.manager,
+      color: params.color ?? 'blue lighten-3',
+      order: nextOrder,
+      isUnsaved: true,
+      isExternal: params.isExternal,
+      editedDate: Date.now(),
+    };
+
+    decks.value = [...decks.value, deck];
+    activateDeck(deck.id);
+
+    const wrote = await runDbWrite(params.db, async (targetDb) => {
+      await targetDb.decks.put(toPlainRecord(deck));
+    });
+    if (wrote) TabSync.notify('decks', { targetId: deck.id, action: 'upsert' });
+
+    return deck;
+  }
+
   async function createNewFolder(
     name: string,
     parentFolderId?: string | null,
@@ -1374,6 +1409,7 @@ export const useSaveDataStore = defineStore('saveData', () => {
     closeAllActiveTabs,
     createNewFile,
     createUnsavedDeck,
+    createImportedDeck,
     createNewFolder,
     updateFolderMeta,
     renameFolder,

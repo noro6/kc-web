@@ -631,6 +631,12 @@ export default {
       'これ以上上昇しません': 'No further increase possible',
       'Lv99を除外': 'Exclude Lv.99',
       '先頭へ戻る': 'Back to top',
+      '編成データ読み込み中にエラーが発生しました。': 'An error occurred while loading fleet data.',
+      '検索条件を選んで検索してください。': 'Select search filters and click Search.',
+      '該当する編成が見つかりませんでした。': 'No matching fleets were found.',
+      '計算画面で開く': 'Open in simulator',
+      '共有データを読み込み中': 'Loading shared data',
+      '読み込み': 'Load',
     },
     Setting: {
       '表示・外観': 'Display & Appearance',
@@ -919,6 +925,10 @@ export default {
       '海域、難易度の指定が正しいか、アップロード前に今一度確認してください。': 'Please check once again before uploading to ensure that the world and difficulty level are specified correctly.',
       '原則、アップロードした編成をあとから編集・削除することはできません。': 'In principle, uploaded data cannot be edited or deleted later.',
       'どうしても削除したい場合、編成名や投稿者、出撃海域、更新日時や編成の特徴など、削除対象が特定できる情報を添えてご連絡ください。': 'If you must delete a message, please contact us with information that identifies the subject of the deletion, such as the title name, poster, world, update date and time, and organization characteristics.',
+      '編成名は必須です。': 'Fleet name is required.',
+      '1～100文字以内で入力してください。': 'Please enter 1 to 100 characters.',
+      '補足情報は必須です。': 'Remarks are required.',
+      '0～20文字以内で入力してください。': 'Please enter 0 to 20 characters.',
     },
     Airbase: {
       '基地航空隊': 'Land-Based Air Squadron',
