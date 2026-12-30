@@ -30,7 +30,7 @@ export default defineConfig(({ command, mode }) => {
       sourcemap: true,
     },
     server: {
-      port: 5173,
+      port: 8080,
     },
   };
 });

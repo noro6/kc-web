@@ -29,12 +29,14 @@ interface Props {
   batchMax?: number;
   usedItems?: Item[];
   catalogMode?: boolean;
+  defaultStockOnly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   batchMax: 0,
   usedItems: undefined,
   catalogMode: false,
+  defaultStockOnly: false,
 });
 
 const emit = defineEmits<{
@@ -84,6 +86,7 @@ watch(
       batchMax: props.batchMax,
       usedItems: props.usedItems,
       catalogMode: props.catalogMode,
+      defaultStockOnly: props.defaultStockOnly,
     });
   },
   { immediate: true },
@@ -123,6 +126,11 @@ function handleSelectEntry(entry: ItemPickerEntry, event: MouseEvent): void {
 
   if (picker.isBatchMode.value) {
     picker.toggleBatchItem(entry);
+    return;
+  }
+
+  if (props.catalogMode) {
+    finalizeEquip(entry);
     return;
   }
 

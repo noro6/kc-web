@@ -1062,7 +1062,7 @@ function diagnoseAdmiralTitles(params: {
       id: 'lv99_elite',
       key: '称号_Lv99止め精鋭',
       reasonKey: '称号理由_Lv99止め精鋭',
-      reasonParams: { count: lv99ExactCount },
+      reasonParams: { count: lv99ExactCount, married: marriageTotal, rate: lv99ExactRate.toFixed(1) },
       icon: 'mdi-star-circle',
       color: 'amber darken-3',
     });

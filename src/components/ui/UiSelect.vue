@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import {
   SelectContent,
   SelectGroup,
@@ -15,6 +16,7 @@ import {
 } from 'reka-ui';
 import IconCheck from '~icons/mdi/check';
 import IconChevronDown from '~icons/mdi/chevron-down';
+import IconClose from '~icons/mdi/close';
 import { cn } from '@/lib/utils';
 
 export interface SelectOption {
@@ -33,7 +35,10 @@ interface Props {
   options?: SelectOption[];
   groups?: SelectOptionGroup[];
   placeholder?: string;
+  ariaLabel?: string;
   disabled?: boolean;
+  clearable?: boolean;
+  clearAriaLabel?: string;
   class?: string;
   contentClass?: string;
 }
@@ -42,7 +47,10 @@ const props = withDefaults(defineProps<Props>(), {
   options: () => [],
   groups: undefined,
   placeholder: '選択してください',
+  ariaLabel: undefined,
   disabled: false,
+  clearable: false,
+  clearAriaLabel: 'クリア',
   class: '',
   contentClass: '',
 });
@@ -50,23 +58,42 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
   'update:modelValue': [value: string];
 }>();
+
+const showClear = computed(() => props.clearable && !props.disabled && props.modelValue !== '');
 </script>
 
 <template>
   <SelectRoot
-    :model-value="props.modelValue"
+    :model-value="props.modelValue || undefined"
     :disabled="props.disabled"
-    @update:model-value="(val) => emit('update:modelValue', String(val))"
+    @update:model-value="(val) => emit('update:modelValue', val == null ? '' : String(val))"
   >
-    <SelectTrigger
-      :class="cn(
-        'inline-flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-border-subtle bg-elevated px-2.5 text-xs text-text-primary transition-colors hover:border-border-strong focus-visible:border-ring-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring-focus disabled:cursor-not-allowed disabled:opacity-50',
-        props.class,
-      )"
-    >
-      <SelectValue :placeholder="props.placeholder" class="truncate" />
-      <IconChevronDown class="h-3.5 w-3.5 shrink-0 text-text-muted" />
-    </SelectTrigger>
+    <div :class="props.clearable ? 'relative w-full' : 'contents'">
+      <SelectTrigger
+        :aria-label="props.ariaLabel"
+        :class="cn(
+          'inline-flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-border-subtle bg-elevated px-2.5 text-xs text-text-primary transition-colors hover:border-border-strong focus-visible:border-ring-focus focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring-focus disabled:cursor-not-allowed disabled:opacity-50',
+          props.class,
+        )"
+      >
+        <SelectValue
+          :placeholder="props.placeholder"
+          :class="cn('truncate data-[placeholder]:text-text-muted', showClear && 'pr-5')"
+        />
+        <IconChevronDown class="h-3.5 w-3.5 shrink-0 text-text-muted" />
+      </SelectTrigger>
+      <button
+        v-if="showClear"
+        type="button"
+        :aria-label="props.clearAriaLabel"
+        :title="props.clearAriaLabel"
+        class="absolute top-1/2 right-6 inline-flex h-4 w-4 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-text-muted transition-colors hover:bg-subtle hover:text-text-primary"
+        @pointerdown.stop
+        @click.stop="emit('update:modelValue', '')"
+      >
+        <IconClose class="h-3.5 w-3.5" />
+      </button>
+    </div>
     <SelectPortal>
       <SelectContent
         position="popper"

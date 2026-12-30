@@ -20,6 +20,7 @@ export interface UiDataTableColumnMeta {
   headerClass?: string;
   cellClass?: string;
   width?: string;
+  getCellStyle?: (row: unknown) => Record<string, string> | undefined;
 }
 
 export const uiDataTableFeatures = tableFeatures({

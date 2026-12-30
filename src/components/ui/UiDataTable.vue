@@ -12,6 +12,8 @@ import {
 } from '@tanstack/vue-table';
 import IconArrowDown from '~icons/mdi/arrow-down';
 import IconArrowUp from '~icons/mdi/arrow-up';
+import IconChevronDoubleLeft from '~icons/mdi/chevron-double-left';
+import IconChevronDoubleRight from '~icons/mdi/chevron-double-right';
 import IconChevronLeft from '~icons/mdi/chevron-left';
 import IconChevronRight from '~icons/mdi/chevron-right';
 import IconUnfoldMoreHorizontal from '~icons/mdi/unfold-more-horizontal';
@@ -32,6 +34,7 @@ interface Props {
   resetPageKey?: string | number;
   pageSize?: number;
   pageSizeOptions?: number[];
+  showFirstLastPage?: boolean;
   maxHeight?: string;
   virtualized?: boolean;
   estimatedRowHeight?: number;
@@ -49,6 +52,7 @@ const props = withDefaults(defineProps<Props>(), {
   resetPageKey: undefined,
   pageSize: 0,
   pageSizeOptions: () => [25, 50, 100],
+  showFirstLastPage: false,
   maxHeight: '',
   virtualized: false,
   estimatedRowHeight: 36,
@@ -111,7 +115,7 @@ const activeSorting = computed<SortingState>(() =>
 );
 
 const activePagination = computed<PaginationState>(() => {
-  if (!isPaginated.value) {
+  if (!isPaginated.value || internalPageSize.value <= 0) {
     return {
       pageIndex: 0,
       pageSize: Math.max(props.data.length, 1),
@@ -150,7 +154,7 @@ const table = useTable({
     internalPageIndex.value = 0;
   },
   onPaginationChange: (updater) => {
-    if (!isPaginated.value) return;
+    if (!isPaginated.value || internalPageSize.value <= 0) return;
     const next = resolveUpdater(updater, activePagination.value);
     internalPageIndex.value = next.pageIndex;
     internalPageSize.value = next.pageSize;
@@ -204,6 +208,9 @@ const visibleColumnCount = computed(() =>
 const pageRangeText = computed(() => {
   const total = totalFilteredRows.value;
   if (total === 0) return '0 / 0';
+  if (internalPageSize.value <= 0) {
+    return `1–${total.toLocaleString()} / ${total.toLocaleString()}`;
+  }
   const start = internalPageIndex.value * internalPageSize.value + 1;
   const end = Math.min(total, start + rows.value.length - 1);
   return `${start.toLocaleString()}–${end.toLocaleString()} / ${total.toLocaleString()}`;
@@ -221,7 +228,7 @@ function alignClass(align?: 'left' | 'center' | 'right'): string {
 
 function handlePageSizeSelect(event: Event): void {
   const value = Number((event.target as HTMLSelectElement).value);
-  if (Number.isFinite(value) && value > 0) {
+  if (Number.isFinite(value) && (value > 0 || value === -1)) {
     internalPageSize.value = value;
     internalPageIndex.value = 0;
   }
@@ -328,6 +335,7 @@ function nextPage(): void {
               <td
                 v-for="cell in row.getAllCells()"
                 :key="cell.id"
+                :style="getMeta(cell.column.columnDef.meta).getCellStyle?.(row.original)"
                 :class="cn(
                   props.compact ? 'px-2.5 py-1.5' : 'px-3 py-2',
                   alignClass(getMeta(cell.column.columnDef.meta).align),
@@ -360,12 +368,23 @@ function nextPage(): void {
             @change="handlePageSizeSelect"
           >
             <option v-for="size in props.pageSizeOptions" :key="size" :value="size">
-              {{ size }} / page
+              {{ size <= 0 ? t('UI.全件表示') : `${size} / page` }}
             </option>
           </select>
         </div>
 
         <div class="flex items-center gap-1">
+          <UiButton
+            v-if="props.showFirstLastPage"
+            variant="outline"
+            size="icon"
+            class="h-6 w-6"
+            :aria-label="t('UI.最初のページ')"
+            :disabled="internalPageIndex <= 0"
+            @click="internalPageIndex = 0"
+          >
+            <IconChevronDoubleLeft class="h-3.5 w-3.5" />
+          </UiButton>
           <UiButton
             variant="outline"
             size="icon"
@@ -386,6 +405,17 @@ function nextPage(): void {
             @click="nextPage"
           >
             <IconChevronRight class="h-3.5 w-3.5" />
+          </UiButton>
+          <UiButton
+            v-if="props.showFirstLastPage"
+            variant="outline"
+            size="icon"
+            class="h-6 w-6"
+            :aria-label="t('UI.最後のページ')"
+            :disabled="internalPageIndex + 1 >= pageCount"
+            @click="internalPageIndex = pageCount - 1"
+          >
+            <IconChevronDoubleRight class="h-3.5 w-3.5" />
           </UiButton>
         </div>
       </slot>

@@ -17,6 +17,8 @@ interface Props {
   description?: string;
   hideHeader?: boolean;
   alignTop?: boolean;
+  /** true の場合、外側クリックと Esc では閉じない（閉じるボタンは有効） */
+  persistent?: boolean;
   bodyClass?: string;
   class?: string;
 }
@@ -26,6 +28,7 @@ const props = withDefaults(defineProps<Props>(), {
   description: '',
   hideHeader: false,
   alignTop: false,
+  persistent: false,
   bodyClass: '',
   class: '',
 });
@@ -34,6 +37,10 @@ const emit = defineEmits<{
   'update:open': [value: boolean];
   openAutoFocus: [event: Event];
 }>();
+
+function preventDismiss(event: Event): void {
+  if (props.persistent) event.preventDefault();
+}
 </script>
 
 <template>
@@ -52,6 +59,8 @@ const emit = defineEmits<{
             props.class,
           )"
           @open-auto-focus="(event) => emit('openAutoFocus', event)"
+          @escape-key-down="preventDismiss"
+          @interact-outside="preventDismiss"
         >
           <header
             v-if="!props.hideHeader"

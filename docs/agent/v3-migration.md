@@ -100,7 +100,7 @@
 
 ## 6. ロードマップと現在進捗
 
-- **現在ステータス**: `Phase 3 進行中（Step 3-2：艦娘管理タブ一式・成長の記録ダイアログ完了、残りは統計タブ）`
+- **現在ステータス**: `Phase 3 実装完了（オーナー OK ゲート 3 待ち）`
 
 ### Phase 0：基盤構築 ＋ 10 テーマ PoC（完了・承認済み）
 - [x] `_legacy/` 退避、Vite 6 / Vue 3 / TS 5 / Pinia / Router / i18n / Tailwind v4 / Reka UI / ESLint 9 構築、`shipValidation.ts` DI 化、10 テーマトークン・基本 UI プリミティブ・PoC 画面とゲート 0 承認
@@ -114,12 +114,12 @@
 - [x] `v-dialog` 多用箇所の整理（クリップボード・装備プリセットを Drawer トレイ化済み。残るピッカー・詳細計算系ダイアログは現状維持でゲート 2 判定）
 - [x] **【オーナー OK ゲート 2】**
 
-### Phase 3：艦隊管理・データ分析・鎮守府カルテ（進行中）
+### Phase 3：艦隊管理・データ分析・鎮守府カルテ（実装完了・ゲート待ち）
 - [x] `@tanstack/vue-table` v9 ベースの共通データテーブル（`UiDataTable`）実装
 - [x] `chart.js` v4 + `vue-chartjs` v5 へのグラフ基盤刷新（`src/components/charts/`）
 - [x] `/manager` シェル・反映/共有タブ・装備管理タブ（`ItemManagerTab`）移植、ホーム画面導線有効化
 - [x] 旧 `Ships.vue` 一式（一覧・艦隊分析・分析・ステータス上昇・比較・札管理・艦娘編集）および `ShipImportDiff.vue`（成長の記録）を責務 3 分離で移植（札管理の画像出力は `captureElement` 対応）
-- [ ] 旧 `FleetStatics.vue`・`AdmiralCarteTab.vue`・各種統計タブ（`ShipAnalysisTab`, `ItemAnalysisTab`, `SlotExpansionView` 等）の分割移植（カルテ画像出力含む）
+- [x] 旧 `FleetStatics.vue`・`AdmiralCarteTab.vue`・各種統計タブ（`ShipAnalysisTab`, `ItemAnalysisTab`, `SlotExpansionView` 等）の分割移植（カルテ画像出力は `captureElement` 対応）
 - [ ] **【オーナー OK ゲート 3】**
 
 ### Phase 4：共有機能・その他ツール・最終検証・クリーンアップ（未着手）

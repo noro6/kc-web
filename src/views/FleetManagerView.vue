@@ -12,6 +12,7 @@ import ManagerImportTab from '@/components/manager/ManagerImportTab.vue';
 import ManagerShareTab from '@/components/manager/ManagerShareTab.vue';
 import ShareWarningConfirmDialog from '@/components/manager/ShareWarningConfirmDialog.vue';
 import ShipManagerTab from '@/components/manager/ShipManagerTab.vue';
+import FleetStaticsTab from '@/components/manager/statics/FleetStaticsTab.vue';
 import { useManagerShare } from '@/composables/useManagerShare';
 import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
@@ -32,6 +33,7 @@ const stockStore = useStockStore();
 const manager = useManagerShare();
 
 const activeTab = ref<'ships' | 'items' | 'areas' | 'import' | 'share' | 'statics'>('ships');
+const staticsActivated = ref(false);
 const initializedEmptyCheck = ref(false);
 const showGuideByDefault = ref(false);
 
@@ -53,6 +55,7 @@ function handleGoToGuideStep(step: number): void {
 
 watch(activeTab, (tab) => {
   if (tab === 'statics') {
+    staticsActivated.value = true;
     markFeatureNoticeSeen();
   }
 });
@@ -165,10 +168,9 @@ onMounted(() => {
         <ManagerShareTab :manager="manager" />
       </UiTabsContent>
 
-      <UiTabsContent value="statics">
-        <UiCard class="p-6 text-center text-sm text-text-secondary">
-          {{ t('UI.統計分析準備案内') }}
-        </UiCard>
+      <!-- 取得済みの集計結果を保持するため、一度開いたら破棄しない -->
+      <UiTabsContent value="statics" force-mount>
+        <FleetStaticsTab v-if="staticsActivated" />
       </UiTabsContent>
     </UiTabs>
 

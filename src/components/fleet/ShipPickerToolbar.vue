@@ -20,8 +20,6 @@ import { useMasterStore } from '@/stores/master';
 import { UiButton, UiInput, UiSelect, UiSwitch, type SelectOption } from '@/components/ui';
 import ShipFilterActiveChips from './ShipFilterActiveChips.vue';
 
-const SORT_NONE_VALUE = '__none__';
-
 interface Props {
   keyword: string;
   uniqueIdSearch: string;
@@ -75,15 +73,12 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const masterStore = useMasterStore();
 
-const sortOptions = computed<SelectOption[]>(() => [
-  { value: SORT_NONE_VALUE, label: t('Common.リセット') },
-  ...SHIP_PICKER_SORT_KEYS.map((k) => ({
+const sortOptions = computed<SelectOption[]>(() =>
+  SHIP_PICKER_SORT_KEYS.map((k) => ({
     value: k.value,
     label: t(`Common.${k.text}`),
   })),
-]);
-
-const sortSelectValue = computed(() => props.sortKey || SORT_NONE_VALUE);
+);
 
 const isFinalOnly = computed(() => (
   !props.shipFilter.includeInitial
@@ -104,10 +99,6 @@ const areaMode = computed<'all' | 'has' | 'none'>(() => {
   if (props.shipFilter.hasNotAreaOnly) return 'none';
   return 'all';
 });
-
-function onSortChange(val: string): void {
-  emit('update:sortKey', val === SORT_NONE_VALUE ? '' : val);
-}
 </script>
 
 <template>
@@ -148,11 +139,13 @@ function onSortChange(val: string): void {
       <div class="ml-auto hidden items-center gap-2 sm:flex">
         <div class="w-40">
           <UiSelect
-            :model-value="sortSelectValue"
+            :model-value="props.sortKey"
             :options="sortOptions"
             :placeholder="t('Common.ソート')"
+            clearable
+            :clear-aria-label="t('Common.リセット')"
             class="h-8"
-            @update:model-value="onSortChange"
+            @update:model-value="(val) => emit('update:sortKey', val)"
           />
         </div>
 
@@ -187,11 +180,13 @@ function onSortChange(val: string): void {
     <div class="flex flex-wrap items-center gap-1.5 px-3 pb-1.5">
       <div v-if="props.isMobile" class="w-32">
         <UiSelect
-          :model-value="sortSelectValue"
+          :model-value="props.sortKey"
           :options="sortOptions"
           :placeholder="t('Common.ソート')"
+          clearable
+          :clear-aria-label="t('Common.リセット')"
           class="h-7 text-[11px]"
-          @update:model-value="onSortChange"
+          @update:model-value="(val) => emit('update:sortKey', val)"
         />
       </div>
 

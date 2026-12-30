@@ -46,6 +46,8 @@ interface Props {
   disableHoverableContent?: boolean;
   delayDuration?: number;
   disabled?: boolean;
+  /** true の場合、タッチ操作ではタップで開閉する */
+  openOnTap?: boolean;
   class?: string;
 }
 
@@ -59,6 +61,7 @@ const props = withDefaults(defineProps<Props>(), {
   disableHoverableContent: undefined,
   delayDuration: undefined,
   disabled: false,
+  openOnTap: false,
   class: '',
 });
 
@@ -145,12 +148,24 @@ function handleOpenChange(open: boolean): void {
     focusTargetRect = null;
   }
 }
+const tapMode = ref(false);
+
+function handlePointerDown(e: PointerEvent): void {
+  if (!props.openOnTap) return;
+  tapMode.value = e.pointerType === 'touch';
+}
+
+function handleTapClick(): void {
+  if (!props.openOnTap || !tapMode.value || props.disabled) return;
+  isOpen.value = !isOpen.value;
+}
 </script>
 
 <template>
   <TooltipRoot
     v-model:open="isOpen"
     :disabled="props.disabled"
+    :disable-closing-trigger="tapMode || undefined"
     :disable-hoverable-content="props.disableHoverableContent"
     :delay-duration="props.delayDuration"
     @update:open="handleOpenChange"
@@ -161,6 +176,8 @@ function handleOpenChange(open: boolean): void {
       @pointerenter="handlePointerMove"
       @pointermove="handlePointerMove"
       @focus="handleFocus"
+      @pointerdown="handlePointerDown"
+      @click="handleTapClick"
     >
       <slot />
     </TooltipTrigger>

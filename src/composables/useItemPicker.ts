@@ -39,6 +39,7 @@ export interface OpenItemPickerOptions {
   batchMax?: number;
   usedItems?: Item[];
   catalogMode?: boolean;
+  defaultStockOnly?: boolean;
 }
 
 export interface EquippedLocationSummary {
@@ -168,6 +169,10 @@ export function useItemPicker() {
     state.isStockOnly = stockStore.existsTempStock
       ? true
       : (setting.value.isStockOnlyForItemList && stockStore.itemStock.length > 0);
+    if (options.defaultStockOnly) {
+      // 艦娘だけの共有データなど所持装備がない場合は全装備から選べるようにする
+      state.isStockOnly = activeItemStock.value.length > 0;
+    }
 
     const isExpand = options.slotIndex === Const.EXPAND_SLOT_INDEX;
     if (options.parent instanceof Airbase) {

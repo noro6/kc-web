@@ -690,7 +690,7 @@ describe('fleetStaticsHelper', () => {
     ok(prof.titles.every((t) => Boolean(t.id && t.reasonKey)));
   });
 
-  it('艦型推しコンプ判定は艦型平均偏差値 60 以上が境界となり、Lv99止め精鋭理由に married を含まない', () => {
+  it('艦型推しコンプ判定は艦型平均偏差値 60 以上が境界となり、Lv99止め精鋭理由に married と rate を含む', () => {
     const masters: ShipMaster[] = [
       makeShipMaster({ id: 701, name: '金剛', orig: 701, type: 8, type2: 6, ver: 0, final: 1 }),
       makeShipMaster({ id: 702, name: '比叡', orig: 702, type: 8, type2: 6, ver: 0, final: 1 }),
@@ -738,7 +738,8 @@ describe('fleetStaticsHelper', () => {
     const lv99Badge = profBelow.titles.find((t) => t.key === '称号_Lv99止め精鋭');
     ok(lv99Badge);
     equal(lv99Badge.reasonParams?.count, 84);
-    equal(lv99Badge.reasonParams?.married, undefined);
+    equal(lv99Badge.reasonParams?.married, 0);
+    equal(lv99Badge.reasonParams?.rate, '100.0');
 
     // 平均Lv89 (Lv99の偏差値=60) → 60以上なのでコンプ称号付与
     const profAtThreshold = computeAdmiralProfile(fleet, [], shipMap, origGroups, makeClassV2(89));
@@ -1974,5 +1975,44 @@ describe('fleetStaticsHelper', () => {
       mk(7, 69), // next_lv(20)+49 = 69 未達
     ];
     ok(!computeAdmiralProfile(phobiaNgFleet, [], shipMap, origGroups, v2).titles.some((t) => t.id === 'fun_remodel_phobia'));
+  });
+
+  it('Lv99止め精鋭と指輪の在庫切れの reasonParams がそれぞれ期待通りに設定される', () => {
+    const masters: ShipMaster[] = Array.from({ length: 205 }, (_, i) => makeShipMaster({
+      id: 3000 + i,
+      name: `艦${i}`,
+      orig: 3000 + i,
+      type: 2,
+      ver: 1,
+      final: 1,
+    }));
+    const shipMap = buildShipMasterMap(masters);
+    const origGroups = buildOrigShipGroups(masters);
+    const v2 = makeSampleV2();
+    const mk = (id: number, level: number): ShipStock => {
+      const s = new ShipStock();
+      s.id = id;
+      s.level = level;
+      s.exp = 1_000_000;
+      return s;
+    };
+
+    // Lv99ちょうど 200隻 + ケッコン 5隻 = 計205隻（97.6%）
+    const fleet: ShipStock[] = [
+      ...Array.from({ length: 200 }, (_, i) => mk(3000 + i, 99)),
+      ...Array.from({ length: 5 }, (_, i) => mk(3200 + i, 120)),
+    ];
+    const profile = computeAdmiralProfile(fleet, [], shipMap, origGroups, v2);
+    const elite = profile.titles.find((t) => t.id === 'lv99_elite');
+    const outOfRings = profile.titles.find((t) => t.id === 'fun_out_of_rings');
+    ok(elite);
+    equal(elite.reasonKey, '称号理由_Lv99止め精鋭');
+    equal(elite.reasonParams?.count, 200);
+    equal(elite.reasonParams?.married, 5);
+    equal(elite.reasonParams?.rate, '97.6');
+
+    ok(outOfRings);
+    equal(outOfRings.reasonKey, '称号理由_指輪の在庫切れ');
+    equal(outOfRings.reasonParams?.count, 200);
   });
 });

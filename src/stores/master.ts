@@ -25,7 +25,7 @@ const defaultMasterFetcher: MasterFetcher = async <T>(url: string) => {
 
 export const useMasterStore = defineStore('master', () => {
   /** サイトバージョン（既存値を維持） */
-  const siteVersion = ref('2.57.2');
+  const siteVersion = ref('3.0.0');
 
   const items = shallowRef<ItemMaster[]>([]);
   const ships = shallowRef<ShipMaster[]>([]);
