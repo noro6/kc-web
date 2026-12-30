@@ -32,6 +32,7 @@ const settingStore = useSettingStore();
 const stockStore = useStockStore();
 
 const editedStock = ref<number[]>(Array(11).fill(0));
+const busy = ref(false);
 
 const needTrans = computed(() => locale.value !== 'ja' && !settingStore.setting.nameIsNotTranslate);
 const itemName = computed(() => {
@@ -50,8 +51,18 @@ watch(
     while (editedStock.value.length < 11) {
       editedStock.value.push(0);
     }
+    busy.value = false;
   },
   { immediate: true },
+);
+
+watch(
+  () => (props.readOnly ? stockStore.tempItemStock : stockStore.itemStock),
+  () => {
+    if (props.open && !busy.value) {
+      emit('update:open', false);
+    }
+  },
 );
 
 function setStockAt(index: number, value: number): void {
@@ -73,27 +84,32 @@ function onFormEnter(event: KeyboardEvent): void {
 }
 
 async function commitStock(): Promise<void> {
-  if (!props.item || props.readOnly) return;
-  const itemId = props.item.id;
-  const nextNum = editedStock.value.slice(0, 11);
-  const existingIdx = stockStore.itemStock.findIndex((v) => v.id === itemId);
-  const nextList = stockStore.itemStock.slice();
+  if (!props.item || props.readOnly || busy.value) return;
+  busy.value = true;
+  try {
+    const itemId = props.item.id;
+    const nextNum = editedStock.value.slice(0, 11);
+    const existingIdx = stockStore.itemStock.findIndex((v) => v.id === itemId);
+    const nextList = stockStore.itemStock.slice();
 
-  if (existingIdx >= 0) {
-    const updated = new ItemStock(itemId);
-    updated.num = nextNum;
-    updated.isManualInput = true;
-    nextList[existingIdx] = updated;
-  } else {
-    const created = new ItemStock(itemId);
-    created.num = nextNum;
-    created.isManualInput = true;
-    nextList.push(created);
+    if (existingIdx >= 0) {
+      const updated = new ItemStock(itemId);
+      updated.num = nextNum;
+      updated.isManualInput = true;
+      nextList[existingIdx] = updated;
+    } else {
+      const created = new ItemStock(itemId);
+      created.num = nextNum;
+      created.isManualInput = true;
+      nextList.push(created);
+    }
+
+    await stockStore.updateItemStock(nextList);
+    emit('saved');
+    emit('update:open', false);
+  } finally {
+    busy.value = false;
   }
-
-  await stockStore.updateItemStock(nextList);
-  emit('saved');
-  emit('update:open', false);
 }
 </script>
 
@@ -199,7 +215,7 @@ async function commitStock(): Promise<void> {
         variant="danger"
         size="sm"
         class="mr-auto"
-        :disabled="!sumStock || props.readOnly"
+        :disabled="!sumStock || props.readOnly || busy"
         @click="clearStock"
       >
         {{ t('Database.全破棄') }}
@@ -216,7 +232,7 @@ async function commitStock(): Promise<void> {
         type="button"
         variant="primary"
         size="sm"
-        :disabled="props.readOnly"
+        :disabled="props.readOnly || busy"
         @click="commitStock"
       >
         {{ t('Common.更新') }}

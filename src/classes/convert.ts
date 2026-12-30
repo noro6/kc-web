@@ -473,6 +473,9 @@ export default class Convert {
     const itemList: ItemStock[] = [];
     for (let i = 0; i < json.length; i += 1) {
       const data = json[i];
+      if (!data || typeof data !== 'object') {
+        continue;
+      }
       if ('api_slotitem_id' in data && 'api_level' in data) {
         const id = data.api_slotitem_id;
         const remodel = Math.min(data.api_level, 10);
@@ -482,7 +485,14 @@ export default class Convert {
         } else {
           itemList.push(new ItemStock(id, remodel));
         }
-      } else if ('id' in data && 'lv' in data) {
+      } else if (
+        'id' in data
+        && 'lv' in data
+        && !('exp' in data)
+        && !('ship_id' in data)
+        && !('st' in data)
+        && !('api_ship_id' in data)
+      ) {
         const { id } = data;
         const remodel = Math.min(data.lv, 10);
         const itemStock = itemList.find((v) => v.id === id);

@@ -10,6 +10,7 @@ import {
   getMaxHpImprovement,
   normalizeDraftOnVersionChange,
   normalizeSlotsForSave,
+  resolveInitialEditVersionIndex,
 } from '../src/lib/shipStockEditHelper';
 
 function makeShip(partial: Partial<{
@@ -137,6 +138,47 @@ describe('shipStockEditHelper', () => {
     assert.deepEqual(same.slots, [14, 12, 0]);
   });
 
+  it('restores raw improvement inputs after passing through a lower-cap remodel version', () => {
+    const base = makeShip({
+      id: 1, ver: 0, orig: 1, luck: 10, max_luck: 59, hp: 30, hp2: 35, max_hp: 37, min_asw: 20, asw: 70, slots: [12, 12, 0],
+    });
+    const lowCap = makeShip({
+      id: 2, ver: 1, orig: 1, luck: 20, max_luck: 30, hp: 36, hp2: 40, max_hp: 40, min_asw: 0, asw: 0, slots: [18, 12, 6],
+    });
+
+    const step1 = normalizeDraftOnVersionChange({
+      prevMaster: base,
+      nextMaster: lowCap,
+      level: 105,
+      editLuck: 35, // +25 luck improvement
+      impHp: 2,
+      impAsw: 6,
+      rawImpLuck: 25,
+      rawImpHp: 2,
+      rawImpAsw: 6,
+      slots: [12, 12, 0],
+    });
+    assert.equal(step1.editLuck, 30); // clamped to lowCap.maxLuck
+    assert.equal(step1.impHp, 0); // clamped to 40 - 40
+    assert.equal(step1.impAsw, 0); // cannot improve ASW
+
+    const step2 = normalizeDraftOnVersionChange({
+      prevMaster: lowCap,
+      nextMaster: base,
+      level: 105,
+      editLuck: step1.editLuck,
+      impHp: step1.impHp,
+      impAsw: step1.impAsw,
+      rawImpLuck: 25,
+      rawImpHp: 2,
+      rawImpAsw: 6,
+      slots: step1.slots,
+    });
+    assert.equal(step2.editLuck, 35); // restored base(10) + 25
+    assert.equal(step2.impHp, 2); // restored 2 (cap 37 - 35)
+    assert.equal(step2.impAsw, 6); // restored 6
+  });
+
   it('preserves original EXP when level is unchanged and saves empty slots when matching master', () => {
     const master = makeShip({ id: 1, hp: 32, hp2: 37, max_hp: 38, luck: 12, max_luck: 59, slots: [18, 12, 6] });
     const original = makeStock({ id: 1, level: 105, exp: 1234567 });
@@ -214,5 +256,25 @@ describe('shipStockEditHelper', () => {
     assert.deepEqual(preview.expandedSlotDiffs, [2, 0, 0]);
     assert.equal(preview.spFireBonus, 2);
     assert.equal(preview.spAvoidBonus, 2);
+  });
+
+  it('selects bookmarked remodel version when opening an unowned ship dialog', () => {
+    const base = makeShip({ id: 10, orig: 10, ver: 0 });
+    const kai = makeShip({ id: 11, orig: 10, ver: 1 });
+    const kai2 = makeShip({ id: 12, orig: 10, ver: 2 });
+    const versions = [base, kai, kai2];
+
+    // Unowned with single remodeled bookmark
+    assert.equal(resolveInitialEditVersionIndex(versions, 10, true, [11]), 1);
+    // Unowned with multiple remodeled bookmarks picks the highest version
+    assert.equal(resolveInitialEditVersionIndex(versions, 10, true, [11, 12]), 2);
+    // Unowned with base form bookmarked keeps base form
+    assert.equal(resolveInitialEditVersionIndex(versions, 10, true, [10, 12]), 0);
+    // Unowned without matching bookmark falls back to row ship
+    assert.equal(resolveInitialEditVersionIndex(versions, 10, true, [99]), 0);
+    // Owned ship always keeps row ship even if another version is bookmarked
+    assert.equal(resolveInitialEditVersionIndex(versions, 10, false, [12]), 0);
+    // Empty versions array returns 0
+    assert.equal(resolveInitialEditVersionIndex([], 10, true, [12]), 0);
   });
 });

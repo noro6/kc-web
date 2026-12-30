@@ -4,6 +4,7 @@ import AppHeader from '@/components/layout/AppHeader.vue';
 import AppSidebar from '@/components/layout/AppSidebar.vue';
 import BackupPromptDialog from '@/components/layout/BackupPromptDialog.vue';
 import DisabledDbDialog from '@/components/layout/DisabledDbDialog.vue';
+import ReadOnlyModeBanner from '@/components/layout/ReadOnlyModeBanner.vue';
 import ReleaseNoteDialog from '@/components/layout/ReleaseNoteDialog.vue';
 import TabSyncNotice from '@/components/layout/TabSyncNotice.vue';
 import ToastContainer from '@/components/layout/ToastContainer.vue';
@@ -62,6 +63,7 @@ function handleToggleSidebar(): void {
         <div class="flex min-w-0 flex-1 flex-col">
           <SaveDataTabBar />
           <main class="min-w-0 flex-1 overflow-x-clip">
+            <ReadOnlyModeBanner />
             <RouterView />
           </main>
         </div>

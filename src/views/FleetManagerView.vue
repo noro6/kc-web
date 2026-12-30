@@ -2,7 +2,6 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import IconDatabaseCog from '~icons/mdi/database-cog';
-import IconEyeOutline from '~icons/mdi/eye-outline';
 import { FEATURE_NOTICE_ID } from '@/classes/siteSetting';
 import ScrollToTopButton from '@/components/layout/ScrollToTopButton.vue';
 import AreaManagerTab from '@/components/manager/AreaManagerTab.vue';
@@ -18,7 +17,6 @@ import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
 import { useStockStore } from '@/stores/stock';
 import {
-  UiButton,
   UiCard,
   UiTabs,
   UiTabsContent,
@@ -94,25 +92,6 @@ onMounted(() => {
           {{ t('Home.艦娘 / 装備管理') }}
         </h1>
       </div>
-    </div>
-
-    <!-- Read-only mode banner -->
-    <div
-      v-if="manager.readOnlyMode.value"
-      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-info/40 bg-status-info-soft/50 px-3 py-2 text-xs text-text-primary"
-    >
-      <div class="flex items-center gap-2">
-        <IconEyeOutline class="h-4 w-4 shrink-0 text-status-info" />
-        <span>
-          {{ t('UI.閲覧専用モード案内') }}
-          <span v-if="stockStore.tempDate" class="ml-1 text-text-secondary tabular-nums">
-            ({{ stockStore.tempDate }})
-          </span>
-        </span>
-      </div>
-      <UiButton variant="outline" size="xs" @click="manager.exitReadOnlyMode()">
-        {{ t('UI.自分のデータに戻る') }}
-      </UiButton>
     </div>
 
     <!-- Loading state -->

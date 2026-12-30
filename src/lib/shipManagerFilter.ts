@@ -741,7 +741,14 @@ export function buildShipManagerRows(
     if (!filter.visibleNoArea && stockData.area < 1) return false;
     if (stockData.area && !selectedAreaSet.has(stockData.area)) return false;
 
-    if (filter.onlyBookmarked && !bookmarkSet.has(ship.id)) return false;
+    if (filter.onlyBookmarked) {
+      if (row.count === 0) {
+        const versions = versionsByOriginalId.get(ship.originalId) ?? [ship];
+        if (!versions.some((v) => bookmarkSet.has(v.id))) return false;
+      } else if (!bookmarkSet.has(ship.id)) {
+        return false;
+      }
+    }
     if (filter.onlyMarriage && stockData.level < 100) return false;
 
     return true;

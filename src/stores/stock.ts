@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef } from 'vue';
 import { defineStore } from 'pinia';
 import EnemyMaster from '@/classes/enemy/enemyMaster';
+import Ship from '@/classes/fleet/ship';
 import ShipStock from '@/classes/fleet/shipStock';
 import ShipStockDiff from '@/classes/fleet/shipStockDiff';
 import type { UploadedPreset } from '@/classes/interfaces/uploadedPreset';
@@ -10,6 +11,7 @@ import Quest from '@/classes/quest';
 import OutputHistory from '@/classes/saveData/outputHistory';
 import TabSync, { type TabSyncScope } from '@/classes/tabSync';
 import { getKcWebDatabase, toPlainRecord, type StockDbLike } from '@/lib/database';
+import { useMasterStore } from './master';
 import { useSettingStore } from './setting';
 
 export type StockSyncScope = Extract<
@@ -47,11 +49,20 @@ export const useStockStore = defineStore('stock', () => {
 
     if (needShipStockDiff.value) {
       const diff = new ShipStockDiff();
+      const masterStore = useMasterStore();
+      const masterById = new Map(masterStore.ships.map((s) => [s.id, s]));
       const hasSlotDiff = (current: ShipStock, old: ShipStock) => {
+        const master = masterById.get(current.id);
+        if (master) {
+          const currentSlots = Ship.getSlots(current.slots, master);
+          const oldSlots = Ship.getSlots(old.slots, master);
+          return currentSlots.some((slot, index) => slot !== oldSlots[index]);
+        }
         const currentSlots = current.slots ?? [];
         const oldSlots = old.slots ?? [];
         return (
           currentSlots.length > 0
+          && oldSlots.length > 0
           && currentSlots.some((slot, index) => slot !== oldSlots[index])
         );
       };

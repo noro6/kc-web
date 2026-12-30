@@ -305,4 +305,27 @@ describe('shipManagerFilter', () => {
     assert.equal(allOffChips.find((c) => c.id === 'hpImp')?.valueText, '—');
     assert.equal(allOffChips.find((c) => c.id === 'hp4n')?.valueText, '—');
   });
+
+  it('matches unowned ship when a remodeled form is bookmarked', () => {
+    const base = makeShip({ id: 10, orig: 10, ver: 0, final: 0, name: 'TestBase' });
+    const kai2 = makeShip({ id: 11, orig: 10, ver: 2, final: 1, name: 'TestKai2' });
+    const other = makeShip({ id: 20, orig: 20, ver: 0, final: 1, name: 'Other' });
+
+    const filter = createDefaultShipManagerFilter(4);
+    filter.onlyBookmarked = true;
+
+    const result = buildShipManagerRows({
+      allShips: [base, kai2, other],
+      shipStock: [],
+      filter,
+      manualKey: 'fire',
+      bookmarkedShipIds: [11],
+      okDaihatsu: new Set(),
+      okKamisha: new Set(),
+    });
+
+    assert.equal(result.rows.length, 1);
+    assert.equal(result.rows[0].count, 0);
+    assert.equal(result.rows[0].ship.id, 10);
+  });
 });

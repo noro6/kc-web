@@ -192,6 +192,7 @@ async function handleImportShip(): Promise<void> {
     includeUnLockedShip: props.includeUnLockedShip,
     includeUnLockedItem: props.includeUnLockedItem,
     importMinLevel: props.importMinLevel,
+    expectedType: 'ship',
   });
 }
 
@@ -200,6 +201,7 @@ async function handleImportItem(): Promise<void> {
     includeUnLockedShip: props.includeUnLockedShip,
     includeUnLockedItem: props.includeUnLockedItem,
     importMinLevel: props.importMinLevel,
+    expectedType: 'item',
   });
 }
 
@@ -237,9 +239,6 @@ watch(
           currentStep.value = 7;
         }
       }, 1400);
-    } else if (currentStep.value === 4) {
-      shipInputText.value = '';
-      fireCelebration(stepperCardRef.value, 'step');
     }
   },
 );

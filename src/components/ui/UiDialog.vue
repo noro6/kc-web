@@ -41,6 +41,16 @@ const emit = defineEmits<{
 function preventDismiss(event: Event): void {
   if (props.persistent) event.preventDefault();
 }
+
+function handleInteractOutside(event: Event): void {
+  const originalTarget = (event as CustomEvent<{ originalEvent?: Event }>).detail?.originalEvent?.target
+    ?? event.target;
+  if (originalTarget instanceof Element && originalTarget.closest('[data-toast-container]')) {
+    event.preventDefault();
+    return;
+  }
+  preventDismiss(event);
+}
 </script>
 
 <template>
@@ -60,7 +70,7 @@ function preventDismiss(event: Event): void {
           )"
           @open-auto-focus="(event) => emit('openAutoFocus', event)"
           @escape-key-down="preventDismiss"
-          @interact-outside="preventDismiss"
+          @interact-outside="handleInteractOutside"
         >
           <header
             v-if="!props.hideHeader"

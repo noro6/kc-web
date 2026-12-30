@@ -34,7 +34,25 @@ function getShipName(ship: ShipMaster): string {
 watch(
   () => stockStore.shipStockDiff,
   (diff) => {
-    if (diff.diffs.length || diff.newcomers.length || diff.expulsionShips.length) {
+    if (!diff.diffs.length && !diff.newcomers.length && !diff.expulsionShips.length) {
+      return;
+    }
+    const preview = buildShipImportDiffRows({
+      allShips: masterStore.ships,
+      currentStock: stockStore.shipStock,
+      diff,
+      showNewcomers: true,
+      showDiffs: true,
+      showExpulsions: true,
+      showExpMode: false,
+      translateShipName: getShipName,
+      labels: {
+        luckImp: String(t('Database.運改修')),
+        hpImp: String(t('Database.耐久改修')),
+        aswImp: String(t('Database.対潜改修')),
+      },
+    });
+    if (preview.rows.length > 0) {
       showNewcomers.value = true;
       showDiffs.value = true;
       showExpulsions.value = true;

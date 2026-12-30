@@ -33,10 +33,16 @@ interface Props {
   minimized: boolean;
   isFocused: boolean;
   readOnly: boolean;
+  isFiltered?: boolean;
+  totalAreaCount?: number;
   getShipName: (ship: ShipMaster) => string;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  memo: undefined,
+  isFiltered: false,
+  totalAreaCount: undefined,
+});
 
 const emit = defineEmits<{
   'toggle-minimize': [];
@@ -314,7 +320,7 @@ function onCardDrop(event: DragEvent): void {
               <IconPencilOutline class="h-3 w-3" />
             </button>
             <span class="rounded-full bg-subtle px-1.5 py-0.5 text-[10px] font-semibold text-text-secondary tabular-nums">
-              {{ props.group.totalCount }}
+              {{ props.isFiltered ? `${props.group.totalCount} / ${props.totalAreaCount ?? props.group.totalCount}` : props.group.totalCount }}
             </span>
           </div>
 
@@ -349,15 +355,21 @@ function onCardDrop(event: DragEvent): void {
           <IconFullscreenExit v-if="props.isFocused" class="h-4 w-4" />
           <IconFullscreen v-else class="h-4 w-4" />
         </UiButton>
-        <UiButton
+        <span
           v-if="!props.readOnly && props.group.totalCount > 0"
-          variant="ghost"
-          size="xs"
-          class="h-7 px-1.5 text-[11px] text-text-secondary hover:text-status-danger"
-          @click="emit('request-reset-area', props.group.area)"
+          class="inline-flex"
+          :title="props.isFiltered ? String(t('UI.検索中は解散できません')) : undefined"
         >
-          {{ t('Database.解散') }}
-        </UiButton>
+          <UiButton
+            variant="ghost"
+            size="xs"
+            class="h-7 px-1.5 text-[11px] text-text-secondary hover:text-status-danger"
+            :disabled="props.isFiltered"
+            @click="emit('request-reset-area', props.group.area)"
+          >
+            {{ t('Database.解散') }}
+          </UiButton>
+        </span>
         <UiButton
           v-if="!props.isFocused"
           variant="ghost"
@@ -430,11 +442,11 @@ function onCardDrop(event: DragEvent): void {
                   <IconAirplane class="h-2.5 w-2.5" />
                   +{{ ship.expandedSlotTotal }}
                 </span>
-                <!-- Quick unassign button on hover -->
+                <!-- Quick unassign button on hover (mouse/hover devices only) -->
                 <button
                   v-if="!props.readOnly"
                   type="button"
-                  class="absolute top-0.5 right-0.5 flex h-4.5 w-4.5 cursor-pointer items-center justify-center rounded-full bg-surface/90 text-text-secondary opacity-0 shadow-xs transition-opacity hover:bg-status-danger hover:text-white group-hover/ship:opacity-100"
+                  class="pointer-events-none absolute top-0.5 right-0.5 hidden h-4.5 w-4.5 cursor-pointer items-center justify-center rounded-full bg-surface/90 text-text-secondary opacity-0 shadow-xs transition-opacity hover:bg-status-danger hover:text-white group-hover/ship:pointer-events-auto group-hover/ship:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:flex"
                   :title="String(t('Database.解除'))"
                   @mouseenter="emit('leave-ship')"
                   @click="(e: MouseEvent) => handleQuickRemove(ship, e)"

@@ -21,10 +21,15 @@ interface Props {
   hideEmptyAreas: boolean;
   minimizeAreas: ReadonlySet<number>;
   readOnly: boolean;
+  isFiltered?: boolean;
+  unfilteredCounts?: ReadonlyMap<number, number>;
   getShipName: (ship: ShipMaster) => string;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  isFiltered: false,
+  unfilteredCounts: undefined,
+});
 
 const emit = defineEmits<{
   'toggle-minimize': [area: number];
@@ -226,6 +231,8 @@ function onChipDrop(area: number, event: DragEvent): void {
         :minimized="props.minimizeAreas.has(group.area)"
         :is-focused="areaStore.viewMode === 'focus'"
         :read-only="props.readOnly"
+        :is-filtered="props.isFiltered"
+        :total-area-count="props.unfilteredCounts?.get(group.area) ?? group.totalCount"
         :get-ship-name="props.getShipName"
         @toggle-minimize="emit('toggle-minimize', group.area)"
         @toggle-focus="handleToggleFocus(group.area)"

@@ -146,8 +146,13 @@ const allBoardGroups = computed(() =>
   ),
 );
 
+const isBoardFiltered = computed(() => Boolean(boardSearchWord.value.trim()));
+const unfilteredAreaCounts = computed(() => (
+  new Map(allBoardGroups.value.map((g) => [g.area, g.totalCount]))
+));
+
 const filteredBoardGroups = computed(() => (
-  boardSearchWord.value.trim()
+  isBoardFiltered.value
     ? buildAreaBoardGroups(
       allAreaItems.value,
       maxAreas.value,
@@ -458,6 +463,12 @@ function handleKeydown(event: KeyboardEvent): void {
     return;
   }
   if (event.key === 'Escape') {
+    if (
+      event.defaultPrevented
+      || (typeof document !== 'undefined' && document.querySelector('[data-dismissable-layer]'))
+    ) {
+      return;
+    }
     if (areaStore.isDragging) {
       areaStore.endDrag();
     }
@@ -681,6 +692,8 @@ onBeforeUnmount(() => {
           :hide-empty-areas="hideEmptyAreas"
           :minimize-areas="minimizeAreas"
           :read-only="readOnly"
+          :is-filtered="isBoardFiltered"
+          :unfiltered-counts="unfilteredAreaCounts"
           :get-ship-name="getShipName"
           @toggle-minimize="toggleMinimize"
           @request-reset-area="resetAreaTarget = $event"

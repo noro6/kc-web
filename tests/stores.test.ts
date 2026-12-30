@@ -867,4 +867,47 @@ describe('Pinia stores (Phase 1 / Dexie v6)', () => {
     store.syncStockFingerprint('1:1-1', '2');
     equal(store.isDragging, false);
   });
+
+  it('useStockStore.setShipStockState は slots=[] と同一マスタ搭載数を差分なしと判定し、増設時は差分検知する', () => {
+    const masterStore = useMasterStore();
+    const stockStore = useStockStore();
+    masterStore.ships = [
+      new ShipMaster({
+        ...sampleMasterShip(9999, 2),
+        s_count: 3,
+        slots: [18, 12, 6],
+      }),
+    ];
+
+    const oldStock = new ShipStock();
+    oldStock.uniqueId = 100;
+    oldStock.id = 9999;
+    oldStock.level = 50;
+    oldStock.exp = 100000;
+    oldStock.slots = [];
+
+    const sameStock = new ShipStock();
+    sameStock.uniqueId = 100;
+    sameStock.id = 9999;
+    sameStock.level = 50;
+    sameStock.exp = 100000;
+    sameStock.slots = [18, 12, 6];
+
+    stockStore.setNeedShipStockDiff(true);
+    stockStore.setShipStockState([oldStock]);
+    stockStore.setNeedShipStockDiff(true);
+    stockStore.setShipStockState([sameStock]);
+    equal(stockStore.shipStockDiff.diffs.length, 0);
+
+    const expandedStock = new ShipStock();
+    expandedStock.uniqueId = 100;
+    expandedStock.id = 9999;
+    expandedStock.level = 50;
+    expandedStock.exp = 100000;
+    expandedStock.slots = [20, 12, 6];
+
+    stockStore.setNeedShipStockDiff(true);
+    stockStore.setShipStockState([expandedStock]);
+    equal(stockStore.shipStockDiff.diffs.length, 1);
+  });
 });

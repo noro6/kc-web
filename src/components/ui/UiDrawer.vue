@@ -34,6 +34,14 @@ const SIDE_CLASSES = {
   left: 'top-0 left-0 w-[min(92vw,26rem)] border-r ui-drawer-left',
   bottom: 'inset-x-0 max-h-[85vh] rounded-t-xl border-t ui-drawer-bottom',
 };
+
+function handleInteractOutside(event: Event): void {
+  const originalTarget = (event as CustomEvent<{ originalEvent?: Event }>).detail?.originalEvent?.target
+    ?? event.target;
+  if (originalTarget instanceof Element && originalTarget.closest('[data-toast-container]')) {
+    event.preventDefault();
+  }
+}
 </script>
 
 <template>
@@ -46,6 +54,7 @@ const SIDE_CLASSES = {
           SIDE_CLASSES[props.side],
           props.class,
         )"
+        @interact-outside="handleInteractOutside"
       >
         <header class="flex shrink-0 items-start justify-between gap-3 border-b border-border-subtle px-4 py-3">
           <div class="min-w-0">

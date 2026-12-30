@@ -22,6 +22,7 @@ import {
   computeShipEditPreview,
   getMaxHpImprovement,
   normalizeDraftOnVersionChange,
+  resolveInitialEditVersionIndex,
 } from '@/lib/shipStockEditHelper';
 import { assetUrl } from '@/lib/utils';
 import { useMasterStore } from '@/stores/master';
@@ -61,8 +62,9 @@ const versionIndex = ref(0);
 const editLuck = ref(0);
 const editSlots = ref<number[]>([]);
 const versionSlotsCache = new Map<number, number[]>();
-const initialImpHp = ref(0);
-const initialImpAsw = ref(0);
+const rawImpLuck = ref(0);
+const rawImpHp = ref(0);
+const rawImpAsw = ref(0);
 const busy = ref(false);
 const confirmDeleteOpen = ref(false);
 const heroImgStage = ref<'remodel' | 'banner'>('remodel');
@@ -143,31 +145,49 @@ watch(
       .filter((v) => v.originalId === row.ship.originalId)
       .sort((a, b) => a.version - b.version);
     versionButtons.value = versions.length ? versions : [row.ship];
-    const idx = versionButtons.value.findIndex((v) => v.id === row.ship.id);
-    versionIndex.value = idx >= 0 ? idx : 0;
+    const resolvedIdx = resolveInitialEditVersionIndex(
+      versionButtons.value,
+      row.ship.id,
+      row.count === 0,
+      settingStore.setting.bookmarkedShipIds,
+    );
+    versionIndex.value = resolvedIdx;
+    const initialMaster = versionButtons.value[resolvedIdx] ?? row.ship;
 
     const cloned = cloneDeep(row.stockData);
-    const initMaxHpImp = getMaxHpImprovement(row.ship, cloned.level);
+    const initMaxHpImp = getMaxHpImprovement(initialMaster, cloned.level);
     cloned.improvement.hp = Math.max(0, Math.min(initMaxHpImp, cloned.improvement.hp));
-    cloned.improvement.asw = canImproveAsw(row.ship)
+    cloned.improvement.asw = canImproveAsw(initialMaster)
       ? Math.max(0, Math.min(9, cloned.improvement.asw))
       : 0;
     draft.value = cloned;
     originalStock.value = row.count > 0 ? cloneDeep(row.stockData) : null;
-    initialImpHp.value = cloned.improvement.hp;
-    initialImpAsw.value = cloned.improvement.asw;
+    rawImpHp.value = cloned.improvement.hp;
+    rawImpAsw.value = cloned.improvement.asw;
     spEffectItemId.value = row.spEffectItemId;
+    const initialLuck = row.count > 0 ? row.luck : initialMaster.luck;
     editLuck.value = Math.max(
-      row.ship.luck,
-      Math.min(Math.max(row.ship.luck, row.ship.maxLuck), row.luck),
+      initialMaster.luck,
+      Math.min(Math.max(initialMaster.luck, initialMaster.maxLuck), initialLuck),
     );
-    editSlots.value = Ship.getSlots(row.stockData.slots, row.ship);
+    rawImpLuck.value = Math.max(0, editLuck.value - initialMaster.luck);
+    editSlots.value = Ship.getSlots(row.stockData.slots, initialMaster);
     versionSlotsCache.clear();
-    versionSlotsCache.set(row.ship.id, editSlots.value.slice());
+    versionSlotsCache.set(initialMaster.id, editSlots.value.slice());
     busy.value = false;
     confirmDeleteOpen.value = false;
   },
   { immediate: true },
+);
+
+watch(
+  () => (props.readOnly ? stockStore.tempShipStock : stockStore.shipStock),
+  () => {
+    if (props.open && !busy.value) {
+      confirmDeleteOpen.value = false;
+      emit('update:open', false);
+    }
+  },
 );
 
 function getShipName(ship: ShipMaster): string {
@@ -188,17 +208,15 @@ function setVersion(idx: number): void {
     editLuck: editLuck.value,
     impHp: draft.value.improvement.hp,
     impAsw: draft.value.improvement.asw,
+    rawImpLuck: rawImpLuck.value,
+    rawImpHp: rawImpHp.value,
+    rawImpAsw: rawImpAsw.value,
     slots: editSlots.value,
   });
   editLuck.value = normalized.editLuck;
   const cachedSlots = versionSlotsCache.get(nextMaster.id);
-  const returningToOriginal = Boolean(originalStock.value && nextMaster.id === originalStock.value.id);
-  draft.value.improvement.hp = returningToOriginal
-    ? Math.max(0, Math.min(getMaxHpImprovement(nextMaster, draft.value.level), initialImpHp.value))
-    : normalized.impHp;
-  draft.value.improvement.asw = returningToOriginal && canImproveAsw(nextMaster)
-    ? Math.max(0, Math.min(9, initialImpAsw.value))
-    : normalized.impAsw;
+  draft.value.improvement.hp = normalized.impHp;
+  draft.value.improvement.asw = normalized.impAsw;
   editSlots.value = cachedSlots ? cachedSlots.slice() : normalized.slots;
 }
 
@@ -207,25 +225,29 @@ function setLevel(val: number): void {
   const nextLv = Math.max(1, Math.min(Const.MAX_LEVEL, Math.round(val)));
   draft.value.level = nextLv;
   const cap = getMaxHpImprovement(selectedMaster.value, nextLv);
-  if (draft.value.improvement.hp > cap) {
-    draft.value.improvement.hp = cap;
-  }
+  draft.value.improvement.hp = Math.max(0, Math.min(cap, rawImpHp.value));
 }
 
 function setLuck(val: number): void {
   const master = selectedMaster.value;
   if (!master) return;
-  editLuck.value = Math.max(master.luck, Math.min(Math.max(master.luck, master.maxLuck), Math.round(val)));
+  const nextLuck = Math.max(master.luck, Math.min(Math.max(master.luck, master.maxLuck), Math.round(val)));
+  editLuck.value = nextLuck;
+  rawImpLuck.value = Math.max(0, nextLuck - master.luck);
 }
 
 function setHpImp(val: number): void {
   if (!draft.value) return;
-  draft.value.improvement.hp = Math.max(0, Math.min(maxHpImp.value, Math.round(val)));
+  const nextHpImp = Math.max(0, Math.min(maxHpImp.value, Math.round(val)));
+  draft.value.improvement.hp = nextHpImp;
+  rawImpHp.value = nextHpImp;
 }
 
 function setAswImp(val: number): void {
   if (!draft.value || !aswImprovable.value) return;
-  draft.value.improvement.asw = Math.max(0, Math.min(9, Math.round(val)));
+  const nextAswImp = Math.max(0, Math.min(9, Math.round(val)));
+  draft.value.improvement.asw = nextAswImp;
+  rawImpAsw.value = nextAswImp;
 }
 
 function setSlotAt(idx: number, val: number): void {

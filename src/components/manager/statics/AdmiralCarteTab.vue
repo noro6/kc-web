@@ -117,6 +117,7 @@ const selectedFlagshipOrigId = ref<number | null>(null);
 const selectedCardTitleIds = ref<string[]>([]);
 const hasCustomCardTitles = ref(false);
 const cardProudItems = ref<CardProudItemPick[]>([]);
+const hasTempProudEdits = ref(false);
 
 const profile = computed<AdmiralProfileResult>(() =>
   computeAdmiralProfile(
@@ -478,6 +479,12 @@ function persistCardProudItems(picks: CardProudItemPick[]): void {
 
 function restoreCardProudItems(): void {
   if (props.preview) return;
+  if (stockStore.existsTempStock && hasTempProudEdits.value) {
+    if (props.itemMasterMap.size) {
+      cardProudItems.value = pruneCardProudItems(cardProudItems.value);
+    }
+    return;
+  }
   const restored = normalizeCardProudItems(settingStore.setting.cardProudItems);
   if (!props.itemMasterMap.size) {
     cardProudItems.value = restored;
@@ -493,10 +500,21 @@ function restoreCardProudItems(): void {
 
 function handleUpdateProudPicks(picks: CardProudItemPick[]): void {
   cardProudItems.value = picks.slice(0, CARD_PROUD_ITEM_LIMIT);
+  if (stockStore.existsTempStock) {
+    hasTempProudEdits.value = true;
+    return;
+  }
   persistCardProudItems(cardProudItems.value);
 }
 
-watch(() => props.itemStock, restoreCardProudItems);
+watch(() => props.itemStock, () => {
+  hasTempProudEdits.value = false;
+  restoreCardProudItems();
+});
+watch(() => stockStore.existsTempStock, () => {
+  hasTempProudEdits.value = false;
+  restoreCardProudItems();
+});
 watch(() => settingStore.settingLoadCompleted, (done) => {
   if (done) restoreCardProudItems();
 });

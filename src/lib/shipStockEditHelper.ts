@@ -5,6 +5,33 @@ import type ShipMaster from '@/classes/fleet/shipMaster';
 import type ShipStock from '@/classes/fleet/shipStock';
 import { calcTaihaRate, getHpMod4Info, type HpMod4Info } from './shipDisplayHelper';
 
+export function resolveInitialEditVersionIndex(
+  versions: readonly ShipMaster[],
+  rowShipId: number,
+  isUnowned: boolean,
+  bookmarkedShipIds: readonly number[],
+): number {
+  if (!versions.length) {
+    return 0;
+  }
+  const rowIdx = versions.findIndex((v) => v.id === rowShipId);
+  const fallbackIdx = rowIdx >= 0 ? rowIdx : 0;
+
+  if (isUnowned && bookmarkedShipIds.length > 0) {
+    const bookmarkSet = new Set(bookmarkedShipIds);
+    if (rowIdx >= 0 && bookmarkSet.has(versions[rowIdx].id)) {
+      return rowIdx;
+    }
+    for (let i = versions.length - 1; i >= 0; i -= 1) {
+      if (bookmarkSet.has(versions[i].id)) {
+        return i;
+      }
+    }
+  }
+
+  return fallbackIdx;
+}
+
 export function getMaxHpImprovement(master: ShipMaster, level: number): number {
   const baseHp = level > 99 ? master.hp2 : master.hp;
   return Math.max(0, Math.min(2, master.maxHp - baseHp));
@@ -36,18 +63,36 @@ export function normalizeDraftOnVersionChange(params: {
   editLuck: number;
   impHp: number;
   impAsw: number;
+  rawImpLuck?: number;
+  rawImpHp?: number;
+  rawImpAsw?: number;
   slots: readonly number[];
 }): VersionChangeResult {
-  const { prevMaster, nextMaster, level, editLuck, impHp, impAsw, slots } = params;
-  const prevImpLuck = Math.max(0, Math.round(editLuck) - prevMaster.luck);
+  const {
+    prevMaster,
+    nextMaster,
+    level,
+    editLuck,
+    impHp,
+    impAsw,
+    rawImpLuck,
+    rawImpHp,
+    rawImpAsw,
+    slots,
+  } = params;
+  const baseImpLuck = rawImpLuck !== undefined
+    ? Math.max(0, Math.round(rawImpLuck))
+    : Math.max(0, Math.round(editLuck) - prevMaster.luck);
   const nextLuck = Math.max(
     nextMaster.luck,
-    Math.min(Math.max(nextMaster.luck, nextMaster.maxLuck), nextMaster.luck + prevImpLuck),
+    Math.min(Math.max(nextMaster.luck, nextMaster.maxLuck), nextMaster.luck + baseImpLuck),
   );
   const maxHpImp = getMaxHpImprovement(nextMaster, level);
-  const nextImpHp = Math.max(0, Math.min(maxHpImp, Math.round(impHp)));
+  const baseImpHp = rawImpHp !== undefined ? Math.max(0, Math.round(rawImpHp)) : Math.round(impHp);
+  const nextImpHp = Math.max(0, Math.min(maxHpImp, baseImpHp));
+  const baseImpAsw = rawImpAsw !== undefined ? Math.max(0, Math.round(rawImpAsw)) : Math.round(impAsw);
   const nextImpAsw = canImproveAsw(nextMaster)
-    ? Math.max(0, Math.min(9, Math.round(impAsw)))
+    ? Math.max(0, Math.min(9, baseImpAsw))
     : 0;
   const nextSlots = prevMaster.id === nextMaster.id
     ? Ship.getSlots(slots.slice(), nextMaster)

@@ -502,7 +502,7 @@ function onUnassignDrop(event: DragEvent): void {
     <!-- Virtualized ship list -->
     <div
       ref="scrollContainerRef"
-      class="min-h-[300px] flex-1 overflow-y-auto px-1.5 py-1.5 lg:min-h-0"
+      class="min-h-[220px] max-h-[60vh] flex-1 overflow-y-auto px-1.5 py-1.5 lg:min-h-0 lg:max-h-none"
     >
       <div
         v-if="!props.ships.length"

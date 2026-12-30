@@ -143,6 +143,7 @@ const table = useTable({
   features: uiDataTableFeatures,
   data: dataRef,
   columns: columnsRef,
+  autoResetPageIndex: false,
   getRowId: props.getRowId,
   state: tableState,
   onSortingChange: (updater) => {
@@ -169,6 +170,12 @@ const pageCount = computed(() => Math.max(1, table.getPageCount()));
 watch(pageCount, (nextCount) => {
   if (internalPageIndex.value >= nextCount) {
     internalPageIndex.value = Math.max(0, nextCount - 1);
+  }
+});
+
+watch([internalPageIndex, internalPageSize], () => {
+  if (scrollContainerRef.value) {
+    scrollContainerRef.value.scrollTop = 0;
   }
 });
 

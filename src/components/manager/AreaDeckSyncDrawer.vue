@@ -112,14 +112,9 @@ const fleetPreviews = computed<DeckFleetPreview[]>(() => {
   if (!selectedDeck.value) return [];
   const history = saveDataStore.deckHistories.get(selectedDeck.value.id);
   const historyManager = history && history.index >= 0 ? history.items[history.index] : undefined;
-  const activeManager = historyManager ?? (
-    selectedDeck.value.id === saveDataStore.mainDeckId
-      ? saveDataStore.calcManager
-      : undefined
-  );
   return parseDeckFleetsForAreaCheck({
     managerString: selectedDeck.value.manager,
-    activeCalcManager: activeManager,
+    activeCalcManager: historyManager,
     shipMasters: masterStore.ships,
     stocks: props.shipStock,
     targetArea: hasValidTargetArea.value ? targetArea.value : 0,

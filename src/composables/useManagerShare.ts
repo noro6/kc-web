@@ -36,6 +36,7 @@ export interface ImportStockOptions {
   includeUnLockedShip: boolean;
   includeUnLockedItem: boolean;
   importMinLevel: number;
+  expectedType?: 'ship' | 'item';
 }
 
 /**
@@ -152,10 +153,42 @@ export function useManagerShare() {
     }
 
     const minLevel = normalizeMinLevel(options.importMinLevel);
+    const expectedType = options.expectedType;
 
-    // 1. 在籍艦娘データの読み込みを試行
-    try {
-      const shipList = Convert.readShipStockJson(trimmed, !options.includeUnLockedShip, minLevel);
+    const tryParseShips = (): ShipStock[] => {
+      try {
+        return Convert.readShipStockJson(trimmed, !options.includeUnLockedShip, minLevel);
+      } catch (error) {
+        console.error(error);
+        return [];
+      }
+    };
+
+    const tryParseItems = (): ItemStock[] => {
+      try {
+        return Convert.readItemStockJson(trimmed, !options.includeUnLockedItem);
+      } catch (error) {
+        console.error(error);
+        return [];
+      }
+    };
+
+    const isShipStockPayload = (): boolean => {
+      try {
+        return Convert.readShipStockJson(trimmed, false, 1).length > 0;
+      } catch {
+        return false;
+      }
+    };
+
+    if (expectedType === 'item' && isShipStockPayload()) {
+      uiStore.notify(t('UI.反映通知_種別不一致_装備'), 'error');
+      return 'failed';
+    }
+
+    // 1. 在籍艦娘データの読み込みを試行（装備専用モード以外）
+    if (expectedType !== 'item') {
+      const shipList = tryParseShips();
       if (shipList.length > 0) {
         pendingAreaImportShips.value = [];
         await settingStore.patchSetting({
@@ -176,24 +209,27 @@ export function useManagerShare() {
         uiStore.notify(t('UI.反映通知_艦娘更新'), 'success');
         return 'ship';
       }
-    } catch (error) {
-      console.error(error);
+
+      if (expectedType === 'ship') {
+        if (tryParseItems().length > 0) {
+          uiStore.notify(t('UI.反映通知_種別不一致_艦娘'), 'error');
+        } else {
+          uiStore.notify(t('UI.反映通知_読込失敗'), 'error');
+        }
+        return 'failed';
+      }
     }
 
     // 2. 所持装備データの読み込みを試行
-    try {
-      const itemList = Convert.readItemStockJson(trimmed, !options.includeUnLockedItem);
-      if (itemList.length > 0) {
-        await settingStore.patchSetting({ isStockOnlyForItemList: true });
-        await stockStore.updateItemStock(itemList);
-        reflectedInSession.value = true;
-        itemReflectedInSession.value = true;
-        itemReflectCount.value += 1;
-        uiStore.notify(t('UI.反映通知_装備更新'), 'success');
-        return 'item';
-      }
-    } catch (error) {
-      console.error(error);
+    const itemList = tryParseItems();
+    if (itemList.length > 0) {
+      await settingStore.patchSetting({ isStockOnlyForItemList: true });
+      await stockStore.updateItemStock(itemList);
+      reflectedInSession.value = true;
+      itemReflectedInSession.value = true;
+      itemReflectCount.value += 1;
+      uiStore.notify(t('UI.反映通知_装備更新'), 'success');
+      return 'item';
     }
 
     uiStore.notify(t('UI.反映通知_読込失敗'), 'error');
