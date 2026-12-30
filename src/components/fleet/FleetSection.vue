@@ -551,163 +551,165 @@ async function captureFleet(): Promise<void> {
       </div>
     </template>
 
-    <!-- Fleet Tabs & View Switcher -->
-    <div class="mb-2 flex flex-wrap items-center gap-1 border-b border-border-subtle pb-1.5">
-      <template v-for="(_, idx) in fleetInfo.fleets" :key="idx">
-        <div
-          v-show="!isShow12 || idx !== 1"
-          :draggable="!isImageTab && idx === activeIndex"
-          class="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors"
-          :class="!isImageTab && idx === activeIndex ? 'border-accent/60 bg-accent-soft text-text-primary' : 'border-border-subtle bg-elevated/55 text-text-secondary hover:border-border-strong hover:bg-subtle hover:text-text-primary'"
-          @click="selectTab(idx)"
-          @dragstart="draggingTabIdx = idx"
-          @dragover.prevent
-          @drop.prevent="onTabDrop(idx)"
-          @dragend="draggingTabIdx = -1"
-        >
-          <span class="max-w-28 truncate">{{ fleetTabLabel(idx) }}</span>
-          <button v-if="canEditName(idx)" type="button" class="cursor-pointer opacity-60 hover:opacity-100" :title="t('Fleet.艦隊名を編集')" @click.stop="nameTarget = idx; nameDialogOpen = true">
-            <IconPencil class="h-3 w-3" />
-          </button>
-        </div>
-      </template>
+    <div class="@container/fleet-section">
+      <!-- Fleet Tabs & View Switcher -->
+      <div class="mb-2 flex flex-wrap items-center gap-1 border-b border-border-subtle pb-1.5">
+        <template v-for="(_, idx) in fleetInfo.fleets" :key="idx">
+          <div
+            v-show="!isShow12 || idx !== 1"
+            :draggable="!isImageTab && idx === activeIndex"
+            class="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors"
+            :class="!isImageTab && idx === activeIndex ? 'border-accent/60 bg-accent-soft text-text-primary' : 'border-border-subtle bg-elevated/55 text-text-secondary hover:border-border-strong hover:bg-subtle hover:text-text-primary'"
+            @click="selectTab(idx)"
+            @dragstart="draggingTabIdx = idx"
+            @dragover.prevent
+            @drop.prevent="onTabDrop(idx)"
+            @dragend="draggingTabIdx = -1"
+          >
+            <span class="max-w-28 truncate">{{ fleetTabLabel(idx) }}</span>
+            <button v-if="canEditName(idx)" type="button" class="cursor-pointer opacity-60 hover:opacity-100" :title="t('Fleet.艦隊名を編集')" @click.stop="nameTarget = idx; nameDialogOpen = true">
+              <IconPencil class="h-3 w-3" />
+            </button>
+          </div>
+        </template>
 
-      <UiButton v-if="fleetInfo.fleets.length < 28" variant="ghost" size="sm" class="h-7 px-2 text-[11px] text-text-muted" @click="addFleet">
-        <IconPlus class="h-3.5 w-3.5" />
-        <span>{{ t('Fleet.艦隊追加') }}</span>
-      </UiButton>
+        <UiButton v-if="fleetInfo.fleets.length < 28" variant="ghost" size="sm" class="h-7 px-2 text-[11px] text-text-muted" @click="addFleet">
+          <IconPlus class="h-3.5 w-3.5" />
+          <span>{{ t('Fleet.艦隊追加') }}</span>
+        </UiButton>
 
-      <div class="ml-auto flex items-center gap-1.5">
-        <div
-          v-if="!isImageTab"
-          class="hidden items-center rounded-md border border-border-subtle bg-subtle p-0.5 xl:inline-flex"
-        >
+        <div class="ml-auto flex items-center gap-1.5">
+          <div
+            v-if="!isImageTab"
+            class="hidden items-center rounded-md border border-border-subtle bg-subtle p-0.5 @[1050px]/fleet-section:inline-flex"
+          >
+            <button
+              type="button"
+              class="h-6 cursor-pointer rounded px-2 text-[11px] font-medium transition-colors"
+              :class="isShipView2Line ? 'bg-surface text-text-primary shadow-xs' : 'text-text-muted hover:text-text-primary'"
+              @click="setViewLine(true)"
+            >
+              {{ t('Fleet.x列', { number: 2 }) }}
+            </button>
+            <button
+              type="button"
+              class="h-6 cursor-pointer rounded px-2 text-[11px] font-medium transition-colors"
+              :class="!isShipView2Line ? 'bg-surface text-text-primary shadow-xs' : 'text-text-muted hover:text-text-primary'"
+              @click="setViewLine(false)"
+            >
+              {{ t('Fleet.x列', { number: 3 }) }}
+            </button>
+          </div>
+
           <button
             type="button"
-            class="h-6 cursor-pointer rounded px-2 text-[11px] font-medium transition-colors"
-            :class="isShipView2Line ? 'bg-surface text-text-primary shadow-xs' : 'text-text-muted hover:text-text-primary'"
-            @click="setViewLine(true)"
+            class="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition-colors"
+            :class="isImageTab ? 'border-accent/60 bg-accent-soft text-text-primary' : 'border-border-subtle bg-elevated/55 text-text-secondary hover:border-border-strong hover:bg-subtle hover:text-text-primary'"
+            @click="openImageTab"
           >
-            {{ t('Fleet.x列', { number: 2 }) }}
-          </button>
-          <button
-            type="button"
-            class="h-6 cursor-pointer rounded px-2 text-[11px] font-medium transition-colors"
-            :class="!isShipView2Line ? 'bg-surface text-text-primary shadow-xs' : 'text-text-muted hover:text-text-primary'"
-            @click="setViewLine(false)"
-          >
-            {{ t('Fleet.x列', { number: 3 }) }}
+            <IconImageOutline class="h-3.5 w-3.5" />
+            <span>{{ t('Fleet.画像出力') }}</span>
           </button>
         </div>
-
-        <button
-          type="button"
-          class="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition-colors"
-          :class="isImageTab ? 'border-accent/60 bg-accent-soft text-text-primary' : 'border-border-subtle bg-elevated/55 text-text-secondary hover:border-border-strong hover:bg-subtle hover:text-text-primary'"
-          @click="openImageTab"
-        >
-          <IconImageOutline class="h-3.5 w-3.5" />
-          <span>{{ t('Fleet.画像出力') }}</span>
-        </button>
       </div>
-    </div>
 
-    <!-- Warnings -->
-    <div v-if="!isImageTab && (scoutWarning.losRequired || scoutWarning.arScoreBorder)" class="mb-2 flex flex-col gap-1">
-      <div v-if="scoutWarning.losRequired" class="rounded-md border border-status-warning/60 bg-status-warning-soft px-2.5 py-1 text-[11px] text-status-warning">
-        {{ t('Fleet.索敵値が不足している可能性があります。', { LoS: scoutWarning.losRequired, num: scoutWarning.coefficient }) }}
+      <!-- Warnings -->
+      <div v-if="!isImageTab && (scoutWarning.losRequired || scoutWarning.arScoreBorder)" class="mb-2 flex flex-col gap-1">
+        <div v-if="scoutWarning.losRequired" class="rounded-md border border-status-warning/60 bg-status-warning-soft px-2.5 py-1 text-[11px] text-status-warning">
+          {{ t('Fleet.索敵値が不足している可能性があります。', { LoS: scoutWarning.losRequired, num: scoutWarning.coefficient }) }}
+        </div>
+        <div v-if="scoutWarning.arScoreBorder" class="rounded-md border border-status-info/60 bg-status-info-soft px-2.5 py-1 text-[11px] text-status-info">
+          {{ t('Fleet.航空偵察', { score: Math.floor(10 * scoutWarning.arScore) / 10, required: scoutWarning.arScoreBorder, success: scoutWarning.arScoreBorder * 2.2 }) }}
+        </div>
       </div>
-      <div v-if="scoutWarning.arScoreBorder" class="rounded-md border border-status-info/60 bg-status-info-soft px-2.5 py-1 text-[11px] text-status-info">
-        {{ t('Fleet.航空偵察', { score: Math.floor(10 * scoutWarning.arScore) / 10, required: scoutWarning.arScoreBorder, success: scoutWarning.arScoreBorder * 2.2 }) }}
+
+      <!-- Image export panel -->
+      <FleetImageExportPanel v-if="imageTabOpened" v-show="isImageTab" />
+
+      <!-- Active fleet panel(s) -->
+      <div v-if="!isImageTab" ref="captureRef" :class="capturing ? (settingStore.setting.isShipView2Line ? 'w-[54rem] bg-surface p-3' : 'w-[75rem] bg-surface p-3') : ''">
+        <template v-if="isShow12 && activeIndex === 0">
+          <!-- Combined KPI summary (rendered once at top) -->
+          <FleetInfoBar
+            v-if="fleetInfo.unionFleet && !isUnionAllEmpty"
+            class="mb-2"
+            :fleet="fleetInfo.unionFleet"
+            :index="0"
+            :is-union="true"
+            :union-fleet="fleetInfo.unionFleet"
+            :admiral-lv="fleetInfo.admiralLevel"
+            :combined-summary="true"
+            :capturing="capturing"
+            @open-detail="() => { detailTarget = { kind: 'union' }; detailOpen = true; }"
+          />
+
+          <div v-if="unionErrors[0] || spWarnings[0]" class="mb-1 flex flex-wrap items-center gap-1.5">
+            <span v-if="unionErrors[0]" class="rounded border border-status-danger/60 bg-status-danger-soft px-2 py-0.5 text-[11px] text-status-danger">{{ unionErrors[0] }}</span>
+            <span v-if="spWarnings[0]" class="rounded border border-status-warning/60 bg-status-warning-soft px-2 py-0.5 text-[11px] text-status-warning">{{ spWarningText(spWarnings[0]) }}</span>
+          </div>
+          <FleetUnitPanel
+            :fleet="fleetInfo.fleets[0]" :index="0" :is-union="true" :union-fleet="fleetInfo.unionFleet" :admiral-lv="fleetInfo.admiralLevel"
+            :hide-info-bar="true" :section-label="t('Fleet.主力艦隊')" section-tone="main" :show-unit-air-power="true" :capturing="capturing"
+            @update:fleet="(f) => updateFleetAt(0, f)" @remove-fleet="removeFleet(0)"
+            @select-ship="(si, e) => openShipPicker(0, si, e)" @open-batch-ship="openBatchShipPicker(0)"
+            @open-temp-fleet="handleOpenFleetClipboard(0)" @open-area-tag="areaTagTarget = 0; areaTagOpen = true"
+            @open-detail="() => { detailTarget = { kind: 'fleet', fleetIndex: 0 }; detailOpen = true; }"
+            @select-slot="(si, sl) => openSlotPicker(0, si, sl)" @remove-slot="(si, sl) => handleUpdateSlot(0, si, sl, new Item())"
+            @update-slot="(si, sl, it) => handleUpdateSlot(0, si, sl, it)" @open-batch-item="(si) => openBatchItemPicker(0, si)"
+            @open-auto-equip="(si) => { autoEquipTarget = [0, si]; autoEquipOpen = true; }"
+            @open-ship-clipboard="(si) => handleOpenShipClipboard(0, si)"
+            @restore-ship-clipboard="(si, s) => handleRestoreShipFromClipboard(0, si, s)"
+            @open-preset="(si) => itemPresetTrayStore.openForShip(0, si)"
+            @drop-preset="(si, preset) => itemPresetActions.deployUserPresetToShip(0, si, preset)"
+            @create-tray="(si) => updateShipAt(0, si, () => createShipTray())" @swap-ship="handleSwapShip"
+          />
+
+          <div class="my-2.5 h-px bg-border-subtle"></div>
+
+          <div v-if="unionErrors[1] || spWarnings[1]" class="mb-1 flex flex-wrap items-center gap-1.5">
+            <span v-if="unionErrors[1]" class="rounded border border-status-danger/60 bg-status-danger-soft px-2 py-0.5 text-[11px] text-status-danger">{{ unionErrors[1] }}</span>
+            <span v-if="spWarnings[1]" class="rounded border border-status-warning/60 bg-status-warning-soft px-2 py-0.5 text-[11px] text-status-warning">{{ spWarningText(spWarnings[1]) }}</span>
+          </div>
+          <FleetUnitPanel
+            :fleet="fleetInfo.fleets[1]" :index="1" :is-union="true" :union-fleet="fleetInfo.unionFleet" :admiral-lv="fleetInfo.admiralLevel"
+            :hide-info-bar="true" :section-label="t('Fleet.随伴艦隊')" section-tone="escort" :show-unit-air-power="true" :capturing="capturing"
+            @update:fleet="(f) => updateFleetAt(1, f)" @remove-fleet="removeFleet(1)"
+            @select-ship="(si, e) => openShipPicker(1, si, e)" @open-batch-ship="openBatchShipPicker(1)"
+            @open-temp-fleet="handleOpenFleetClipboard(1)" @open-area-tag="areaTagTarget = 1; areaTagOpen = true"
+            @open-detail="() => { detailTarget = { kind: 'fleet', fleetIndex: 1 }; detailOpen = true; }"
+            @select-slot="(si, sl) => openSlotPicker(1, si, sl)" @remove-slot="(si, sl) => handleUpdateSlot(1, si, sl, new Item())"
+            @update-slot="(si, sl, it) => handleUpdateSlot(1, si, sl, it)" @open-batch-item="(si) => openBatchItemPicker(1, si)"
+            @open-auto-equip="(si) => { autoEquipTarget = [1, si]; autoEquipOpen = true; }"
+            @open-ship-clipboard="(si) => handleOpenShipClipboard(1, si)"
+            @restore-ship-clipboard="(si, s) => handleRestoreShipFromClipboard(1, si, s)"
+            @open-preset="(si) => itemPresetTrayStore.openForShip(1, si)"
+            @drop-preset="(si, preset) => itemPresetActions.deployUserPresetToShip(1, si, preset)"
+            @create-tray="(si) => updateShipAt(1, si, () => createShipTray())" @swap-ship="handleSwapShip"
+          />
+        </template>
+
+        <template v-else-if="fleetInfo.fleets[activeIndex]">
+          <div v-if="unionErrors[activeIndex] || spWarnings[activeIndex]" class="mb-1 flex flex-col gap-1">
+            <div v-if="unionErrors[activeIndex]" class="rounded border border-status-danger/60 bg-status-danger-soft px-2 py-1 text-[11px] text-status-danger">{{ unionErrors[activeIndex] }}</div>
+            <div v-if="spWarnings[activeIndex]" class="rounded border border-status-warning/60 bg-status-warning-soft px-2 py-1 text-[11px] text-status-warning">{{ spWarningText(spWarnings[activeIndex]) }}</div>
+          </div>
+          <FleetUnitPanel
+            :fleet="fleetInfo.fleets[activeIndex]" :index="activeIndex" :is-union="fleetInfo.isUnion" :union-fleet="fleetInfo.unionFleet" :admiral-lv="fleetInfo.admiralLevel" :capturing="capturing"
+            @update:fleet="(f) => updateFleetAt(activeIndex, f)" @remove-fleet="removeFleet(activeIndex)"
+            @select-ship="(si, e) => openShipPicker(activeIndex, si, e)" @open-batch-ship="openBatchShipPicker(activeIndex)"
+            @open-temp-fleet="handleOpenFleetClipboard(activeIndex)" @open-area-tag="areaTagTarget = activeIndex; areaTagOpen = true"
+            @open-detail="() => { detailTarget = { kind: 'fleet', fleetIndex: activeIndex }; detailOpen = true; }"
+            @select-slot="(si, sl) => openSlotPicker(activeIndex, si, sl)" @remove-slot="(si, sl) => handleUpdateSlot(activeIndex, si, sl, new Item())"
+            @update-slot="(si, sl, it) => handleUpdateSlot(activeIndex, si, sl, it)" @open-batch-item="(si) => openBatchItemPicker(activeIndex, si)"
+            @open-auto-equip="(si) => { autoEquipTarget = [activeIndex, si]; autoEquipOpen = true; }"
+            @open-ship-clipboard="(si) => handleOpenShipClipboard(activeIndex, si)"
+            @restore-ship-clipboard="(si, s) => handleRestoreShipFromClipboard(activeIndex, si, s)"
+            @open-preset="(si) => itemPresetTrayStore.openForShip(activeIndex, si)"
+            @drop-preset="(si, preset) => itemPresetActions.deployUserPresetToShip(activeIndex, si, preset)"
+            @create-tray="(si) => updateShipAt(activeIndex, si, () => createShipTray())" @swap-ship="handleSwapShip"
+          />
+        </template>
       </div>
-    </div>
-
-    <!-- Image export panel -->
-    <FleetImageExportPanel v-if="imageTabOpened" v-show="isImageTab" />
-
-    <!-- Active fleet panel(s) -->
-    <div v-if="!isImageTab" ref="captureRef" :class="capturing ? (settingStore.setting.isShipView2Line ? 'w-[54rem] bg-surface p-3' : 'w-[75rem] bg-surface p-3') : ''">
-      <template v-if="isShow12 && activeIndex === 0">
-        <!-- Combined KPI summary (rendered once at top) -->
-        <FleetInfoBar
-          v-if="fleetInfo.unionFleet && !isUnionAllEmpty"
-          class="mb-2"
-          :fleet="fleetInfo.unionFleet"
-          :index="0"
-          :is-union="true"
-          :union-fleet="fleetInfo.unionFleet"
-          :admiral-lv="fleetInfo.admiralLevel"
-          :combined-summary="true"
-          :capturing="capturing"
-          @open-detail="() => { detailTarget = { kind: 'union' }; detailOpen = true; }"
-        />
-
-        <div v-if="unionErrors[0] || spWarnings[0]" class="mb-1 flex flex-wrap items-center gap-1.5">
-          <span v-if="unionErrors[0]" class="rounded border border-status-danger/60 bg-status-danger-soft px-2 py-0.5 text-[11px] text-status-danger">{{ unionErrors[0] }}</span>
-          <span v-if="spWarnings[0]" class="rounded border border-status-warning/60 bg-status-warning-soft px-2 py-0.5 text-[11px] text-status-warning">{{ spWarningText(spWarnings[0]) }}</span>
-        </div>
-        <FleetUnitPanel
-          :fleet="fleetInfo.fleets[0]" :index="0" :is-union="true" :union-fleet="fleetInfo.unionFleet" :admiral-lv="fleetInfo.admiralLevel"
-          :hide-info-bar="true" :section-label="t('Fleet.主力艦隊')" section-tone="main" :show-unit-air-power="true" :capturing="capturing"
-          @update:fleet="(f) => updateFleetAt(0, f)" @remove-fleet="removeFleet(0)"
-          @select-ship="(si, e) => openShipPicker(0, si, e)" @open-batch-ship="openBatchShipPicker(0)"
-          @open-temp-fleet="handleOpenFleetClipboard(0)" @open-area-tag="areaTagTarget = 0; areaTagOpen = true"
-          @open-detail="() => { detailTarget = { kind: 'fleet', fleetIndex: 0 }; detailOpen = true; }"
-          @select-slot="(si, sl) => openSlotPicker(0, si, sl)" @remove-slot="(si, sl) => handleUpdateSlot(0, si, sl, new Item())"
-          @update-slot="(si, sl, it) => handleUpdateSlot(0, si, sl, it)" @open-batch-item="(si) => openBatchItemPicker(0, si)"
-          @open-auto-equip="(si) => { autoEquipTarget = [0, si]; autoEquipOpen = true; }"
-          @open-ship-clipboard="(si) => handleOpenShipClipboard(0, si)"
-          @restore-ship-clipboard="(si, s) => handleRestoreShipFromClipboard(0, si, s)"
-          @open-preset="(si) => itemPresetTrayStore.openForShip(0, si)"
-          @drop-preset="(si, preset) => itemPresetActions.deployUserPresetToShip(0, si, preset)"
-          @create-tray="(si) => updateShipAt(0, si, () => createShipTray())" @swap-ship="handleSwapShip"
-        />
-
-        <div class="my-2.5 h-px bg-border-subtle"></div>
-
-        <div v-if="unionErrors[1] || spWarnings[1]" class="mb-1 flex flex-wrap items-center gap-1.5">
-          <span v-if="unionErrors[1]" class="rounded border border-status-danger/60 bg-status-danger-soft px-2 py-0.5 text-[11px] text-status-danger">{{ unionErrors[1] }}</span>
-          <span v-if="spWarnings[1]" class="rounded border border-status-warning/60 bg-status-warning-soft px-2 py-0.5 text-[11px] text-status-warning">{{ spWarningText(spWarnings[1]) }}</span>
-        </div>
-        <FleetUnitPanel
-          :fleet="fleetInfo.fleets[1]" :index="1" :is-union="true" :union-fleet="fleetInfo.unionFleet" :admiral-lv="fleetInfo.admiralLevel"
-          :hide-info-bar="true" :section-label="t('Fleet.随伴艦隊')" section-tone="escort" :show-unit-air-power="true" :capturing="capturing"
-          @update:fleet="(f) => updateFleetAt(1, f)" @remove-fleet="removeFleet(1)"
-          @select-ship="(si, e) => openShipPicker(1, si, e)" @open-batch-ship="openBatchShipPicker(1)"
-          @open-temp-fleet="handleOpenFleetClipboard(1)" @open-area-tag="areaTagTarget = 1; areaTagOpen = true"
-          @open-detail="() => { detailTarget = { kind: 'fleet', fleetIndex: 1 }; detailOpen = true; }"
-          @select-slot="(si, sl) => openSlotPicker(1, si, sl)" @remove-slot="(si, sl) => handleUpdateSlot(1, si, sl, new Item())"
-          @update-slot="(si, sl, it) => handleUpdateSlot(1, si, sl, it)" @open-batch-item="(si) => openBatchItemPicker(1, si)"
-          @open-auto-equip="(si) => { autoEquipTarget = [1, si]; autoEquipOpen = true; }"
-          @open-ship-clipboard="(si) => handleOpenShipClipboard(1, si)"
-          @restore-ship-clipboard="(si, s) => handleRestoreShipFromClipboard(1, si, s)"
-          @open-preset="(si) => itemPresetTrayStore.openForShip(1, si)"
-          @drop-preset="(si, preset) => itemPresetActions.deployUserPresetToShip(1, si, preset)"
-          @create-tray="(si) => updateShipAt(1, si, () => createShipTray())" @swap-ship="handleSwapShip"
-        />
-      </template>
-
-      <template v-else-if="fleetInfo.fleets[activeIndex]">
-        <div v-if="unionErrors[activeIndex] || spWarnings[activeIndex]" class="mb-1 flex flex-col gap-1">
-          <div v-if="unionErrors[activeIndex]" class="rounded border border-status-danger/60 bg-status-danger-soft px-2 py-1 text-[11px] text-status-danger">{{ unionErrors[activeIndex] }}</div>
-          <div v-if="spWarnings[activeIndex]" class="rounded border border-status-warning/60 bg-status-warning-soft px-2 py-1 text-[11px] text-status-warning">{{ spWarningText(spWarnings[activeIndex]) }}</div>
-        </div>
-        <FleetUnitPanel
-          :fleet="fleetInfo.fleets[activeIndex]" :index="activeIndex" :is-union="fleetInfo.isUnion" :union-fleet="fleetInfo.unionFleet" :admiral-lv="fleetInfo.admiralLevel" :capturing="capturing"
-          @update:fleet="(f) => updateFleetAt(activeIndex, f)" @remove-fleet="removeFleet(activeIndex)"
-          @select-ship="(si, e) => openShipPicker(activeIndex, si, e)" @open-batch-ship="openBatchShipPicker(activeIndex)"
-          @open-temp-fleet="handleOpenFleetClipboard(activeIndex)" @open-area-tag="areaTagTarget = activeIndex; areaTagOpen = true"
-          @open-detail="() => { detailTarget = { kind: 'fleet', fleetIndex: activeIndex }; detailOpen = true; }"
-          @select-slot="(si, sl) => openSlotPicker(activeIndex, si, sl)" @remove-slot="(si, sl) => handleUpdateSlot(activeIndex, si, sl, new Item())"
-          @update-slot="(si, sl, it) => handleUpdateSlot(activeIndex, si, sl, it)" @open-batch-item="(si) => openBatchItemPicker(activeIndex, si)"
-          @open-auto-equip="(si) => { autoEquipTarget = [activeIndex, si]; autoEquipOpen = true; }"
-          @open-ship-clipboard="(si) => handleOpenShipClipboard(activeIndex, si)"
-          @restore-ship-clipboard="(si, s) => handleRestoreShipFromClipboard(activeIndex, si, s)"
-          @open-preset="(si) => itemPresetTrayStore.openForShip(activeIndex, si)"
-          @drop-preset="(si, preset) => itemPresetActions.deployUserPresetToShip(activeIndex, si, preset)"
-          @create-tray="(si) => updateShipAt(activeIndex, si, () => createShipTray())" @swap-ship="handleSwapShip"
-        />
-      </template>
     </div>
 
     <!-- Dialogs -->

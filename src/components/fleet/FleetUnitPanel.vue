@@ -91,8 +91,8 @@ const gridClass = computed(() => {
     return isShipView2Line.value ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-3 gap-1.5';
   }
   return isShipView2Line.value
-    ? 'grid grid-cols-1 gap-1.5 sm:grid-cols-2'
-    : 'grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-3';
+    ? 'grid grid-cols-1 gap-1.5 @[640px]/fleet-grid:grid-cols-2'
+    : 'grid grid-cols-1 gap-1.5 @[640px]/fleet-grid:grid-cols-2 @[1050px]/fleet-grid:grid-cols-3';
 });
 
 function updateShip(shipIndex: number, nextShip: Ship): void {
@@ -127,7 +127,7 @@ function resetFleet(): void {
 </script>
 
 <template>
-  <div class="flex flex-col gap-1.5">
+  <div class="@container/fleet-grid flex flex-col gap-1.5">
     <!-- 5th+ fleet notice -->
     <div v-if="props.index >= 4 && !props.capturing" class="flex flex-wrap items-center gap-2 rounded-md border border-status-warning/60 bg-status-warning-soft px-2.5 py-1.5 text-[11px] text-status-warning">
       <span class="flex-1">{{ t('Fleet.第x艦隊以降のデータは本サイト内でのみ有効で、外部サイトへの出力の対象になりません。', { number: props.index + 1 }) }}</span>

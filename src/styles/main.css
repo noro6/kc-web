@@ -55,7 +55,7 @@
   --density-text: 0.75rem;
   --item-icon-size: 1.5rem;
   --ship-header-h: 2.875rem;
-  --ship-banner-header-h: 2.5rem;
+  --ship-banner-header-h: 2.75rem;
   --ship-subbar-h: 1.875rem;
   --ship-wide-remodel-h: 3.5rem;
   --ship-wide-min-h: 9.5rem;
@@ -68,7 +68,7 @@ html[data-density='compact'] {
   --density-text: 0.6875rem;
   --item-icon-size: 1.25rem;
   --ship-header-h: 2.5rem;
-  --ship-banner-header-h: 2.25rem;
+  --ship-banner-header-h: 2.5rem;
   --ship-subbar-h: 1.5rem;
   --ship-wide-remodel-h: 3rem;
   --ship-wide-min-h: 8.25rem;

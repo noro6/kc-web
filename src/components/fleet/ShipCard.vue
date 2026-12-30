@@ -41,6 +41,7 @@ import { UiButton, UiTooltip } from '@/components/ui';
 import ShipClipboardPopover from './ShipClipboardPopover.vue';
 import ShipStatusEditor from './ShipStatusEditor.vue';
 import ShipTooltip from './ShipTooltip.vue';
+import { getShipTypeBadge } from './shipTypeBadge';
 
 interface Props {
   ship: Ship;
@@ -162,6 +163,16 @@ const shipName = computed(() => {
 const rangeText = computed(() => {
   const key = RANGE_TEXT[props.ship.displayStatus.range];
   return key ? t(`Common.${key}`) : '－';
+});
+
+const shipTypeBadge = computed(() => {
+  if (!useRemodel.value || props.ship.data.id <= 0) return null;
+  const badge = getShipTypeBadge(props.ship.data.type);
+  if (!badge) return null;
+  return {
+    text: t(`SType.${badge.labelKey}`),
+    badgeClass: badge.badgeClass,
+  };
 });
 
 const airPowerSlots = computed(() => props.ship.items.map((v) => (v.fullAirPower && !v.data.isRecon ? v.fullAirPower : 0)));
@@ -487,7 +498,7 @@ function onCardDragEnd(): void {
           class="group/ship relative flex min-w-0 flex-1"
           :class="useRemodel
             ? 'h-[var(--ship-header-h)] items-center overflow-hidden @[450px]:h-auto @[450px]:flex-col @[450px]:items-stretch'
-            : 'h-[var(--ship-banner-header-h)] items-center gap-1.5 px-1.5 py-0.5 pr-6'"
+            : 'min-h-[var(--ship-banner-header-h)] items-center gap-1.5 px-1.5 py-0.5 pr-6'"
           :style="useRemodel
             ? {
               background: 'linear-gradient(115deg, color-mix(in oklch, var(--accent) 10%, var(--bg-surface)) 0%, var(--bg-surface) 58%)',
@@ -607,13 +618,13 @@ function onCardDragEnd(): void {
           <!-- Ship text content (shared between Modern & Legacy) -->
           <div
             :class="useRemodel
-              ? 'relative z-20 flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-1 pr-6 @[450px]:flex-initial @[450px]:gap-0.5 @[450px]:px-1.5 @[450px]:pt-1 @[450px]:pb-1.5 @[450px]:pr-1.5'
+              ? 'relative z-20 flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-1 pr-1.5 @[450px]:flex-initial @[450px]:gap-0.5 @[450px]:px-1.5 @[450px]:pt-1 @[450px]:pb-1.5'
               : 'flex min-w-0 flex-1 flex-col justify-center gap-0.5'"
           >
             <!-- Row 1: Name + Status editor trigger -->
             <div
               class="flex flex-nowrap items-center gap-x-1"
-              :class="useRemodel ? '@[450px]:flex-col @[450px]:items-start @[450px]:gap-0.5' : ''"
+              :class="useRemodel ? 'pr-5 @[450px]:flex-col @[450px]:items-start @[450px]:gap-0.5 @[450px]:pr-0' : ''"
             >
               <div class="min-w-0 shrink" :class="useRemodel ? '@[450px]:w-full' : ''">
                 <UiTooltip
@@ -628,14 +639,21 @@ function onCardDragEnd(): void {
                 >
                   <button
                     type="button"
-                    class="kc-ship-trigger min-w-0 max-w-full shrink cursor-pointer truncate px-0.5 text-left text-xs font-semibold leading-tight transition-colors"
+                    class="kc-ship-trigger flex min-w-0 max-w-full shrink cursor-pointer items-center gap-1 px-0.5 text-left text-xs font-semibold leading-tight transition-colors"
                     :class="[
                       props.ship.noStock ? 'text-status-danger' : 'text-text-primary group-has-[.kc-ship-trigger:hover]/ship:text-accent',
                       useRemodel ? '@[450px]:w-full' : '',
                     ]"
                     @click.stop="emit('select-ship', $event)"
                   >
-                    {{ shipName }}
+                    <span
+                      v-if="shipTypeBadge"
+                      class="hidden shrink-0 items-center whitespace-nowrap rounded-xs border px-1 py-px text-[9.5px] font-semibold leading-none tracking-tight select-none @[450px]:inline-flex"
+                      :class="shipTypeBadge.badgeClass"
+                    >
+                      {{ shipTypeBadge.text }}
+                    </span>
+                    <span class="min-w-0 truncate">{{ shipName }}</span>
                   </button>
                   <template #content>
                     <ShipTooltip :ship="props.ship" :fleet-ros-corr="props.fleetRosCorr" :is-flagship="props.shipIndex === 0" />
@@ -658,6 +676,13 @@ function onCardDragEnd(): void {
               class="max-w-[calc(100vw-16px)] p-2.5"
             >
               <div class="flex min-w-0 items-center gap-1.5 overflow-hidden px-0.5 text-[10px] leading-none tabular-nums">
+                <span
+                  v-if="shipTypeBadge"
+                  class="inline-flex shrink-0 items-center whitespace-nowrap rounded-xs border px-1 py-px text-[9.5px] font-semibold leading-none tracking-tight select-none @[450px]:hidden"
+                  :class="shipTypeBadge.badgeClass"
+                >
+                  {{ shipTypeBadge.text }}
+                </span>
                 <span class="inline-flex shrink-0 items-center gap-0.5 py-0.5 leading-none">
                   <span class="text-text-muted">{{ t('Common.制空') }}</span>
                   <strong class="font-bold text-text-primary">{{ props.ship.fullAirPower }}</strong>
@@ -687,27 +712,36 @@ function onCardDragEnd(): void {
               disable-hoverable-content
               class="max-w-[calc(100vw-16px)] p-2.5"
             >
-              <div class="flex flex-nowrap items-center divide-x divide-border-subtle/70 overflow-hidden whitespace-nowrap px-0.5 text-[10px] leading-tight tabular-nums">
-                <span class="px-1.5 first:pl-0 last:pr-0">
-                  <span class="text-text-muted">{{ t('Common.火力') }}</span>
-                  <span class="ml-0.5 font-semibold text-text-primary">{{ props.ship.displayStatus.firePower }}</span>
+              <div class="flex min-w-0 items-center gap-1.5 overflow-hidden px-0.5 text-[10px] leading-tight tabular-nums">
+                <span
+                  v-if="shipTypeBadge"
+                  class="inline-flex shrink-0 items-center whitespace-nowrap rounded-xs border px-1 py-px text-[9.5px] font-semibold leading-none tracking-tight select-none @[450px]:hidden"
+                  :class="shipTypeBadge.badgeClass"
+                >
+                  {{ shipTypeBadge.text }}
                 </span>
-                <span v-if="props.ship.data.torpedo" class="px-1.5 first:pl-0 last:pr-0">
-                  <span class="text-text-muted">{{ t('Common.雷装') }}</span>
-                  <span class="ml-0.5 font-semibold text-text-primary">{{ props.ship.displayStatus.torpedo }}</span>
-                </span>
-                <span v-else class="px-1.5 first:pl-0 last:pr-0">
-                  <span class="text-text-muted">{{ t('Common.装甲') }}</span>
-                  <span class="ml-0.5 font-semibold text-text-primary">{{ props.ship.displayStatus.armor }}</span>
-                </span>
-                <span v-if="props.ship.data.maxAsw" class="px-1.5 first:pl-0 last:pr-0">
-                  <span class="text-text-muted">{{ t('Common.対潜') }}</span>
-                  <span class="ml-0.5 font-semibold text-text-primary">{{ props.ship.displayStatus.asw }}</span>
-                </span>
-                <span v-else class="px-1.5 first:pl-0 last:pr-0">
-                  <span class="text-text-muted">{{ t('Common.回避') }}</span>
-                  <span class="ml-0.5 font-semibold text-text-primary">{{ props.ship.displayStatus.avoid }}</span>
-                </span>
+                <div class="flex min-w-0 flex-nowrap items-center divide-x divide-border-subtle/70 overflow-hidden whitespace-nowrap">
+                  <span class="px-1.5 first:pl-0 last:pr-0">
+                    <span class="text-text-muted">{{ t('Common.火力') }}</span>
+                    <span class="ml-0.5 font-semibold text-text-primary">{{ props.ship.displayStatus.firePower }}</span>
+                  </span>
+                  <span v-if="props.ship.data.torpedo" class="px-1.5 first:pl-0 last:pr-0">
+                    <span class="text-text-muted">{{ t('Common.雷装') }}</span>
+                    <span class="ml-0.5 font-semibold text-text-primary">{{ props.ship.displayStatus.torpedo }}</span>
+                  </span>
+                  <span v-else class="px-1.5 first:pl-0 last:pr-0">
+                    <span class="text-text-muted">{{ t('Common.装甲') }}</span>
+                    <span class="ml-0.5 font-semibold text-text-primary">{{ props.ship.displayStatus.armor }}</span>
+                  </span>
+                  <span v-if="props.ship.data.maxAsw" class="px-1.5 first:pl-0 last:pr-0">
+                    <span class="text-text-muted">{{ t('Common.対潜') }}</span>
+                    <span class="ml-0.5 font-semibold text-text-primary">{{ props.ship.displayStatus.asw }}</span>
+                  </span>
+                  <span v-else class="px-1.5 first:pl-0 last:pr-0">
+                    <span class="text-text-muted">{{ t('Common.回避') }}</span>
+                    <span class="ml-0.5 font-semibold text-text-primary">{{ props.ship.displayStatus.avoid }}</span>
+                  </span>
+                </div>
               </div>
               <template #content>
                 <ShipTooltip :ship="props.ship" :fleet-ros-corr="props.fleetRosCorr" :is-flagship="props.shipIndex === 0" />
