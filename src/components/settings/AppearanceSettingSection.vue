@@ -12,18 +12,40 @@ import IconViewSequentialOutline from '~icons/mdi/view-sequential-outline';
 import type { AirCalcLayout, DensityMode, ShipBannerStyle } from '@/classes/siteSetting';
 import { THEME_COLOR_OPTIONS, THEME_MODE_OPTIONS, useTheme } from '@/composables/useTheme';
 import { type SupportedLocale } from '@/i18n';
+import { formatShipName } from '@/lib/shipDisplayHelper';
 import { assetUrl } from '@/lib/utils';
+import { useMasterStore } from '@/stores/master';
 import { useSettingStore } from '@/stores/setting';
 import { UiBadge, UiSeparator, UiSwitch } from '@/components/ui';
+import FavoriteShipSettingCard from './FavoriteShipSettingCard.vue';
 import ItemUiSettingCard from './ItemUiSettingCard.vue';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const masterStore = useMasterStore();
 const settingStore = useSettingStore();
 const setting = computed(() => settingStore.setting);
 const { themeColor, themeMode, densityMode, setThemeColor, setThemeMode, setDensity } = useTheme();
 
 const shipBannerStyle = computed<ShipBannerStyle>(() => setting.value.shipBannerStyle);
 const airCalcLayout = computed<AirCalcLayout>(() => setting.value.airCalcLayout);
+const needTrans = computed(() => locale.value !== 'ja' && !setting.value.nameIsNotTranslate);
+
+const previewShip = computed(() => {
+  const favId = setting.value.favoriteShipId;
+  if (favId > 0) {
+    const fav = masterStore.ships.find((s) => s.id === favId);
+    if (fav) return fav;
+  }
+  return masterStore.ships.find((s) => s.id === 541);
+});
+
+const previewShipId = computed(() => previewShip.value?.id ?? 541);
+const previewShipName = computed(() => {
+  if (previewShip.value) {
+    return formatShipName(previewShip.value, needTrans.value, t);
+  }
+  return t('541') !== '541' ? t('541') : '長門改二';
+});
 
 const localeOptions: { value: SupportedLocale; label: string }[] = [
   { value: 'ja', label: '日本語' },
@@ -208,16 +230,18 @@ function selectBannerStyle(style: ShipBannerStyle): void {
             <div class="relative flex h-9 items-center overflow-hidden rounded border border-border-subtle bg-surface">
               <template v-if="opt.value === 'remodel'">
                 <img
-                  :src="assetUrl('img/ship/remodel/541.png')"
-                  alt="remodel preview"
+                  :src="assetUrl(`img/ship/remodel/${previewShipId}.png`)"
+                  :alt="previewShipName"
+                  draggable="false"
                   class="h-full w-auto object-contain object-left"
                 />
-                <span class="ml-auto pr-2 text-[10px] font-medium text-text-secondary">{{ t('541') !== '541' ? t('541') : '長門改二' }}</span>
+                <span class="ml-auto truncate pl-2 pr-2 text-[10px] font-medium text-text-secondary">{{ previewShipName }}</span>
               </template>
               <template v-else>
                 <img
-                  :src="assetUrl('img/ship/banner/541.png')"
-                  alt="banner preview"
+                  :src="assetUrl(`img/ship/banner/${previewShipId}.png`)"
+                  :alt="previewShipName"
+                  draggable="false"
                   class="ml-1 h-[30px] w-[120px] object-contain"
                 />
               </template>
@@ -227,7 +251,10 @@ function selectBannerStyle(style: ShipBannerStyle): void {
       </div>
     </section>
 
-    <!-- Card 3: Equipment & Ship Visuals -->
+    <!-- Card 3: Favorite / Secretary Ship -->
+    <FavoriteShipSettingCard />
+
+    <!-- Card 4: Equipment & Ship Visuals -->
     <ItemUiSettingCard />
   </div>
 </template>

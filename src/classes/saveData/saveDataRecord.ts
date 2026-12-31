@@ -393,3 +393,80 @@ export function buildSaveDataTree(
 
   return root;
 }
+
+/**
+ * サブツリー（v1 引き継ぎデータ等）を既存 ID と衝突しない新規 ID で
+ * 指定親フォルダー配下へ追加するためのフラットレコード群へ変換する
+ */
+export function flattenSubtreeUnderParent(
+  subtreeRoot: SaveData,
+  parentFolderId: string | null,
+  existingIds: ReadonlySet<string>,
+  orderStart = 0,
+): { folders: FolderRecord[]; decks: DeckRecord[]; rootFolderId: string } {
+  const usedIds = new Set<string>(existingIds);
+  const folders: FolderRecord[] = [];
+  const decks: DeckRecord[] = [];
+
+  const rootFolderId = createUniqueId(usedIds, subtreeRoot.id);
+  const rootEdited = typeof subtreeRoot.editedDate === 'number' && Number.isFinite(subtreeRoot.editedDate)
+    ? subtreeRoot.editedDate
+    : Date.now();
+
+  folders.push({
+    id: rootFolderId,
+    parentId: parentFolderId,
+    name: subtreeRoot.name || '引き継ぎデータ',
+    color: subtreeRoot.color || 'yellow lighten-1',
+    order: orderStart,
+    isReadonly: false,
+    editedDate: rootEdited,
+  });
+
+  const walk = (children: readonly SaveData[] | undefined, currentParentId: string): void => {
+    if (!children || !children.length) return;
+    const sorted = children.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+
+    for (let i = 0; i < sorted.length; i += 1) {
+      const node = sorted[i];
+      const id = createUniqueId(usedIds, node.id);
+      const editedDate = typeof node.editedDate === 'number' && Number.isFinite(node.editedDate)
+        ? node.editedDate
+        : Date.now();
+
+      if (node.isDirectory) {
+        folders.push({
+          id,
+          parentId: currentParentId,
+          name: node.name || '無題フォルダー',
+          color: node.color || 'yellow lighten-1',
+          order: i * 10,
+          isReadonly: false,
+          editedDate,
+        });
+        walk(node.childItems, id);
+      } else {
+        decks.push({
+          id,
+          folderId: currentParentId,
+          name: node.name || '無題',
+          remarks: node.remarks ?? '',
+          manager: node.manager ?? '',
+          color: node.color || 'blue lighten-3',
+          order: i * 10,
+          isUnsaved: false,
+          isExternal: false,
+          editedDate,
+        });
+      }
+    }
+  };
+
+  walk(subtreeRoot.childItems, rootFolderId);
+
+  return {
+    folders,
+    decks,
+    rootFolderId,
+  };
+}

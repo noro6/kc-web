@@ -10,8 +10,9 @@ import IconLinkVariant from '~icons/mdi/link-variant';
 import IconOpenInNew from '~icons/mdi/open-in-new';
 import IconRestore from '~icons/mdi/restore';
 import {
-  UiBadge,
   UiButton,
+  UiDialog,
+  UiInput,
   UiTabs,
   UiTabsContent,
   UiTabsList,
@@ -19,14 +20,36 @@ import {
 } from '@/components/ui';
 import { DECK_BUILDER_NOTE_GROUPS, DECK_BUILDER_SAMPLE } from '@/data/deckBuilderSample';
 import { downloadBackupArchive } from '@/lib/backupActions';
+import {
+  convertLegacyV1Presets,
+  convertLegacyV1Stocks,
+  parseLegacyV1Presets,
+  parseLegacyV1Setting,
+  parseLegacyV1Stocks,
+} from '@/lib/legacyV1Migration';
+import { useMasterStore } from '@/stores/master';
+import { useSaveDataStore } from '@/stores/saveData';
+import { useSettingStore } from '@/stores/setting';
+import { useStockStore } from '@/stores/stock';
 import { useUiStore } from '@/stores/ui';
 
 const { t } = useI18n();
+const masterStore = useMasterStore();
+const saveDataStore = useSaveDataStore();
+const settingStore = useSettingStore();
+const stockStore = useStockStore();
 const ui = useUiStore();
 
 const backupCreating = ref(false);
 const sampleExpanded = ref(false);
 const deckSampleCopied = ref(false);
+
+// v1 -> v2 migration states
+const presetImportDialogOpen = ref(false);
+const presetImportFolderName = ref('');
+const presetImporting = ref(false);
+const stockImportConfirmOpen = ref(false);
+const stockImporting = ref(false);
 
 let deckSampleCopyTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -85,6 +108,148 @@ async function copyDeckBuilderSample(): Promise<void> {
     copyByTextarea(DECK_BUILDER_SAMPLE);
   } catch {
     copyByTextarea(DECK_BUILDER_SAMPLE);
+  }
+}
+
+function getLocalStorageSafely(): Storage | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function handleCheckOldPresets(): void {
+  const storage = getLocalStorageSafely();
+  const presets = storage ? parseLegacyV1Presets(storage.getItem('presets')) : null;
+  if (!presets) {
+    ui.notify(t('Home.旧編成データが見つかりませんでした。'), 'warning');
+    return;
+  }
+  presetImportFolderName.value = t('SaveData.引き継ぎデータ');
+  presetImportDialogOpen.value = true;
+}
+
+async function handleExecuteOldPresetsImport(): Promise<void> {
+  if (presetImporting.value || !masterStore.completed) return;
+  const folderName = presetImportFolderName.value.trim();
+  if (!folderName) return;
+
+  presetImporting.value = true;
+  try {
+    const storage = getLocalStorageSafely();
+    const presets = storage ? parseLegacyV1Presets(storage.getItem('presets')) : null;
+    if (!presets) {
+      ui.notify(t('Home.旧編成データが見つかりませんでした。'), 'warning');
+      presetImportDialogOpen.value = false;
+      return;
+    }
+    const setting = storage ? parseLegacyV1Setting(storage.getItem('setting')) : undefined;
+    const oldData = convertLegacyV1Presets({
+      presets,
+      setting,
+      items: masterStore.items,
+      ships: masterStore.ships,
+      defaultEnemies: masterStore.defaultEnemies,
+    });
+    if (!oldData) {
+      ui.notify(t('Home.データを読み込みましたが、引き継ぎ可能な編成データがありませんでした。'), 'warning');
+      presetImportDialogOpen.value = false;
+      return;
+    }
+
+    oldData.name = folderName;
+    await saveDataStore.appendLegacySaveDataFolder(oldData);
+    presetImportDialogOpen.value = false;
+    ui.notify(t('Home.編成データの引き継ぎが完了しました。'), 'success');
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      ui.mobileSidebarOpen = true;
+    } else {
+      ui.sidebarOpen = true;
+    }
+  } catch (error) {
+    console.error(error);
+    ui.notify(t('Home.データ引継ぎに失敗しました。'), 'error');
+    presetImportDialogOpen.value = false;
+  } finally {
+    presetImporting.value = false;
+  }
+}
+
+function handlePresetFolderKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Enter' && !event.isComposing) {
+    event.preventDefault();
+    void handleExecuteOldPresetsImport();
+  }
+}
+
+function handleCheckOldStocks(): void {
+  const storage = getLocalStorageSafely();
+  const parsed = storage
+    ? parseLegacyV1Stocks(storage.getItem('shipStock'), storage.getItem('planeStock'))
+    : { shipStocks: [], itemStocks: [], hasAnyStock: false };
+  if (!parsed.hasAnyStock) {
+    ui.notify(t('Home.所持装備 / 艦娘データが見つかりませんでした。'), 'warning');
+    return;
+  }
+
+  const hasCurrentStock = stockStore.shipStock.length > 0 || stockStore.itemStock.length > 0;
+  if (hasCurrentStock) {
+    stockImportConfirmOpen.value = true;
+  } else {
+    void handleExecuteOldStocksImport();
+  }
+}
+
+async function handleExecuteOldStocksImport(): Promise<void> {
+  if (stockImporting.value || !masterStore.completed) return;
+  stockImporting.value = true;
+  try {
+    const storage = getLocalStorageSafely();
+    const parsed = storage
+      ? parseLegacyV1Stocks(storage.getItem('shipStock'), storage.getItem('planeStock'))
+      : { shipStocks: [], itemStocks: [], hasAnyStock: false };
+    if (!parsed.hasAnyStock) {
+      ui.notify(t('Home.所持装備 / 艦娘データが見つかりませんでした。'), 'warning');
+      stockImportConfirmOpen.value = false;
+      return;
+    }
+
+    const { restoredShips, restoredItems } = convertLegacyV1Stocks({
+      shipStocks: parsed.shipStocks,
+      itemStocks: parsed.itemStocks,
+      ships: masterStore.ships,
+    });
+
+    const settingPatch: { isStockOnlyForShipList?: boolean; isStockOnlyForItemList?: boolean } = {};
+    let restoreResult = false;
+    if (restoredShips.length > 0) {
+      restoreResult = true;
+      settingPatch.isStockOnlyForShipList = true;
+      await stockStore.updateShipStock(restoredShips);
+    }
+    if (restoredItems.length > 0) {
+      restoreResult = true;
+      settingPatch.isStockOnlyForItemList = true;
+      await stockStore.updateItemStock(restoredItems);
+    }
+
+    if (!restoreResult) {
+      ui.notify(t('Home.所持装備 / 艦娘データが見つかりませんでした。'), 'warning');
+      stockImportConfirmOpen.value = false;
+      return;
+    }
+
+    await settingStore.patchSetting(settingPatch);
+    stockImportConfirmOpen.value = false;
+    ui.notify(t('Home.所持装備 / 艦娘データの引き継ぎが完了しました。'), 'success');
+  } catch (error) {
+    console.error(error);
+    ui.notify(t('Home.データ引継ぎに失敗しました。'), 'error');
+    stockImportConfirmOpen.value = false;
+  } finally {
+    stockImporting.value = false;
   }
 }
 </script>
@@ -165,7 +330,7 @@ async function copyDeckBuilderSample(): Promise<void> {
           </ol>
         </div>
 
-        <!-- v1 -> v2 (mock) -->
+        <!-- v1 -> v2 -->
         <div class="flex flex-col gap-2 border-t border-border-subtle pt-3.5 text-xs leading-relaxed text-text-secondary">
           <div class="flex flex-wrap items-center gap-2">
             <h3 class="inline-flex items-center gap-1 text-xs font-semibold text-text-primary">
@@ -176,7 +341,6 @@ async function copyDeckBuilderSample(): Promise<void> {
                 v2)
               </span>
             </h3>
-            <UiBadge variant="neutral" size="xs">{{ t('UI.移行準備中') }}</UiBadge>
           </div>
 
           <p class="text-[11.5px]">
@@ -193,10 +357,20 @@ async function copyDeckBuilderSample(): Promise<void> {
           </p>
 
           <div class="flex flex-wrap items-center gap-2">
-            <UiButton variant="secondary" size="sm" disabled>
+            <UiButton
+              variant="secondary"
+              size="sm"
+              :disabled="!masterStore.completed || presetImporting"
+              @click="handleCheckOldPresets"
+            >
               {{ t('Home.データ引継ぎ(編成)') }}
             </UiButton>
-            <UiButton variant="secondary" size="sm" disabled>
+            <UiButton
+              variant="secondary"
+              size="sm"
+              :disabled="!masterStore.completed || stockImporting"
+              @click="handleCheckOldStocks"
+            >
               {{ t('Home.データ引継ぎ(装備/艦娘)') }}
             </UiButton>
           </div>
@@ -278,5 +452,70 @@ async function copyDeckBuilderSample(): Promise<void> {
         </div>
       </UiTabsContent>
     </UiTabs>
+
+    <!-- v1 preset migration folder name dialog -->
+    <UiDialog
+      v-model:open="presetImportDialogOpen"
+      :title="t('Home.データ引継ぎ(編成)')"
+      class="w-[min(94vw,28rem)]"
+    >
+      <div class="flex flex-col gap-3 text-xs leading-relaxed text-text-secondary">
+        <div class="flex flex-col gap-1">
+          <p>{{ t('Home.引き継ぎ対象のデータを格納するフォルダーを作成します。') }}</p>
+          <p>{{ t('Home.フォルダー名を指定し、実行を押すと引き継ぎを開始します。') }}</p>
+        </div>
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between text-[11px] text-text-secondary">
+            <label for="v1-import-folder-name">{{ t('SaveData.フォルダー名') }}</label>
+            <span class="text-text-muted tabular-nums">{{ presetImportFolderName.length }} / 100</span>
+          </div>
+          <UiInput
+            id="v1-import-folder-name"
+            v-model="presetImportFolderName"
+            maxlength="100"
+            @keydown="handlePresetFolderKeydown"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <UiButton variant="ghost" size="sm" @click="presetImportDialogOpen = false">
+          {{ t('Common.戻る') }}
+        </UiButton>
+        <UiButton
+          variant="primary"
+          size="sm"
+          :disabled="!presetImportFolderName.trim() || presetImporting"
+          @click="handleExecuteOldPresetsImport"
+        >
+          {{ t('Common.実行') }}
+        </UiButton>
+      </template>
+    </UiDialog>
+
+    <!-- v1 stock overwrite confirm dialog -->
+    <UiDialog
+      v-model:open="stockImportConfirmOpen"
+      :title="t('Home.データ引継ぎ(装備/艦娘)')"
+      class="w-[min(94vw,28rem)]"
+    >
+      <div class="flex flex-col gap-2 text-xs leading-relaxed text-text-secondary">
+        <p>{{ t('Home.既に本サイトで装備 / 艦娘情報が登録されているようです。') }}</p>
+        <p>{{ t('Home.引き継ぎを行うとこれらのデータは上書きされます。') }}</p>
+        <p class="font-medium text-text-primary">{{ t('Home.本当に引き継ぎを行いますか？') }}</p>
+      </div>
+      <template #footer>
+        <UiButton variant="ghost" size="sm" @click="stockImportConfirmOpen = false">
+          {{ t('Common.戻る') }}
+        </UiButton>
+        <UiButton
+          variant="primary"
+          size="sm"
+          :disabled="stockImporting"
+          @click="handleExecuteOldStocksImport"
+        >
+          {{ t('Common.実行') }}
+        </UiButton>
+      </template>
+    </UiDialog>
   </section>
 </template>

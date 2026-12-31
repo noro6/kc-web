@@ -5,6 +5,7 @@ import SiteSetting, {
   isDensityMode,
   isThemeColor,
   isThemeMode,
+  restoreFavoriteShipId,
   toLegacyTheme,
   type AirCalcLayout,
   type DensityMode,
@@ -234,6 +235,14 @@ export const useSettingStore = defineStore('setting', () => {
     await patchSetting({ airCalcLayout: layout }, db);
   }
 
+  async function setFavoriteShipId(shipId: number, db?: SettingDbLike): Promise<void> {
+    await patchSetting({ favoriteShipId: restoreFavoriteShipId(shipId) }, db);
+  }
+
+  async function setShowFavoriteShipBackground(show: boolean, db?: SettingDbLike): Promise<void> {
+    await patchSetting({ showFavoriteShipBackground: Boolean(show) }, db);
+  }
+
   async function reloadFromTabSync(db?: SettingDbLike): Promise<void> {
     if (disabledDatabase.value) return;
     try {
@@ -267,6 +276,8 @@ export const useSettingStore = defineStore('setting', () => {
     setLocale,
     setShipBannerStyle,
     setAirCalcLayout,
+    setFavoriteShipId,
+    setShowFavoriteShipBackground,
     reloadFromTabSync,
   };
 });

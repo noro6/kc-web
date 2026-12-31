@@ -12,9 +12,14 @@ import { UiBadge, UiButton, UiDialog, UiInput } from '@/components/ui';
 interface Props {
   open: boolean;
   target: { kind: 'folder' | 'deck'; id: string; name: string; currentParentId: string | null } | null;
+  excludedFolderIds?: string[];
+  titleOverride?: string;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  excludedFolderIds: () => [],
+  titleOverride: '',
+});
 
 const emit = defineEmits<{
   'update:open': [value: boolean];
@@ -28,10 +33,13 @@ const searchQuery = ref('');
 const displayTarget = ref(props.target);
 
 watch(
-  () => props.target,
-  (next) => {
+  [() => props.target, () => props.open],
+  ([next, isOpen]) => {
     if (next) {
       displayTarget.value = next;
+    } else if (isOpen) {
+      // 一括移動モードで開いた際に前回単体移動ターゲットの「現在」バッジが残らないようにする
+      displayTarget.value = null;
     }
   },
   { immediate: true },
@@ -48,16 +56,30 @@ watch(
 
 const candidates = computed(() => {
   const target = displayTarget.value;
-  if (!target) return [];
   const all = saveDataStore.getFolderOptions();
-  const allowed = target.kind === 'deck'
-    ? all
-    : all.filter((opt) => !isDescendantFolder(saveDataStore.folders, opt.value, target.id));
+  const excludedSet = new Set(props.excludedFolderIds);
+  const allowed = all.filter((opt) => {
+    if (excludedSet.size > 0) {
+      for (const excludedId of excludedSet) {
+        if (isDescendantFolder(saveDataStore.folders, opt.value, excludedId)) {
+          return false;
+        }
+      }
+    }
+    if (target && target.kind === 'folder') {
+      return !isDescendantFolder(saveDataStore.folders, opt.value, target.id);
+    }
+    return true;
+  });
 
   const q = searchQuery.value.trim().toLowerCase();
   if (!q) return allowed;
   return allowed.filter((opt) => opt.path.toLowerCase().includes(q));
 });
+
+const dialogTitle = computed(() =>
+  props.titleOverride || `${t('UI.移動先を選択')}: ${displayTarget.value?.name ?? ''}`,
+);
 
 function iconColor(color: string): string {
   return resolveFileColor(color, settingStore.setting.themeMode, 'folder');
@@ -67,7 +89,7 @@ function iconColor(color: string): string {
 <template>
   <UiDialog
     :open="props.open"
-    :title="`${t('UI.移動先を選択')}: ${displayTarget?.name ?? ''}`"
+    :title="dialogTitle"
     class="w-[min(94vw,30rem)]"
     @update:open="(val) => emit('update:open', val)"
   >

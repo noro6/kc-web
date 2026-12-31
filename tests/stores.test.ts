@@ -945,4 +945,69 @@ describe('Pinia stores (Phase 1 / Dexie v6)', () => {
     equal(saveDataStore.mainDeckId, presetDeck.id);
     ok(decks.has(presetDeck.id));
   });
+
+  it('useSaveDataStore の appendLegacySaveDataFolder と一括移動・色変更・一括削除が正しく動作し読取専用を保護する', async () => {
+    const saveDataStore = useSaveDataStore();
+    const { db, folders, decks } = createMemorySaveDataDb();
+    await saveDataStore.loadSaveData(db);
+
+    const rootFolder = saveDataStore.primarySavedFolder!;
+    const destFolder = await saveDataStore.createNewFolder('移動先', rootFolder.id, db);
+    const parentFolder = await saveDataStore.createNewFolder('親', rootFolder.id, db);
+    const childFolder = await saveDataStore.createNewFolder('子', parentFolder.id, db);
+    const deckInParent = await saveDataStore.createNewFile('親内編成', parentFolder.id, db);
+    const deckInRoot = await saveDataStore.createNewFile('ルート直下編成', rootFolder.id, db);
+
+    // appendLegacySaveDataFolder: 既存 ID と衝突しない新規サブツリー追記
+    const legacy = new SaveData(rootFolder.id);
+    legacy.isDirectory = true;
+    legacy.name = 'v1引き継ぎ';
+    const legacyChild = new SaveData(deckInRoot.id);
+    legacyChild.name = '旧編成A';
+    legacyChild.manager = '{}';
+    legacy.childItems.push(legacyChild);
+
+    const appended = await saveDataStore.appendLegacySaveDataFolder(legacy, rootFolder.id, db);
+    equal(appended.folderCount, 1);
+    equal(appended.deckCount, 1);
+    ok(appended.rootFolderId !== rootFolder.id);
+    ok(folders.has(appended.rootFolderId));
+
+    // bulkUpdateColor: 読取専用フォルダーをスキップ
+    const colorCount = await saveDataStore.bulkUpdateColor({
+      folderIds: [rootFolder.id, parentFolder.id],
+      deckIds: [deckInRoot.id],
+      color: 'teal lighten-1',
+    }, db);
+    equal(colorCount, 2);
+    equal(saveDataStore.folders.find((f) => f.id === rootFolder.id)?.color, 'yellow lighten-1');
+    equal(saveDataStore.folders.find((f) => f.id === parentFolder.id)?.color, 'teal lighten-1');
+    equal(saveDataStore.decks.find((d) => d.id === deckInRoot.id)?.color, 'teal lighten-1');
+
+    // bulkMoveItems: 循環移動・読取専用・親同時選択の冗長子を保護
+    const moved = await saveDataStore.bulkMoveItems({
+      folderIds: [rootFolder.id, parentFolder.id, childFolder.id],
+      deckIds: [deckInParent.id, deckInRoot.id],
+      destFolderId: destFolder.id,
+    }, db);
+    equal(moved.movedFolders, 1);
+    equal(moved.movedDecks, 1);
+    equal(saveDataStore.folders.find((f) => f.id === parentFolder.id)?.parentId, destFolder.id);
+    equal(saveDataStore.folders.find((f) => f.id === childFolder.id)?.parentId, parentFolder.id);
+    equal(saveDataStore.decks.find((d) => d.id === deckInParent.id)?.folderId, parentFolder.id);
+    equal(saveDataStore.decks.find((d) => d.id === deckInRoot.id)?.folderId, destFolder.id);
+
+    // bulkDeleteItems: 読取専用を保護しつつサブツリー配下を全削除
+    const deleted = await saveDataStore.bulkDeleteItems({
+      folderIds: [rootFolder.id, parentFolder.id],
+      deckIds: [deckInRoot.id],
+    }, db);
+    equal(deleted.deletedFolders, 2);
+    equal(deleted.deletedDecks, 2);
+    ok(folders.has(rootFolder.id));
+    equal(folders.has(parentFolder.id), false);
+    equal(folders.has(childFolder.id), false);
+    equal(decks.has(deckInParent.id), false);
+    equal(decks.has(deckInRoot.id), false);
+  });
 });

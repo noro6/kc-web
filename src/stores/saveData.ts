@@ -11,6 +11,7 @@ import {
   collectSubtreeFolderIds,
   createInitialFolderRecords,
   flattenSaveDataTree,
+  flattenSubtreeUnderParent,
   isDescendantFolder,
   naturalCompareName,
   serializeCalcManagerToString,
@@ -20,6 +21,7 @@ import {
 } from '@/classes/saveData/saveDataRecord';
 import TabSync, { type TabSyncDetail, type TabSyncScope } from '@/classes/tabSync';
 import { getKcWebDatabase, toPlainRecord, type SaveDataDbLike } from '@/lib/database';
+import { filterMovableSelection } from '@/lib/savedDeckExplorerHelper';
 import {
   deleteDeckHistories,
   isDeckEditedInMap,
@@ -957,6 +959,274 @@ export const useSaveDataStore = defineStore('saveData', () => {
   }
 
   /**
+   * 旧 v1 引き継ぎ等のサブツリーを、既存 ID と衝突しない新規 ID で親フォルダー配下へ追記する
+   */
+  async function appendLegacySaveDataFolder(
+    legacyFolder: SaveData,
+    parentFolderId?: string | null,
+    db?: SaveDataDbLike,
+  ): Promise<{ folderCount: number; deckCount: number; rootFolderId: string }> {
+    const targetParentId = parentFolderId && folders.value.some((f) => f.id === parentFolderId)
+      ? parentFolderId
+      : (primarySavedFolder.value?.id ?? null);
+    const siblings = getChildFolders(targetParentId);
+    const orderStart = siblings.length ? Math.max(...siblings.map((f) => f.order)) + 10 : 0;
+
+    const existingIds = new Set<string>([
+      ...folders.value.map((f) => f.id),
+      ...decks.value.map((d) => d.id),
+    ]);
+    const converted = flattenSubtreeUnderParent(legacyFolder, targetParentId, existingIds, orderStart);
+
+    folders.value = [...folders.value, ...converted.folders];
+    decks.value = [...decks.value, ...converted.decks];
+
+    const nextOpen = new Set(openFolderIds.value);
+    if (targetParentId) nextOpen.add(targetParentId);
+    nextOpen.add(converted.rootFolderId);
+    openFolderIds.value = Array.from(nextOpen);
+    selectedNodeId.value = converted.rootFolderId;
+    persistUiState();
+
+    const wrote = await runDbWrite(db, async (targetDb) => {
+      await Promise.all([
+        converted.folders.length
+          ? targetDb.folders.bulkPut(converted.folders.map((f) => toPlainRecord(f)))
+          : Promise.resolve(),
+        converted.decks.length
+          ? targetDb.decks.bulkPut(converted.decks.map((d) => toPlainRecord(d)))
+          : Promise.resolve(),
+      ]);
+    });
+    if (wrote) {
+      if (converted.folders.length) TabSync.notify('folders', { action: 'bulk' });
+      if (converted.decks.length) TabSync.notify('decks', { action: 'bulk' });
+    }
+
+    return {
+      folderCount: converted.folders.length,
+      deckCount: converted.decks.length,
+      rootFolderId: converted.rootFolderId,
+    };
+  }
+
+  /**
+   * 複数フォルダー・複数編成を指定フォルダー直下へ一括移動する
+   */
+  async function bulkMoveItems(
+    params: { folderIds: string[]; deckIds: string[]; destFolderId: string },
+    db?: SaveDataDbLike,
+  ): Promise<{ movedFolders: number; movedDecks: number }> {
+    const { destFolderId } = params;
+    const { folderIds: movableFolderIds, deckIds: movableDeckIds } = filterMovableSelection(
+      folders.value,
+      decks.value,
+      params.folderIds,
+      params.deckIds,
+      destFolderId,
+    );
+    if (movableFolderIds.length === 0 && movableDeckIds.length === 0) {
+      return { movedFolders: 0, movedDecks: 0 };
+    }
+
+    const now = Date.now();
+    const updatedFolderMap = new Map<string, FolderRecord>();
+    if (movableFolderIds.length > 0) {
+      const existingFolderSiblings = getChildFolders(destFolderId);
+      let nextFolderOrder = existingFolderSiblings.length
+        ? Math.max(...existingFolderSiblings.map((f) => f.order)) + 10
+        : 0;
+      const folderMap = new Map(folders.value.map((f) => [f.id, f]));
+      for (let i = 0; i < movableFolderIds.length; i += 1) {
+        const target = folderMap.get(movableFolderIds[i]);
+        if (!target) continue;
+        updatedFolderMap.set(target.id, {
+          ...target,
+          parentId: destFolderId,
+          order: nextFolderOrder,
+          editedDate: now,
+        });
+        nextFolderOrder += 10;
+      }
+      folders.value = folders.value.map((f) => updatedFolderMap.get(f.id) ?? f);
+    }
+
+    const updatedDeckMap = new Map<string, DeckRecord>();
+    if (movableDeckIds.length > 0) {
+      const existingDeckSiblings = getChildDecks(destFolderId);
+      let nextDeckOrder = existingDeckSiblings.length
+        ? Math.max(...existingDeckSiblings.map((d) => d.order)) + 10
+        : 0;
+      const deckMap = new Map(decks.value.map((d) => [d.id, d]));
+      for (let i = 0; i < movableDeckIds.length; i += 1) {
+        const target = deckMap.get(movableDeckIds[i]);
+        if (!target) continue;
+        updatedDeckMap.set(target.id, {
+          ...target,
+          folderId: destFolderId,
+          isUnsaved: false,
+          isExternal: false,
+          order: nextDeckOrder,
+          editedDate: now,
+        });
+        nextDeckOrder += 10;
+      }
+      decks.value = decks.value.map((d) => updatedDeckMap.get(d.id) ?? d);
+    }
+
+    if (!openFolderIds.value.includes(destFolderId)) {
+      openFolderIds.value = [...openFolderIds.value, destFolderId];
+      persistUiState();
+    }
+
+    const updatedFolders = Array.from(updatedFolderMap.values());
+    const updatedDecks = Array.from(updatedDeckMap.values());
+    const wrote = await runDbWrite(db, async (targetDb) => {
+      await Promise.all([
+        updatedFolders.length
+          ? targetDb.folders.bulkPut(updatedFolders.map((f) => toPlainRecord(f)))
+          : Promise.resolve(),
+        updatedDecks.length
+          ? targetDb.decks.bulkPut(updatedDecks.map((d) => toPlainRecord(d)))
+          : Promise.resolve(),
+      ]);
+    });
+    if (wrote) {
+      if (updatedFolders.length) TabSync.notify('folders', { action: 'bulk' });
+      if (updatedDecks.length) TabSync.notify('decks', { action: 'bulk' });
+    }
+
+    return {
+      movedFolders: updatedFolders.length,
+      movedDecks: updatedDecks.length,
+    };
+  }
+
+  /**
+   * 複数フォルダー（配下サブツリー含む）・複数編成を一括削除する（読取専用フォルダーは保護）
+   */
+  async function bulkDeleteItems(
+    params: { folderIds: string[]; deckIds: string[] },
+    db?: SaveDataDbLike,
+  ): Promise<{ deletedFolders: number; deletedDecks: number }> {
+    const folderMap = new Map(folders.value.map((f) => [f.id, f]));
+    const removedFolderSet = new Set<string>();
+    for (let i = 0; i < params.folderIds.length; i += 1) {
+      const target = folderMap.get(params.folderIds[i]);
+      if (!target || target.isReadonly) continue;
+      const subtreeIds = collectSubtreeFolderIds(folders.value, target.id);
+      for (let j = 0; j < subtreeIds.length; j += 1) {
+        const sub = folderMap.get(subtreeIds[j]);
+        if (sub && !sub.isReadonly) {
+          removedFolderSet.add(sub.id);
+        }
+      }
+    }
+
+    const deckIdSet = new Set(decks.value.map((d) => d.id));
+    const removedDeckSet = new Set<string>();
+    for (let i = 0; i < params.deckIds.length; i += 1) {
+      const id = params.deckIds[i];
+      if (deckIdSet.has(id)) {
+        removedDeckSet.add(id);
+      }
+    }
+    for (let i = 0; i < decks.value.length; i += 1) {
+      const d = decks.value[i];
+      if (d.folderId !== null && removedFolderSet.has(d.folderId)) {
+        removedDeckSet.add(d.id);
+      }
+    }
+
+    const removedFolderIds = Array.from(removedFolderSet);
+    const removedDeckIds = Array.from(removedDeckSet);
+    if (removedFolderIds.length === 0 && removedDeckIds.length === 0) {
+      return { deletedFolders: 0, deletedDecks: 0 };
+    }
+
+    folders.value = folders.value.filter((f) => !removedFolderSet.has(f.id));
+    decks.value = decks.value.filter((d) => !removedDeckSet.has(d.id));
+    conflictedDeckIds.value = conflictedDeckIds.value.filter((id) => !removedDeckSet.has(id));
+    removeDeckHistories(removedDeckIds);
+    pruneUiState();
+
+    const wrote = await runDbWrite(db, async (targetDb) => {
+      await Promise.all([
+        removedFolderIds.length ? targetDb.folders.bulkDelete(removedFolderIds) : Promise.resolve(),
+        removedDeckIds.length ? targetDb.decks.bulkDelete(removedDeckIds) : Promise.resolve(),
+      ]);
+    });
+    if (wrote) {
+      if (removedFolderIds.length) TabSync.notify('folders', { action: 'bulk' });
+      if (removedDeckIds.length) TabSync.notify('decks', { action: 'bulk' });
+    }
+
+    return {
+      deletedFolders: removedFolderIds.length,
+      deletedDecks: removedDeckIds.length,
+    };
+  }
+
+  /**
+   * 複数フォルダー（読取専用除く）・複数編成のアイコンカラーを一括更新する
+   */
+  async function bulkUpdateColor(
+    params: { folderIds: string[]; deckIds: string[]; color: string },
+    db?: SaveDataDbLike,
+  ): Promise<number> {
+    const folderIdSet = new Set(params.folderIds);
+    const deckIdSet = new Set(params.deckIds);
+    const now = Date.now();
+
+    const updatedFolders: FolderRecord[] = [];
+    const updatedFolderMap = new Map<string, FolderRecord>();
+    for (let i = 0; i < folders.value.length; i += 1) {
+      const f = folders.value[i];
+      if (!folderIdSet.has(f.id) || f.isReadonly) continue;
+      const next: FolderRecord = { ...f, color: params.color, editedDate: now };
+      updatedFolders.push(next);
+      updatedFolderMap.set(f.id, next);
+    }
+
+    const updatedDecks: DeckRecord[] = [];
+    const updatedDeckMap = new Map<string, DeckRecord>();
+    for (let i = 0; i < decks.value.length; i += 1) {
+      const d = decks.value[i];
+      if (!deckIdSet.has(d.id)) continue;
+      const next: DeckRecord = { ...d, color: params.color, editedDate: now };
+      updatedDecks.push(next);
+      updatedDeckMap.set(d.id, next);
+    }
+
+    const total = updatedFolders.length + updatedDecks.length;
+    if (total === 0) return 0;
+
+    if (updatedFolders.length > 0) {
+      folders.value = folders.value.map((f) => updatedFolderMap.get(f.id) ?? f);
+    }
+    if (updatedDecks.length > 0) {
+      decks.value = decks.value.map((d) => updatedDeckMap.get(d.id) ?? d);
+    }
+
+    const wrote = await runDbWrite(db, async (targetDb) => {
+      await Promise.all([
+        updatedFolders.length
+          ? targetDb.folders.bulkPut(updatedFolders.map((f) => toPlainRecord(f)))
+          : Promise.resolve(),
+        updatedDecks.length
+          ? targetDb.decks.bulkPut(updatedDecks.map((d) => toPlainRecord(d)))
+          : Promise.resolve(),
+      ]);
+    });
+    if (wrote) {
+      if (updatedFolders.length) TabSync.notify('folders', { action: 'bulk' });
+      if (updatedDecks.length) TabSync.notify('decks', { action: 'bulk' });
+    }
+
+    return total;
+  }
+
+  /**
    * 装備・艦娘変更時の計算確定フック。
    * 履歴を積み、isUnsaved または enabledAutoSave が true なら対象 1 編成レコードだけ即座に自動保存する。
    */
@@ -1421,6 +1691,10 @@ export const useSaveDataStore = defineStore('saveData', () => {
     moveDeck,
     moveFolder,
     sortFolderByName,
+    appendLegacySaveDataFolder,
+    bulkMoveItems,
+    bulkDeleteItems,
+    bulkUpdateColor,
     commitCalcManagerUpdate,
     saveDeck,
     saveDeckAs,

@@ -4,6 +4,7 @@ import ShipFilter from '../src/classes/fleet/shipFilter';
 import SiteSetting, {
   mapLegacyTheme,
   restoreCardProudItems,
+  restoreFavoriteShipId,
   toLegacyTheme,
 } from '../src/classes/siteSetting';
 
@@ -168,5 +169,43 @@ describe('SiteSetting.simulationCount default and migration flag', () => {
     const restored = new SiteSetting(legacy as unknown as SiteSetting);
     equal(restored.simulationCount, 10000);
     equal(restored.simulationCountMigratedTo10k, false);
+  });
+});
+
+describe('SiteSetting favorite ship (secretary)', () => {
+  it('restoreFavoriteShipId が不正値を 0 に正規化する', () => {
+    equal(restoreFavoriteShipId(541), 541);
+    equal(restoreFavoriteShipId(541.9), 541);
+    equal(restoreFavoriteShipId(0), 0);
+    equal(restoreFavoriteShipId(-10), 0);
+    equal(restoreFavoriteShipId(Number.NaN), 0);
+    equal(restoreFavoriteShipId(100001), 0);
+    equal(restoreFavoriteShipId('invalid'), 0);
+    equal(restoreFavoriteShipId(undefined), 0);
+  });
+
+  it('bookmarkedShipIds と独立して初期値・欠損補完・復元が動作する', () => {
+    const fresh = new SiteSetting();
+    equal(fresh.favoriteShipId, 0);
+    equal(fresh.showFavoriteShipBackground, true);
+
+    const legacy = JSON.parse(JSON.stringify(fresh)) as Record<string, unknown>;
+    legacy.bookmarkedShipIds = [1, 2, 3];
+    delete legacy.favoriteShipId;
+    delete legacy.showFavoriteShipBackground;
+
+    const restoredLegacy = new SiteSetting(legacy as unknown as SiteSetting);
+    equal(restoredLegacy.favoriteShipId, 0);
+    equal(restoredLegacy.showFavoriteShipBackground, true);
+    equal(JSON.stringify(restoredLegacy.bookmarkedShipIds), '[1,2,3]');
+
+    const saved = new SiteSetting({
+      favoriteShipId: 541,
+      showFavoriteShipBackground: false,
+      bookmarkedShipIds: [10],
+    } as SiteSetting);
+    equal(saved.favoriteShipId, 541);
+    equal(saved.showFavoriteShipBackground, false);
+    equal(JSON.stringify(saved.bookmarkedShipIds), '[10]');
   });
 });

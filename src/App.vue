@@ -6,6 +6,7 @@ import AppSidebar from '@/components/layout/AppSidebar.vue';
 import BackupPromptDialog from '@/components/layout/BackupPromptDialog.vue';
 import DeckShareRetryBanner from '@/components/layout/DeckShareRetryBanner.vue';
 import DisabledDbDialog from '@/components/layout/DisabledDbDialog.vue';
+import FavoriteShipBackground from '@/components/layout/FavoriteShipBackground.vue';
 import ReadOnlyModeBanner from '@/components/layout/ReadOnlyModeBanner.vue';
 import ReleaseNoteDialog from '@/components/layout/ReleaseNoteDialog.vue';
 import TabSyncNotice from '@/components/layout/TabSyncNotice.vue';
@@ -41,14 +42,15 @@ function handleToggleSidebar(): void {
 
 <template>
   <UiTooltipProvider :delay-duration="220">
-    <div class="flex min-h-screen flex-col bg-app text-text-primary">
+    <div class="relative isolate flex min-h-screen flex-col bg-app text-text-primary">
+      <FavoriteShipBackground />
       <AppHeader @toggle-sidebar="handleToggleSidebar" />
 
-      <div class="flex min-h-0 flex-1">
+      <div class="relative z-[1] flex min-h-0 flex-1">
         <!-- Desktop Sidebar -->
         <div
           v-show="ui.sidebarOpen"
-          class="hidden w-64 shrink-0 border-r border-border-subtle lg:block"
+          class="relative z-10 hidden w-64 shrink-0 border-r border-border-subtle lg:block"
         >
           <div class="sticky top-12 h-[calc(100vh-3rem)]">
             <AppSidebar />
@@ -68,7 +70,7 @@ function handleToggleSidebar(): void {
         </UiDrawer>
 
         <!-- Main View Area -->
-        <div class="flex min-w-0 flex-1 flex-col">
+        <div class="relative z-[1] flex min-w-0 flex-1 flex-col">
           <SaveDataTabBar />
           <main class="min-w-0 flex-1 overflow-x-clip">
             <ReadOnlyModeBanner />

@@ -87,6 +87,13 @@ export type ItemStatusFilterPreset = {
 
 export const ITEM_STATUS_FILTER_PRESET_LIMIT = 12;
 
+/** 好きな艦娘（推し艦・秘書艦）の保存済み ID を正規化する（0 = 未設定） */
+export function restoreFavoriteShipId(value: unknown): number {
+  const num = Math.floor(Number(value));
+  if (!Number.isFinite(num) || num <= 0 || num > 100000) return 0;
+  return num;
+}
+
 /** 統計カードに載せる自慢装備。最大3件 */
 export const CARD_PROUD_ITEM_LIMIT = 3;
 
@@ -357,6 +364,12 @@ export default class SiteSetting {
   /** お気に入り艦娘id一覧 */
   public bookmarkedShipIds: number[];
 
+  /** 好きな艦娘（推し艦・秘書艦）id（0 = 未設定、bookmarkedShipIds とは独立） */
+  public favoriteShipId: number;
+
+  /** 好きな艦娘を画面背景に透かし表示するか */
+  public showFavoriteShipBackground: boolean;
+
   /** 画像保存形式 */
   public imageType: 'png' | 'jpg';
 
@@ -453,6 +466,8 @@ export default class SiteSetting {
       this.isGraphicModeDeathRateIndicator = !!setting.isGraphicModeDeathRateIndicator;
       this.showHPandArmor = !!setting.showHPandArmor;
       this.bookmarkedShipIds = setting.bookmarkedShipIds ? setting.bookmarkedShipIds : [];
+      this.favoriteShipId = restoreFavoriteShipId(setting.favoriteShipId);
+      this.showFavoriteShipBackground = setting.showFavoriteShipBackground ?? true;
       this.imageType = setting.imageType ?? 'png';
       this.isAvoidSpoiler = setting.isAvoidSpoiler ?? true;
       this.showItemCompareDialog = setting.showItemCompareDialog ?? true;
@@ -573,6 +588,8 @@ export default class SiteSetting {
       this.isGraphicModeDeathRateIndicator = false;
       this.showHPandArmor = false;
       this.bookmarkedShipIds = [];
+      this.favoriteShipId = 0;
+      this.showFavoriteShipBackground = true;
       this.imageType = 'png';
       this.isAvoidSpoiler = true;
       this.showItemCompareDialog = true;

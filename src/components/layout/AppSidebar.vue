@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import IconChevronDown from '~icons/mdi/chevron-down';
 import IconChevronRight from '~icons/mdi/chevron-right';
 import IconFolder from '~icons/mdi/folder';
+import IconFolderCogOutline from '~icons/mdi/folder-cog-outline';
 import IconFolderOutline from '~icons/mdi/folder-outline';
 import IconFolderPlusOutline from '~icons/mdi/folder-plus-outline';
 import IconFolderMoveOutline from '~icons/mdi/folder-move-outline';
@@ -26,8 +28,14 @@ import { useUiStore } from '@/stores/ui';
 import { UiButton, UiDialog, UiInput, UiTooltip } from '@/components/ui';
 
 const { t, locale } = useI18n();
+const router = useRouter();
 const saveDataStore = useSaveDataStore();
 const ui = useUiStore();
+
+function openSavedDeckExplorer(): void {
+  ui.mobileSidebarOpen = false;
+  void router.push('/savedata');
+}
 
 const searchQuery = ref('');
 const dragState = ref<TreeDragPayload | null>(null);
@@ -324,6 +332,11 @@ async function confirmSort(): Promise<void> {
         <UiTooltip :text="t('SaveData.新しいフォルダーを作成')" side="bottom">
           <UiButton variant="ghost" size="icon" class="h-6 w-6" :aria-label="t('SaveData.新しいフォルダーを作成')" @click="openCreateFolder">
             <IconFolderPlusOutline class="h-3.5 w-3.5 text-status-warning" />
+          </UiButton>
+        </UiTooltip>
+        <UiTooltip :text="t('UI.編成整理画面を開く')" side="bottom">
+          <UiButton variant="ghost" size="icon" class="h-6 w-6" :aria-label="t('UI.編成整理画面を開く')" @click="openSavedDeckExplorer">
+            <IconFolderCogOutline class="h-3.5 w-3.5 text-text-secondary" />
           </UiButton>
         </UiTooltip>
         <UiTooltip :text="t('SaveData.フォルダーを全て閉じる')" side="bottom">
